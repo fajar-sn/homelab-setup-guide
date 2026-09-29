@@ -1,35 +1,36 @@
-# Homelab Setup Guide — Phase 3
+# Homelab Setup Guide — Phase 4
 ## Core Services
 
 **Target:** Deploy all personal services in CT101 via Docker — Portainer, Vaultwarden, Immich, Stirling-PDF, Uptime Kuma, Syncthing, Memos
 **Timeframe:** Day 2–3 (4–6 hours)
-**Prerequisite:** [Phase 2 — Network Services](phase-2-network-services.md) complete (CT101 running, Traefik ready at 192.168.1.100:443)
+**Prerequisite:** [Phase 3 — Network Services](phase-3-network-services.md) complete (CT101 running, Traefik ready at 192.168.5.100:443)
 **Outcome:** All personal services accessible via `*.yourdomain.com` internal HTTPS URLs through Traefik
-**Next:** [Phase 4 — Remote Access via Tailscale](phase-4-remote-access.md)
+**Next:** [Phase 5 — Remote Access via Tailscale](phase-5-remote-access.md)
+**Created:** 2026-05-01 · **Last updated:** 2026-09-29 (see [Changelog](#changelog))
 
 ---
 
 ## Table of Contents
 
-1. [Phase 3 Overview](#phase-3-overview)
-2. [Install Docker in CT101](#step-31-install-docker-in-core-services-container)
-3. [Install Portainer](#step-32-install-portainer-docker-management-ui)
-4. [Set Up Vaultwarden](#step-33-set-up-vaultwarden-password-manager)
-5. [Set Up Backblaze B2 Backup](#step-34-set-up-backblaze-b2-backup-for-vaultwarden)
-6. [Set Up Immich](#step-35-set-up-immich-photo-library)
-7. [Set Up Stirling-PDF](#step-36-set-up-stirling-pdf)
-8. [Set Up Uptime Kuma](#step-37-set-up-uptime-kuma-monitoring)
-9. [Set Up Syncthing](#step-38-set-up-syncthing-file-sync)
-10. [Set Up Memos](#step-39-set-up-memos-quick-notes)
-11. [Configure Traefik Routes](#step-310-configure-traefik-routes)
-12. [Test DNS & Access Services](#step-311-test-dns--access-services)
-13. [Backup Strategy](#step-312-backup-strategy)
+1. [Phase 4 Overview](#phase-4-overview)
+2. [Install Docker in CT101](#step-41-install-docker-in-core-services-container)
+3. [Install Portainer](#step-42-install-portainer-docker-management-ui)
+4. [Set Up Vaultwarden](#step-43-set-up-vaultwarden-password-manager)
+5. [Set Up Backblaze B2 Backup](#step-44-set-up-backblaze-b2-backup-for-vaultwarden)
+6. [Set Up Immich](#step-45-set-up-immich-photo-library)
+7. [Set Up Stirling-PDF](#step-46-set-up-stirling-pdf)
+8. [Set Up Uptime Kuma](#step-47-set-up-uptime-kuma-monitoring)
+9. [Set Up Syncthing](#step-48-set-up-syncthing-file-sync)
+10. [Set Up Memos](#step-49-set-up-memos-quick-notes)
+11. [Configure Traefik Routes](#step-410-configure-traefik-routes)
+12. [Test DNS & Access Services](#step-411-test-dns--access-services)
+13. [Backup Strategy](#step-412-backup-strategy)
 14. [Testing & Verification Checklist](#testing--verification-checklist)
 15. [Troubleshooting](#troubleshooting)
 
 ---
 
-## Phase 3 Overview
+## Phase 4 Overview
 
 ### Services Being Deployed
 
@@ -43,9 +44,9 @@
 | **Syncthing** | Docker | 8384 (internal) | CT101 | File sync — phone/devices to server |
 | **Memos** | Docker | 5230 (internal) | CT101 | Quick notes (Google Keep replacement) |
 
-> **AdGuard Home** is already running in CT100 (set up in Phase 2 Step 2.6 as a system service). No need to install it again here.
+> **AdGuard Home** is already running in CT100 (set up in Phase 3 Step 2.6 as a system service). No need to install it again here.
 
-### URL Access Map (After Phase 3)
+### URL Access Map (After Phase 4)
 
 | URL | Service | Underlying Port |
 |---|---|---|
@@ -58,7 +59,7 @@
 | `https://syncthing.yourdomain.com` | Syncthing | CT101:8384 → Traefik |
 | `https://memos.yourdomain.com` | Memos | CT101:5230 → Traefik |
 
-> **All `*.yourdomain.com` URLs route through Traefik at 192.168.1.100 — not directly to CT101. pfSense resolves them internally via split-DNS. All routes are HTTPS with auto-renewed Let's Encrypt certs via Cloudflare DNS challenge.**
+> **All `*.yourdomain.com` URLs route through Traefik at 192.168.5.100 — not directly to CT101. OPNsense resolves them internally via split-DNS. All routes are HTTPS with auto-renewed Let's Encrypt certs via Cloudflare DNS challenge.**
 
 ### Storage Warning (NVMe-only Setup)
 
@@ -74,12 +75,12 @@ Immich allocation: ~100 GB
 
 ---
 
-### Step 3.1: Install Docker in Core Services Container
+### Step 4.1: Install Docker in Core Services Container
 
 SSH into container 101:
 
 ```bash
-ssh root@192.168.1.101
+ssh root@192.168.5.101
 ```
 
 Install Docker:
@@ -100,14 +101,14 @@ docker --version
 
 ---
 
-### Step 3.2: Install Portainer (Docker Management UI)
+### Step 4.2: Install Portainer (Docker Management UI)
 
 > **Goal:** Web UI to manage Docker containers across all services. Access at port 9000.
 
 SSH into container 101:
 
 ```bash
-ssh root@192.168.1.101
+ssh root@192.168.5.101
 ```
 
 Create Portainer directory and compose file:
@@ -147,7 +148,7 @@ docker-compose up -d
 
 Access from laptop:
 ```
-http://192.168.1.101:9000
+http://192.168.5.101:9000
 ```
 
 **First-time setup:**
@@ -155,15 +156,15 @@ http://192.168.1.101:9000
 2. Choose **Get Started** (local Docker environment)
 3. You'll see all running containers on CT101 ✅
 
-> **Route via Traefik:** Once Traefik is running, add the `portainer` route to `/opt/traefik/config/services.yml` on CT100 (covered in Step 3.10).
+> **Route via Traefik:** Once Traefik is running, add the `portainer` route to `/opt/traefik/config/services.yml` on CT100 (covered in Step 4.10).
 
 ---
 
-### Step 3.3: Set Up Vaultwarden (Password Manager)
+### Step 4.3: Set Up Vaultwarden (Password Manager)
 
 > **Goal:** Self-hosted password manager. Critical service — MUST be backed up to Backblaze B2.
 
-#### 3.3.1: Create Docker Compose for Vaultwarden
+#### 4.3.1: Create Docker Compose for Vaultwarden
 
 ```bash
 mkdir -p /opt/vaultwarden
@@ -228,7 +229,7 @@ echo ".env" >> .gitignore
 echo "vw-data/" >> .gitignore
 ```
 
-> `vw-data/` contains the SQLite database with all your passwords — it must never be committed. Backblaze B2 backup (Step 3.4) is its offsite copy.
+> `vw-data/` contains the SQLite database with all your passwords — it must never be committed. Backblaze B2 backup (Step 4.4) is its offsite copy.
 
 **Step D — Create `docker-compose.yml` (no secrets inside):**
 
@@ -265,7 +266,7 @@ EOF
 
 > Replace `yourdomain.com` with your actual domain. `docker-compose.yml` is safe to commit — it contains no secrets.
 
-#### 3.3.2: Start Vaultwarden
+#### 4.3.2: Start Vaultwarden
 
 ```bash
 docker-compose up -d
@@ -273,7 +274,7 @@ docker-compose up -d
 
 Wait ~10 seconds for startup.
 
-#### 3.3.3: Verify Vaultwarden Running
+#### 4.3.3: Verify Vaultwarden Running
 
 ```bash
 docker ps | grep vaultwarden
@@ -281,13 +282,13 @@ docker ps | grep vaultwarden
 
 **Expected:** A line showing `vaultwarden` and status `Up X seconds` ✅
 
-> ⚠️ **Do NOT access Vaultwarden via `http://192.168.1.101:8080` directly.** Vaultwarden requires a secure context (HTTPS) for its Web Crypto API — opening it over plain HTTP will show the error *"You need to enable HTTPS!"* and the UI will not function.
+> ⚠️ **Do NOT access Vaultwarden via `http://192.168.5.101:8080` directly.** Vaultwarden requires a secure context (HTTPS) for its Web Crypto API — opening it over plain HTTP will show the error *"You need to enable HTTPS!"* and the UI will not function.
 >
-> The correct URL is `https://vault.yourdomain.com` — this becomes available after Step 3.10 (Traefik routes). Continue to Step 3.3.4 for now and return to create your account once Traefik is configured.
+> The correct URL is `https://vault.yourdomain.com` — this becomes available after Step 4.10 (Traefik routes). Continue to Step 4.3.4 for now and return to create your account once Traefik is configured.
 
-#### 3.3.4: Create Your Account (First-Time Setup)
+#### 4.3.4: Create Your Account (First-Time Setup)
 
-> **Do this after Step 3.10 (Traefik routes).** Vaultwarden only works over HTTPS.
+> **Do this after Step 4.10 (Traefik routes).** Vaultwarden only works over HTTPS.
 
 **Step 1 — Create account via the web UI:**
 
@@ -303,7 +304,7 @@ You are now logged in ✅
 Once your account is created, prevent anyone else from registering:
 
 ```bash
-ssh root@192.168.1.101
+ssh root@192.168.5.101
 cd /opt/vaultwarden
 ```
 
@@ -324,7 +325,7 @@ The admin panel lets you manage users, check server status, and re-enable signup
 https://vault.yourdomain.com/admin
 ```
 
-Enter the **admin password** you chose in Step 3.3.1 (not the argon2 hash — the original plaintext password you typed). Vaultwarden verifies your input against the stored hash. You should see the Vaultwarden admin dashboard ✅
+Enter the **admin password** you chose in Step 4.3.1 (not the argon2 hash — the original plaintext password you typed). Vaultwarden verifies your input against the stored hash. You should see the Vaultwarden admin dashboard ✅
 
 > The argon2 hash in `.env` is a one-way hash — Vaultwarden re-hashes what you type and compares. You never store or use the raw hash directly.
 
@@ -334,7 +335,7 @@ Enter the **admin password** you chose in Step 3.3.1 (not the argon2 hash — th
 - Master password: (your chosen password)
 - Admin panel: `https://vault.yourdomain.com/admin` + your admin password (not the hash)
 
-#### 3.3.5: Offline USB Backup (Emergency Recovery)
+#### 4.3.5: Offline USB Backup (Emergency Recovery)
 
 > **Why:** If Backblaze B2 is unavailable or the backup job fails, you need a physical backup accessible offline.
 
@@ -350,18 +351,18 @@ Enter the **admin password** you chose in Step 3.3.1 (not the argon2 hash — th
 
 ---
 
-### Step 3.4: Set Up Backblaze B2 Backup for Vaultwarden
+### Step 4.4: Set Up Backblaze B2 Backup for Vaultwarden
 
 > **CRITICAL:** Vaultwarden holds all your passwords. If the container dies with no backup, you lose everything.
 > **Tool:** restic (NOT rclone — rclone syncs and can overwrite good data with corrupted data; restic creates immutable snapshots)
 > **Backend:** Backblaze B2 with Object Lock enabled (ransomware-proof, accidental-delete-proof)
 
-#### 3.4.1: Create Backblaze B2 Account
+#### 4.4.1: Create Backblaze B2 Account
 
 1. Go to **backblaze.com** → **Sign up** → create account
 2. Verify email
 
-#### 3.4.2: Create B2 Bucket with Object Lock
+#### 4.4.2: Create B2 Bucket with Object Lock
 
 1. B2 dashboard → **Buckets** → **Create a Bucket**
 2. Bucket name: `homelab-backups`
@@ -371,7 +372,7 @@ Enter the **admin password** you chose in Step 3.3.1 (not the argon2 hash — th
 
 > **Why Object Lock matters:** With Object Lock, even if an attacker steals your B2 API key and tries to delete all backups, B2 will refuse. Locked objects cannot be deleted or overwritten during the retention period.
 
-#### 3.4.3: Generate B2 Application Key
+#### 4.4.3: Generate B2 Application Key
 
 1. B2 dashboard → **Account** → **Application Keys**
 2. Click **Create New Application Key**
@@ -387,7 +388,7 @@ Application Key:        [copy this]
 
 **Save both values in Vaultwarden** (once set up) or in a secure note now.
 
-#### 3.4.4: Install restic in Core Services Container
+#### 4.4.4: Install restic in Core Services Container
 
 SSH into container 101:
 
@@ -396,7 +397,7 @@ apt update && apt install -y restic
 restic version
 ```
 
-#### 3.4.5: Configure B2 credentials as environment variables
+#### 4.4.5: Configure B2 credentials as environment variables
 
 ```bash
 cat > /etc/restic-b2.env << 'EOF'
@@ -425,7 +426,7 @@ EOF
 
 > **RESTIC_PASSWORD** is the encryption key for your backup repository. Store it in Vaultwarden. If you lose it, the backups are permanently unreadable.
 
-#### 3.4.6: Initialise the restic repository
+#### 4.4.6: Initialise the restic repository
 
 ```bash
 source /etc/restic-b2.env
@@ -439,7 +440,7 @@ Please note that knowledge of your password is required to access the repository
 Losing your password means that your data is irrecoverably lost!
 ```
 
-#### 3.4.7: Create backup script
+#### 4.4.7: Create backup script
 
 ```bash
 cat > /opt/vaultwarden/backup-to-b2.sh << 'SCRIPT'
@@ -472,7 +473,7 @@ SCRIPT
 chmod +x /opt/vaultwarden/backup-to-b2.sh
 ```
 
-#### 3.4.8: Schedule daily backup via cron
+#### 4.4.8: Schedule daily backup via cron
 
 ```bash
 crontab -e
@@ -485,7 +486,7 @@ Add at the end:
 
 Save: Ctrl+O → Enter → Ctrl+X
 
-#### 3.4.9: Test backup manually and verify
+#### 4.4.9: Test backup manually and verify
 
 ```bash
 # Run backup
@@ -508,14 +509,14 @@ rm -rf /tmp/vw-restore
 
 ---
 
-### Step 3.5: Set Up Immich (Photo Library)
+### Step 4.5: Set Up Immich (Photo Library)
 
 > **Goal:** Self-hosted photo management (like Google Photos).
 > **Version note:** Immich v1.91+ — Typesense was removed; vector search now uses `pgvecto-rs` inside PostgreSQL.
 > **Limitation (NVMe-only):** ~100 GB storage max = 2–3 years of photos.
 > **Strategy:** Use for NEW photos only. Import full library when HDD arrives.
 
-#### 3.5.1: Create Docker Compose for Immich
+#### 4.5.1: Create Docker Compose for Immich
 
 ```bash
 mkdir -p /opt/immich
@@ -579,7 +580,7 @@ EOF
 
 **Change passwords:** Set `DB_PASSWORD` to the same strong password in both `immich-server` and `immich-db`.
 
-#### 3.5.2: Start Immich
+#### 4.5.2: Start Immich
 
 ```bash
 docker-compose up -d
@@ -587,7 +588,7 @@ docker-compose up -d
 
 Wait ~30 seconds for all 3 containers to start.
 
-#### 3.5.3: Verify Immich Running
+#### 4.5.3: Verify Immich Running
 
 ```bash
 docker ps | grep immich
@@ -595,11 +596,11 @@ docker ps | grep immich
 
 **Should show 3 containers: server, db, redis**
 
-#### 3.5.4: Access Immich Web UI
+#### 4.5.4: Access Immich Web UI
 
 From laptop:
 ```
-http://192.168.1.101:2283
+http://192.168.5.101:2283
 ```
 
 **First time:**
@@ -610,7 +611,7 @@ http://192.168.1.101:2283
 
 You're now in Immich ✅
 
-#### 3.5.5: ⚠️ Storage Limitation Warning
+#### 4.5.5: ⚠️ Storage Limitation Warning
 
 **On NVMe-only setup:**
 
@@ -624,12 +625,12 @@ You're now in Immich ✅
 
 ---
 
-### Step 3.6: Set Up Stirling-PDF
+### Step 4.6: Set Up Stirling-PDF
 
 > **Goal:** PDF manipulation tool (merge, split, rotate, extract, etc.).
 > **Lightweight:** ~200 MB Docker image, minimal resource usage.
 
-#### 3.6.1: Create Docker Compose for Stirling-PDF
+#### 4.6.1: Create Docker Compose for Stirling-PDF
 
 ```bash
 mkdir -p /opt/stirling-pdf
@@ -651,7 +652,7 @@ services:
       - "8081:8080"
     environment:
       DOCKER_ENABLE_SECURITY: "true"
-      ALLOWED_HOSTS: "192.168.1.101,pdf.yourdomain.com"
+      ALLOWED_HOSTS: "192.168.5.101,pdf.yourdomain.com"
     volumes:
       - ./uploads:/home/stirlingpdf/upload
     networks:
@@ -663,29 +664,29 @@ networks:
 EOF
 ```
 
-#### 3.6.2: Start Stirling-PDF
+#### 4.6.2: Start Stirling-PDF
 
 ```bash
 docker-compose up -d
 ```
 
-#### 3.6.3: Access Stirling-PDF Web UI
+#### 4.6.3: Access Stirling-PDF Web UI
 
 From laptop:
 ```
-http://192.168.1.101:8081
+http://192.168.5.101:8081
 ```
 
 You see the Stirling-PDF dashboard with tools: Merge PDFs, Split PDF, Rotate pages, Extract images, etc. ✅
 
 ---
 
-### Step 3.7: Set Up Uptime Kuma (Monitoring)
+### Step 4.7: Set Up Uptime Kuma (Monitoring)
 
 > **Goal:** Monitor service uptime + get alerts when anything goes down.
 > **Critical for NVMe-only:** Alert when disk reaches 70% capacity.
 
-#### 3.7.1: Create Docker Compose for Uptime Kuma
+#### 4.7.1: Create Docker Compose for Uptime Kuma
 
 ```bash
 mkdir -p /opt/uptime-kuma
@@ -716,24 +717,24 @@ networks:
 EOF
 ```
 
-#### 3.7.2: Start Uptime Kuma
+#### 4.7.2: Start Uptime Kuma
 
 ```bash
 docker-compose up -d
 ```
 
-#### 3.7.3: Access Uptime Kuma Web UI
+#### 4.7.3: Access Uptime Kuma Web UI
 
 From laptop:
 ```
-http://192.168.1.101:3001
+http://192.168.5.101:3001
 ```
 
 **First time:**
 1. Create admin account with email + password
 2. Click **Create account**
 
-#### 3.7.4: Add Monitors
+#### 4.7.4: Add Monitors
 
 In Uptime Kuma dashboard → **Add New Monitor**.
 
@@ -741,20 +742,20 @@ For each row below: click **Add New Monitor** → set **Monitor Type** to `HTTP(
 
 | Friendly Name | Monitor Type | URL |
 |---|---|---|
-| Vaultwarden | HTTP(s) | `http://192.168.1.101:8080/alive` |
-| AdGuard Home | HTTP(s) | `http://192.168.1.100:3000` |
-| Immich | HTTP(s) | `http://192.168.1.101:2283/api/server/ping` |
-| Stirling-PDF | HTTP(s) | `http://192.168.1.101:8081/health` |
-| Syncthing | HTTP(s) | `http://192.168.1.101:8384` |
-| Memos | HTTP(s) | `http://192.168.1.101:5230` |
+| Vaultwarden | HTTP(s) | `http://192.168.5.101:8080/alive` |
+| AdGuard Home | HTTP(s) | `http://192.168.5.100:3000` |
+| Immich | HTTP(s) | `http://192.168.5.101:2283/api/server/ping` |
+| Stirling-PDF | HTTP(s) | `http://192.168.5.101:8081/health` |
+| Syncthing | HTTP(s) | `http://192.168.5.101:8384` |
+| Memos | HTTP(s) | `http://192.168.5.101:5230` |
 | Traefik | HTTP(s) | `https://traefik.yourdomain.com` |
-| Proxmox | HTTP(s) | `https://192.168.1.10:8006` |
+| Proxmox | HTTP(s) | `https://192.168.5.10:8006` |
 
 **After adding all monitors, they should all show "UP" ✅**
 
 > **Note:** Syncthing and Memos monitors will show "DOWN" until those services are deployed in Steps 3.8 and 3.9. That is expected — add them now and they will turn green after those steps.
 
-#### 3.7.5: Set Up Disk Usage Alert (NVMe-only)
+#### 4.7.5: Set Up Disk Usage Alert (NVMe-only)
 
 Create a disk check script:
 
@@ -763,7 +764,7 @@ cat > /opt/uptime-kuma/check-disk.sh << 'EOF'
 #!/bin/bash
 
 # Check NVMe disk usage on Proxmox host
-DISK_USAGE=$(ssh root@192.168.1.10 'df /dev/nvme0n1p3 | tail -1 | awk "{print \$5}"' | sed 's/%//')
+DISK_USAGE=$(ssh root@192.168.5.10 'df /dev/nvme0n1p3 | tail -1 | awk "{print \$5}"' | sed 's/%//')
 
 if [ "$DISK_USAGE" -gt 70 ]; then
   echo "CRITICAL: NVMe usage at ${DISK_USAGE}%"
@@ -780,18 +781,18 @@ chmod +x /opt/uptime-kuma/check-disk.sh
 
 ---
 
-### Step 3.8: Set Up Syncthing (File Sync)
+### Step 4.8: Set Up Syncthing (File Sync)
 
 > **Goal:** Sync files from your phone and other devices to the server automatically. Replaces Google Drive/iCloud for documents and photos. Uses P2P encrypted sync — no account required, works on your LAN without internet.
 > **RAM usage:** ~50 MB idle.
 > **Ports:** `8384` (web admin UI), `22000` (sync protocol), `21027` (device discovery).
 
-#### 3.8.1: Create Docker Compose for Syncthing
+#### 4.8.1: Create Docker Compose for Syncthing
 
 SSH into container 101 (if not already connected):
 
 ```bash
-ssh root@192.168.1.101
+ssh root@192.168.5.101
 ```
 
 Create the directory and compose file:
@@ -831,7 +832,7 @@ EOF
 
 > **TZ=Asia/Jakarta:** Change this to your timezone if you are not in Indonesia (e.g. `Asia/Singapore`, `America/New_York`). This affects timestamps on sync logs.
 
-#### 3.8.2: Start Syncthing
+#### 4.8.2: Start Syncthing
 
 ```bash
 docker-compose up -d
@@ -839,7 +840,7 @@ docker-compose up -d
 
 Wait ~10 seconds for startup.
 
-#### 3.8.3: Verify Syncthing Is Running
+#### 4.8.3: Verify Syncthing Is Running
 
 ```bash
 docker ps | grep syncthing
@@ -847,11 +848,11 @@ docker ps | grep syncthing
 
 **Expected output:** A line showing `syncthing` and status `Up X seconds` ✅
 
-#### 3.8.4: Access Syncthing Web UI
+#### 4.8.4: Access Syncthing Web UI
 
 From your laptop browser:
 ```
-http://192.168.1.101:8384
+http://192.168.5.101:8384
 ```
 
 You will see the Syncthing dashboard. The first time you open it, it may prompt you to set a GUI password:
@@ -861,22 +862,22 @@ You will see the Syncthing dashboard. The first time you open it, it may prompt 
 3. Set **GUI Authentication User** and **GUI Authentication Password**
 4. Click **Save**
 
-#### 3.8.5: Connect Your Android Phone
+#### 4.8.5: Connect Your Android Phone
 
 1. Install **Syncthing** on your phone:
    - F-Droid (recommended): search `Syncthing`
    - Google Play: search `Syncthing`
 2. Open Syncthing on your phone → tap the menu → **Show device ID**
 3. Copy the long alphanumeric device ID
-4. On your laptop browser, go to `http://192.168.1.101:8384`
+4. On your laptop browser, go to `http://192.168.5.101:8384`
 5. Click **Add Remote Device** → paste the device ID → give it a name (e.g. `My Phone`) → click **Save**
 6. On your phone, a notification will appear asking to accept the connection → tap **Accept**
 
 The two devices are now paired.
 
-#### 3.8.6: Create a Shared Folder (e.g. Phone Camera Roll)
+#### 4.8.6: Create a Shared Folder (e.g. Phone Camera Roll)
 
-On the Syncthing web UI (`http://192.168.1.101:8384`):
+On the Syncthing web UI (`http://192.168.5.101:8384`):
 
 1. Click **Add Folder**
 2. **Folder Label:** `Phone Camera` (or any name you like)
@@ -888,34 +889,34 @@ On your phone, a notification appears to accept the shared folder → tap **Acce
 
 Files will now sync automatically whenever phone and server are on the same network.
 
-#### 3.8.7: Add pfSense DNS Override for Syncthing
+#### 4.8.7: Add OPNsense DNS Override for Syncthing
 
-1. Open pfSense web UI → **Services** → **DNS Resolver** → **Host Overrides**
+1. Open OPNsense web UI → **Services** → **DNS Resolver** → **Host Overrides**
 2. Click **+ Add**:
    - **Host:** `syncthing`
    - **Domain:** `yourdomain.com`
-   - **IP Address:** `192.168.1.100` ← Traefik (CT100), not CT101
+   - **IP Address:** `192.168.5.100` ← Traefik (CT100), not CT101
    - **Description:** `Syncthing via Traefik`
 3. Click **Save** → **Apply Changes**
 
-The Traefik HTTPS route (`https://syncthing.yourdomain.com`) is configured in Step 3.10.
+The Traefik HTTPS route (`https://syncthing.yourdomain.com`) is configured in Step 4.10.
 
 > ⚠️ **Security note:** Keep the Syncthing admin UI accessible on LAN only. Do not expose port 8384 to the internet. Traefik will serve it internally via HTTPS.
 
 ---
 
-### Step 3.9: Set Up Memos (Quick Notes)
+### Step 4.9: Set Up Memos (Quick Notes)
 
 > **Goal:** Self-hosted quick note app — replaces Google Keep. Runs as a single lightweight container. Accessible from any browser on your LAN.
 > **RAM usage:** ~50 MB.
 > **Port 5230:** Web UI and REST API.
 
-#### 3.9.1: Create Docker Compose for Memos
+#### 4.9.1: Create Docker Compose for Memos
 
 SSH into container 101 (if not already connected):
 
 ```bash
-ssh root@192.168.1.101
+ssh root@192.168.5.101
 ```
 
 Create the directory and compose file:
@@ -945,7 +946,7 @@ networks:
 EOF
 ```
 
-#### 3.9.2: Start Memos
+#### 4.9.2: Start Memos
 
 ```bash
 docker-compose up -d
@@ -953,7 +954,7 @@ docker-compose up -d
 
 Wait ~10 seconds for startup.
 
-#### 3.9.3: Verify Memos Is Running
+#### 4.9.3: Verify Memos Is Running
 
 ```bash
 docker ps | grep memos
@@ -961,11 +962,11 @@ docker ps | grep memos
 
 **Expected output:** A line showing `memos` and status `Up X seconds` ✅
 
-#### 3.9.4: Access Memos Web UI
+#### 4.9.4: Access Memos Web UI
 
 From your laptop browser:
 ```
-http://192.168.1.101:5230
+http://192.168.5.101:5230
 ```
 
 You will see the Memos welcome screen:
@@ -976,36 +977,36 @@ You will see the Memos welcome screen:
 
 You are now in Memos. You can start writing notes immediately. ✅
 
-**On your phone:** Navigate to `http://192.168.1.101:5230` in your phone browser and add it to your home screen for quick access (works as a PWA — Progressive Web App).
+**On your phone:** Navigate to `http://192.168.5.101:5230` in your phone browser and add it to your home screen for quick access (works as a PWA — Progressive Web App).
 
-#### 3.9.5: Add pfSense DNS Override for Memos
+#### 4.9.5: Add OPNsense DNS Override for Memos
 
-1. Open pfSense web UI → **Services** → **DNS Resolver** → **Host Overrides**
+1. Open OPNsense web UI → **Services** → **DNS Resolver** → **Host Overrides**
 2. Click **+ Add**:
    - **Host:** `memos`
    - **Domain:** `yourdomain.com`
-   - **IP Address:** `192.168.1.100` ← Traefik (CT100), not CT101
+   - **IP Address:** `192.168.5.100` ← Traefik (CT100), not CT101
    - **Description:** `Memos via Traefik`
 3. Click **Save** → **Apply Changes**
 
-The Traefik HTTPS route (`https://memos.yourdomain.com`) is configured in Step 3.10.
+The Traefik HTTPS route (`https://memos.yourdomain.com`) is configured in Step 4.10.
 
 ---
 
 ## DNS & Reverse Proxy Configuration
 
-### Step 3.10: Configure Traefik Routes
+### Step 4.10: Configure Traefik Routes
 
 > **Goal:** Define HTTPS routes for all CT101 services in Traefik's file provider config on CT100.
 > **Why file provider, not labels:** Traefik runs on CT100 and reads only its own Docker daemon. Labels on CT101 containers are on a completely separate Docker daemon — invisible to Traefik. The file provider (a YAML config file on disk) is the correct approach for cross-host routing.
 
-#### 3.10.1: SSH into CT100 and populate services.yml
+#### 4.10.1: SSH into CT100 and populate services.yml
 
 ```bash
-ssh root@192.168.1.100
+ssh root@192.168.5.100
 ```
 
-Replace the placeholder `services.yml` created in Phase 2 with the full config for all CT101 services:
+Replace the placeholder `services.yml` created in Phase 3 with the full config for all CT101 services:
 
 ```bash
 cat > /opt/traefik/config/services.yml << 'EOF'
@@ -1074,43 +1075,43 @@ http:
     vault-svc:
       loadBalancer:
         servers:
-          - url: "http://192.168.1.101:8080"
+          - url: "http://192.168.5.101:8080"
 
     portainer-svc:
       loadBalancer:
         servers:
-          - url: "http://192.168.1.101:9000"
+          - url: "http://192.168.5.101:9000"
 
     immich-svc:
       loadBalancer:
         servers:
-          - url: "http://192.168.1.101:2283"
+          - url: "http://192.168.5.101:2283"
 
     pdf-svc:
       loadBalancer:
         servers:
-          - url: "http://192.168.1.101:8081"
+          - url: "http://192.168.5.101:8081"
 
     status-svc:
       loadBalancer:
         servers:
-          - url: "http://192.168.1.101:3001"
+          - url: "http://192.168.5.101:3001"
 
     syncthing-svc:
       loadBalancer:
         servers:
-          - url: "http://192.168.1.101:8384"
+          - url: "http://192.168.5.101:8384"
 
     memos-svc:
       loadBalancer:
         servers:
-          - url: "http://192.168.1.101:5230"
+          - url: "http://192.168.5.101:5230"
 
     adguard-svc:
       loadBalancer:
         servers:
           # AdGuard runs as a systemd service on CT100 — use CT100's LAN IP, not loopback
-          - url: "http://192.168.1.100:3000"
+          - url: "http://192.168.5.100:3000"
 EOF
 ```
 
@@ -1118,7 +1119,7 @@ EOF
 
 Routes go live within seconds — no Traefik restart needed (Traefik watches the file and hot-reloads automatically).
 
-#### 3.10.2: Verify routes are active
+#### 4.10.2: Verify routes are active
 
 Check that Traefik picked up the new config without errors:
 
@@ -1128,7 +1129,7 @@ docker logs traefik 2>&1 | tail -20
 # No errors = file was parsed correctly
 ```
 
-#### 3.10.3: Verify all routers appear in Traefik dashboard
+#### 4.10.3: Verify all routers appear in Traefik dashboard
 
 From your laptop browser:
 ```
@@ -1137,11 +1138,11 @@ https://traefik.yourdomain.com
 
 **Expected:** Traefik dashboard → **HTTP** → **Routers** → shows `vault`, `portainer`, `immich`, `pdf`, `status`, `syncthing`, `memos`, `adguard` → all green
 
-> **Note:** The `adguard` router proxies to `http://192.168.1.100:3000` — AdGuard's web UI runs as a systemd service on CT100. Using the LAN IP (not `127.0.0.1`) avoids 502 Bad Gateway errors when Traefik resolves the backend. DNS on port 53 is not affected by Traefik.
+> **Note:** The `adguard` router proxies to `http://192.168.5.100:3000` — AdGuard's web UI runs as a systemd service on CT100. Using the LAN IP (not `127.0.0.1`) avoids 502 Bad Gateway errors when Traefik resolves the backend. DNS on port 53 is not affected by Traefik.
 
 If a router is missing or red: check `services.yml` YAML indentation. YAML requires exactly 2 spaces per indentation level — no tabs. Fix and re-save; Traefik will reload within seconds.
 
-#### 3.10.4: How to add a future service
+#### 4.10.4: How to add a future service
 
 For any new service deployed to CT101, append to `services.yml` on CT100:
 
@@ -1158,53 +1159,53 @@ For any new service deployed to CT101, append to `services.yml` on CT100:
     new-service-svc:
       loadBalancer:
         servers:
-          - url: "http://192.168.1.101:PORT"
+          - url: "http://192.168.5.101:PORT"
 ```
 
-Also add a pfSense host override: **Services** → **DNS Resolver** → **Host Overrides** → `new-service` → `yourdomain.com` → `192.168.1.100`.
+Also add a OPNsense host override: **Services** → **DNS Resolver** → **Host Overrides** → `new-service` → `yourdomain.com` → `192.168.5.100`.
 
-The CT101 `docker-compose.yml` for the new service needs **no Traefik labels and no proxy network** — the service just needs to listen on `192.168.1.101:PORT`.
+The CT101 `docker-compose.yml` for the new service needs **no Traefik labels and no proxy network** — the service just needs to listen on `192.168.5.101:PORT`.
 
 ---
 
-### Step 3.11: Test DNS & Access Services
+### Step 4.11: Test DNS & Access Services
 
-#### 3.11.1: Add Missing pfSense DNS Overrides
+#### 4.11.1: Add Missing OPNsense DNS Overrides
 
-Before testing, confirm all services have a pfSense DNS override pointing at Traefik (`192.168.1.100`). Go to pfSense → **Services** → **DNS Resolver** → **Host Overrides** and verify the following entries exist:
+Before testing, confirm all services have a OPNsense DNS override pointing at Traefik (`192.168.5.100`). Go to OPNsense → **Services** → **DNS Resolver** → **Host Overrides** and verify the following entries exist:
 
 | Host | Domain | IP Address |
 |---|---|---|
-| `vault` | `yourdomain.com` | `192.168.1.100` |
-| `portainer` | `yourdomain.com` | `192.168.1.100` |
-| `adguard` | `yourdomain.com` | `192.168.1.100` | ← already added in Phase 2 |
-| `immich` | `yourdomain.com` | `192.168.1.100` |
-| `pdf` | `yourdomain.com` | `192.168.1.100` |
-| `status` | `yourdomain.com` | `192.168.1.100` |
-| `syncthing` | `yourdomain.com` | `192.168.1.100` |
-| `memos` | `yourdomain.com` | `192.168.1.100` |
-| `traefik` | `yourdomain.com` | `192.168.1.100` | ← already added in Phase 2 |
+| `vault` | `yourdomain.com` | `192.168.5.100` |
+| `portainer` | `yourdomain.com` | `192.168.5.100` |
+| `adguard` | `yourdomain.com` | `192.168.5.100` | ← already added in Phase 3 |
+| `immich` | `yourdomain.com` | `192.168.5.100` |
+| `pdf` | `yourdomain.com` | `192.168.5.100` |
+| `status` | `yourdomain.com` | `192.168.5.100` |
+| `syncthing` | `yourdomain.com` | `192.168.5.100` |
+| `memos` | `yourdomain.com` | `192.168.5.100` |
+| `traefik` | `yourdomain.com` | `192.168.5.100` | ← already added in Phase 3 |
 
 Add any that are missing, then click **Apply Changes**.
 
-#### 3.11.2: Verify DNS Resolution
+#### 4.11.2: Verify DNS Resolution
 
 From your laptop terminal:
 
 ```bash
 nslookup vault.yourdomain.com
-# Expected: Address 192.168.1.100 (pfSense split-DNS intercepted it — correct)
+# Expected: Address 192.168.5.100 (OPNsense split-DNS intercepted it — correct)
 
 nslookup memos.yourdomain.com
-# Expected: Address 192.168.1.100
+# Expected: Address 192.168.5.100
 
 nslookup syncthing.yourdomain.com
-# Expected: Address 192.168.1.100
+# Expected: Address 192.168.5.100
 ```
 
-If any return a different IP or fail to resolve: the pfSense host override for that service is missing or has a typo. Re-check Step 3.11.1.
+If any return a different IP or fail to resolve: the OPNsense host override for that service is missing or has a typo. Re-check Step 4.11.1.
 
-#### 3.11.3: Access All Services via HTTPS URLs
+#### 4.11.3: Access All Services via HTTPS URLs
 
 Test each URL from your laptop browser:
 
@@ -1226,7 +1227,7 @@ If you see a certificate warning: the cert may still be generating (wait 2 minut
 
 ---
 
-### Step 3.12: Backup Strategy
+### Step 4.12: Backup Strategy
 
 > **Summary:** What gets backed up, where, and how often.
 
@@ -1260,16 +1261,16 @@ vzdump 101 --compress gzip --storage proxmox-local-backup
 ## Testing & Verification Checklist
 
 ```
-Phase 3 — Core Services
+Phase 4 — Core Services
 [ ] Docker installed in CT101: docker --version
 
 --- Portainer ---
-[ ] Portainer running: http://192.168.1.101:9000
+[ ] Portainer running: http://192.168.5.101:9000
 [ ] Portainer admin account created
 
 --- Vaultwarden ---
 [ ] Vaultwarden container running: docker ps | grep vaultwarden
-[ ] Vaultwarden accessible via HTTPS: https://vault.yourdomain.com (requires Step 3.10 first)
+[ ] Vaultwarden accessible via HTTPS: https://vault.yourdomain.com (requires Step 4.10 first)
 [ ] Vaultwarden admin account created
 [ ] Vaultwarden USB backup done (encrypted JSON exported to USB drive)
 
@@ -1282,44 +1283,44 @@ Phase 3 — Core Services
 [ ] Restore tested: /tmp/vw-restore/opt/vaultwarden/vw-data/db.sqlite3 exists
 [ ] Cron job set for daily backup at 2 AM: crontab -l shows the entry
 
---- AdGuard Home (set up in Phase 2, already done) ---
-[ ] AdGuard Home still running: http://192.168.1.100:3000
-[ ] https://adguard.yourdomain.com resolves to 192.168.1.100 (pfSense override from Phase 2)
+--- AdGuard Home (set up in Phase 3, already done) ---
+[ ] AdGuard Home still running: http://192.168.5.100:3000
+[ ] https://adguard.yourdomain.com resolves to 192.168.5.100 (OPNsense override from Phase 3)
 
 --- Immich ---
-[ ] Immich running: http://192.168.1.101:2283 (3 containers: server, db, redis)
+[ ] Immich running: http://192.168.5.101:2283 (3 containers: server, db, redis)
 [ ] Immich admin account created
 [ ] Storage warning understood: new photos only until HDD arrives
 
 --- Stirling-PDF ---
-[ ] Stirling-PDF running: http://192.168.1.101:8081
+[ ] Stirling-PDF running: http://192.168.5.101:8081
 
 --- Uptime Kuma ---
-[ ] Uptime Kuma running: http://192.168.1.101:3001
+[ ] Uptime Kuma running: http://192.168.5.101:3001
 [ ] Admin account created
 [ ] All 7 monitors added (Vaultwarden, AdGuard, Immich, Stirling-PDF, Syncthing, Memos, Traefik, Proxmox)
 [ ] All monitors showing UP (Syncthing and Memos may show DOWN until Steps 3.8/3.9 complete)
 
 --- Syncthing ---
-[ ] Syncthing running: http://192.168.1.101:8384
+[ ] Syncthing running: http://192.168.5.101:8384
 [ ] GUI password set
 [ ] Phone paired as remote device
 [ ] At least one shared folder configured and syncing
-[ ] pfSense DNS override added: syncthing.yourdomain.com → 192.168.1.100
+[ ] OPNsense DNS override added: syncthing.yourdomain.com → 192.168.5.100
 
 --- Memos ---
-[ ] Memos running: http://192.168.1.101:5230
+[ ] Memos running: http://192.168.5.101:5230
 [ ] Admin account created
-[ ] pfSense DNS override added: memos.yourdomain.com → 192.168.1.100
+[ ] OPNsense DNS override added: memos.yourdomain.com → 192.168.5.100
 
 --- Traefik Routes ---
 [ ] /opt/traefik/config/services.yml on CT100 populated with all 8 routes (vault, portainer, immich, pdf, status, syncthing, memos, adguard)
 [ ] Traefik dashboard shows all 8 routers green: https://traefik.yourdomain.com
 
 --- DNS & HTTPS ---
-[ ] nslookup vault.yourdomain.com returns 192.168.1.100
-[ ] nslookup memos.yourdomain.com returns 192.168.1.100
-[ ] nslookup syncthing.yourdomain.com returns 192.168.1.100
+[ ] nslookup vault.yourdomain.com returns 192.168.5.100
+[ ] nslookup memos.yourdomain.com returns 192.168.5.100
+[ ] nslookup syncthing.yourdomain.com returns 192.168.5.100
 [ ] https://vault.yourdomain.com → Vaultwarden ✅ (valid HTTPS cert)
 [ ] https://adguard.yourdomain.com → AdGuard Home ✅
 [ ] https://immich.yourdomain.com → Immich ✅
@@ -1361,15 +1362,15 @@ df -h /var/lib/docker
 **Solutions:**
 ```bash
 # 1. Verify the service is running on CT101
-ssh root@192.168.1.101
+ssh root@192.168.5.101
 docker ps | grep SERVICE_NAME
 
 # 2. Test direct access (bypassing Traefik entirely)
-curl http://192.168.1.101:PORT
+curl http://192.168.5.101:PORT
 # If this fails: the service itself is down, not a Traefik issue
 
 # 3. Check services.yml on CT100 has the correct port
-ssh root@192.168.1.100
+ssh root@192.168.5.100
 cat /opt/traefik/config/services.yml | grep -A3 SERVICE_NAME
 
 # 4. Check Traefik picked up the config (no YAML parse errors)
@@ -1416,13 +1417,13 @@ restic -r b2:homelab-backups:/vaultwarden init
 
 ### Problem: `*.yourdomain.com` URL loads but shows wrong service
 
-**Cause:** pfSense host override pointing to wrong IP, or Traefik label has wrong router name/hostname
+**Cause:** OPNsense host override pointing to wrong IP, or Traefik label has wrong router name/hostname
 
 **Solutions:**
-1. `nslookup vault.yourdomain.com` → verify it returns `192.168.1.100` (Traefik host, not CT101 directly)
+1. `nslookup vault.yourdomain.com` → verify it returns `192.168.5.100` (Traefik host, not CT101 directly)
 2. Check Traefik dashboard → **HTTP** → **Routers** → verify `vault` router rule shows `Host(\`vault.yourdomain.com\`)`
 3. Check `services.yml` on CT100: `cat /opt/traefik/config/services.yml | grep -A2 vault`
-4. In pfSense → DNS Resolver → Host Overrides → all service entries should have Domain = `yourdomain.com` and IP = `192.168.1.100`
+4. In OPNsense → DNS Resolver → Host Overrides → all service entries should have Domain = `yourdomain.com` and IP = `192.168.5.100`
 
 ---
 
@@ -1454,7 +1455,7 @@ ss -tulnp | grep -E "8384|22000|21027"
 # 3. In Syncthing web UI → Actions → Advanced → confirm the device ID matches what you entered on your phone
 
 # 4. Try adding the server's IP manually on your phone:
-#    Syncthing app → (server device) → Edit → Addresses → add tcp://192.168.1.101:22000
+#    Syncthing app → (server device) → Edit → Addresses → add tcp://192.168.5.101:22000
 ```
 
 ---
@@ -1482,24 +1483,35 @@ docker-compose restart
 
 ## Next Steps
 
-**Phase 3 complete!** All personal services are running and accessible via `*.yourdomain.com` HTTPS URLs through Traefik.
+**Phase 4 complete!** All personal services are running and accessible via `*.yourdomain.com` HTTPS URLs through Traefik.
 
-**Phase 4 — Remote Access** *(guide not yet written)*:
+**Phase 5 — Remote Access** *(guide not yet written)*:
 - Set up Cloudflare Tunnel to expose selected services publicly
 - Configure Cloudflare Access for zero-trust authentication
 - Enable HTTPS with real certificates via Nginx PM + Let's Encrypt
 - Access your services from outside your home network
 
-**Phase 5 — Dev Environment & CI/CD** *(guide not yet written)*:
+**Phase 6 — Dev Environment & CI/CD** *(guide not yet written)*:
 - Gitea (self-hosted Git)
 - Jenkins + SonarQube
 - Container registry
 
 ---
 
-*Last updated: 2026-05-03*
+*Last updated: 2026-09-29*
 *Based on: HP EliteDesk 800 G4 SFF (i5-8500, 16GB DDR4, 500GB NVMe)*
-*CT101: 192.168.1.101 (4GB RAM, 50GB), Docker services*
+*CT101: 192.168.5.101 (4GB RAM, 50GB), Docker services*
 *Immich: v1.91+ (pgvecto-rs, no Typesense)*
 *B2 backup path: `b2:homelab-backups/vaultwarden/`*
-*New in this revision: Syncthing (step 3.8), Memos (step 3.9); AdGuard Home moved to Phase 2 (CT100 system service)*
+*New in this revision: Syncthing (step 3.8), Memos (step 3.9); AdGuard Home moved to Phase 3 (CT100 system service)*
+
+---
+
+## Changelog
+
+| Date | Change |
+|---|---|
+| 2026-05-01 | Initial Phase 3 (Core Services) guide written. |
+| 2026-05-02 | Updated prerequisites/outcomes for Traefik integration, added route configuration, enhanced restic backup strategy. |
+| 2026-05-04 | Added Syncthing and Memos, adjusted deployment targets/timeframes, enhanced Traefik routing configuration. |
+| 2026-09-29 | Renumbered from Phase 3 to Phase 4 (file renamed `phase-3-core-services.md` → `phase-4-core-services.md`). |
