@@ -1,7 +1,9 @@
 # Home Server & Remote Access Setup Guide
-**Based on your situation: IndiHome CGNAT + HP EliteDesk 800 G4 SFF + pfSense**
+**Based on your situation: IndiHome CGNAT + HP EliteDesk 800 G4 SFF + OPNsense**
 **Stack: DevOps-grade homelab with CI/CD, monitoring, and cloud staging**
 **Current phase: NVMe-only (no HDD) — starter configuration**
+
+**Created:** 2026-04-26 · **Last updated:** 2026-09-29 (see [Changelog](#changelog))
 
 ---
 
@@ -127,15 +129,15 @@
                        │ LAN (192.168.100.x)
                        ▼
             ┌─────────────────────┐
-            │  pfSense            │  ← WAN: 192.168.100.x (from Huawei)
-            │  (Firewall/Router)  │  ← LAN: 192.168.1.1
+            │  OPNsense            │  ← WAN: 192.168.100.x (from Huawei)
+            │  (Firewall/Router)  │  ← LAN: 192.168.5.1
             │  Double NAT ⚠️      │
             └──────────┬──────────┘
-                       │ LAN (192.168.1.x)
+                       │ LAN (192.168.5.x)
           ┌────────────┼────────────┐
           ▼            ▼            ▼
      Your Laptop   Your Phone   Home Server
-     192.168.1.x  192.168.1.x  192.168.1.10
+     192.168.5.x  192.168.5.x  192.168.5.10
 ```
 
 ### Problem: Double NAT + CGNAT
@@ -197,18 +199,18 @@ The Exploit — 3 steps:
 
   STEP 1: Your device dials OUT first (CGNAT allows outbound)
   ┌──────────┐                          ┌─────────────────┐
-  │ pfSense  │ ──── outbound conn ────► │ Relay Server    │
+  │ OPNsense  │ ──── outbound conn ────► │ Relay Server    │
   └──────────┘                          │ (Tailscale/VPS) │
                                         └─────────────────┘
 
   STEP 2: Connection stays open permanently (keepalive)
   ┌──────────┐ ◄──── persistent tunnel ──► ┌─────────────────┐
-  │ pfSense  │                              │ Relay Server    │
+  │ OPNsense  │                              │ Relay Server    │
   └──────────┘                              └─────────────────┘
 
   STEP 3: Remote traffic rides the existing pipe back in
   ┌───────────┐        ┌─────────────────┐        ┌──────────┐
-  │Your Phone │ ──────►│ Relay Server    │ ──────►│ pfSense  │
+  │Your Phone │ ──────►│ Relay Server    │ ──────►│ OPNsense  │
   └───────────┘        └─────────────────┘        └──────────┘
                        CGNAT never sees a NEW inbound connection ✅
 ```
@@ -226,7 +228,7 @@ The Exploit — 3 steps:
                                         │ P2P WireGuard
                                         ▼
                              ┌──────────────────────┐
-                             │ pfSense              │
+                             │ OPNsense              │
                              │ (Tailscale installed)│
                              └──────────┬───────────┘
                                         │
@@ -237,8 +239,8 @@ The Exploit — 3 steps:
 | | Detail |
 |---|---|
 | **Protocol** | WireGuard-based |
-| **Free tier** | 3 users, 100 devices |
-| **Best for** | Private access — services, SSH, pfSense admin |
+| **Free tier** | Check current limits at tailscale.com/pricing — sufficient for a personal homelab either way |
+| **Best for** | Private access — services, SSH, OPNsense admin |
 
 ---
 
@@ -283,7 +285,7 @@ The Exploit — 3 steps:
                                               │ WireGuard tunnel
                                               ▼
                                     ┌──────────────────┐
-                                    │ pfSense          │
+                                    │ OPNsense          │
                                     │ WireGuard client │
                                     └────────┬─────────┘
                                              ▼
@@ -327,7 +329,7 @@ The Exploit — 3 steps:
  │  └──────┬───────┘  │           │
  └─────────┼──────────┘           │
            │ WireGuard             │ WireGuard P2P
-           │ (always-on tunnel)    │ (outbound from pfSense)
+           │ (always-on tunnel)    │ (outbound from OPNsense)
            ▼                       ▼
 ┌──────────────────────────────────────────────────────────────┐
 │                      YOUR HOME NETWORK                       │
@@ -337,14 +339,14 @@ The Exploit — 3 steps:
 │   └────────────────────────┬─────────────────────────────┘  │
 │                            │                                 │
 │   ┌────────────────────────▼─────────────────────────────┐  │
-│   │  pfSense (192.168.1.1)                               │  │
+│   │  OPNsense (192.168.5.1)                               │  │
 │   │  ┌──────────────┐  ┌─────────────┐  ┌────────────┐  │  │
-│   │  │ DHCP Server  │  │  OpenVPN    │  │ WireGuard  │  │  │
-│   │  │ → AdGuard IP │  │  Server     │  │ Client     │  │  │
-│   │  └──────────────┘  │  (Ph.2 ✅)  │  │ → VPS      │  │  │
+│   │  │ Kea DHCP     │  │  OpenVPN    │  │ WireGuard  │  │  │
+│   │  │ → Unbound IP │  │  Server     │  │ Client     │  │  │
+│   │  └──────────────┘  │  (Ph.10 ✅) │  │ → VPS      │  │  │
 │   │                     └─────────────┘  └────────────┘  │  │
 │   └─────────────────────────┬────────────────────────────┘  │
-│                             │ LAN 192.168.1.x                │
+│                             │ LAN 192.168.5.x                │
 │          ┌──────────────────┼──────────────────┐             │
 │          ▼                  ▼                  ▼             │
 │     Your Laptop        Your Phone         Wife's Phone       │
@@ -352,7 +354,7 @@ The Exploit — 3 steps:
 │                             │                                │
 │                             ▼                                │
 │              HP EliteDesk 800 G4 SFF                        │
-│                    192.168.1.10                              │
+│                    192.168.5.10                              │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -367,7 +369,7 @@ The Exploit — 3 steps:
 │                                                                         │
 │  ┌───────────────────────────────────────────────────────────────────┐  │
 │  │                       PROXMOX VE                                  │  │
-│  │                  192.168.1.10 : 8006                              │  │
+│  │                  192.168.5.10 : 8006                              │  │
 │  │                                                                   │  │
 │  │  ┌─────────────────────────────────────────────────────────────┐ │  │
 │  │  │  PHYSICAL STORAGE (NVMe only — no HDD)                     │ │  │
@@ -417,9 +419,9 @@ The Exploit — 3 steps:
 │  │  │  RAM: 1GB  [Mixed]            │  │  RAM: 0.5GB           │    │  │
 │  │  │  ┌───────────────────────┐    │  │  Tailscale router     │    │  │
 │  │  │  │ Traefik               │    │  │  → WireGuard (Ph.2)   │    │  │
-│  │  │  │ cloudflared (Phase 1) │    │  └───────────────────────┘    │  │
+│  │  │  │ cloudflared (Phase 2) │    │  └───────────────────────┘    │  │
 │  │  │  └───────────────────────┘    │                               │  │
-│  │  │  DNS: pfBlockerNG (pfSense)   │                               │  │
+│  │  │  DNS: Unbound Blocklist (OPNsense)   │                               │  │
 │  │  └───────────────────────────────┘                               │  │
 │  └───────────────────────────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────────────────┘
@@ -468,7 +470,7 @@ The Exploit — 3 steps:
 
 ---
 
-### Phase 1 → Phase 2 Traffic Flow
+### Phase 2 → Phase 3 Traffic Flow
 
 ```
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -477,8 +479,8 @@ PHASE 1 (Free — Tailscale + Cloudflare)
 
 Private access (Tailscale):
 ┌────────────┐     ┌──────────────────┐     ┌──────────────┐
-│ Your Phone │────►│ Tailscale relay  │────►│ pfSense      │
-│ (anywhere) │     │ (or P2P direct)  │     │ → LAN 1.x    │
+│ Your Phone │────►│ Tailscale relay  │────►│ OPNsense      │
+│ (anywhere) │     │ (or P2P direct)  │     │ → LAN 5.x    │
 └────────────┘     └──────────────────┘     └──────┬───────┘
                                                    │
                            ┌───────────────────────┼──────────┐
@@ -511,7 +513,7 @@ PHASE 2 (Sovereign VPS — WireGuard + Caddy)
                                │ encrypted tunnel
                                ▼
                    ┌───────────────────────┐
-                   │ pfSense               │
+                   │ OPNsense               │
                    │ OpenVPN server ✅     │
                    └───────────┬───────────┘
                                ▼
@@ -704,12 +706,12 @@ Cron (crontab -e):
 | Config mgmt | Ansible CLI | ✅ Install now |
 | Metrics | Prometheus + exporters | ✅ Install now (30d retention) |
 | Dashboards | Grafana | ✅ Install now |
-| DNS Primary | pfBlockerNG (pfSense) | ✅ Already active — no action needed |
+| DNS Primary | Unbound Blocklist (OPNsense) | ✅ Already active — no action needed |
 | DNS Backup | AdGuard Home (LXC) | ✅ Install as fallback |
 | Reverse proxy | Traefik | ✅ Install now |
-| Remote (Phase 1) | Tailscale | ✅ Install now |
+| Remote (Phase 0) | Tailscale | ✅ Install now |
 | Public URLs | Cloudflare Tunnel | ✅ Install now |
-| Remote (Phase 2) | WireGuard on VPS | ⏳ Month 3–6 |
+| Remote (Phase 10) | WireGuard on VPS | ⏳ Month 3–6 |
 | SMB/NFS shares | ~~TrueNAS~~ | ⏳ Add when HDD arrives |
 | File sync | Syncthing | ✅ Install now — phone/device → server sync, replaces Google Drive |
 | Quick notes | Memos | ✅ Install now — Google Keep replacement (~50MB RAM) |
@@ -717,8 +719,8 @@ Cron (crontab -e):
 | Home automation | Home Assistant (HaOS VM) | ⏳ After RAM upgrade to 32GB + IoT VLAN setup |
 | Office suite | OnlyOffice | ⏳ After RAM upgrade — run on-demand, not 24/7 |
 | File sharing (LAN) | Samba | ⏳ Add when HDD arrives — serve files from ZFS pool |
-| IoT network isolation | pfSense VLAN + managed switch | ⏳ Before Home Assistant — mandatory security step |
-| System alerts | Grafana → Telegram bot + Email | ✅ Set up in Phase 6 monitoring |
+| IoT network isolation | OPNsense VLAN + managed switch | ⏳ Before Home Assistant — mandatory security step |
+| System alerts | Grafana → Telegram bot + Email | ✅ Set up in Phase 7 monitoring |
 
 ---
 
@@ -734,12 +736,12 @@ Cron (crontab -e):
 | **Terraform** | ✅ Keep | CLI tool — no RAM cost when idle |
 | **Tracetest** | ❌ Skip | Needs full OpenTelemetry stack. Revisit later |
 | **Stirling-PDF** | ✅ Keep | Lightweight, Docker-native |
-| **Tailscale** | ✅ Phase 1 | Replace with WireGuard in Phase 2 |
+| **Tailscale** | ✅ Phase 0 | Replace with WireGuard in Phase 10 |
 | **Vaultwarden** | ✅ Keep | 50MB RAM. **Backup daily — non-negotiable** |
-| **Cloudflare Tunnel** | ✅ Phase 1 | Public URLs for dev/staging |
+| **Cloudflare Tunnel** | ✅ Phase 5 | Public URLs for dev/staging |
 | **Traefik** | ✅ Replace NPM | Docker-native auto-discovery, CNCF-listed, GitOps-compatible |
-| **AdGuard Home** | ✅ Add as backup | Secondary DNS — fallback if pfBlockerNG fails |
-| **pfBlockerNG** | ✅ Already active | Primary DNS blocking on pfSense |
+| **AdGuard Home** | ✅ Add as backup | Secondary DNS — fallback if Unbound Blocklist fails |
+| **Unbound Blocklist** | ✅ Already active | Primary DNS blocking on OPNsense |
 | **Grafana + Prometheus** | ✅ Keep | 30-day retention on NVMe |
 | **Uptime Kuma** | ✅ Keep | Monitor disk usage alert at 70% |
 | **Teleport** | ❌ Replace | Tailscale SSH handles this at zero cost |
@@ -863,17 +865,17 @@ Apply the same label pattern to: Immich, Stirling-PDF, Uptime Kuma, AdGuard Home
     Run both in parallel during migration (NPM on port 81 admin, Traefik on 80/443).
 ```
 
-### DNS Setup — pfBlockerNG Primary + AdGuard Home Backup
+### DNS Setup — Unbound Blocklist Primary + AdGuard Home Backup
 ```
-pfBlockerNG is the PRIMARY DNS filter on pfSense.
+The Unbound Blocklist (Services → Unbound DNS → Blocklist) is the PRIMARY DNS filter on OPNsense.
 AdGuard Home runs in Core Services LXC as a SECONDARY/BACKUP.
 
 DNS chain (normal):
-pfSense Unbound  → resolves all client queries
-pfBlockerNG      → intercepts and blocks ads + malicious domains
-                 → forwards clean queries upstream (1.1.1.1 / 9.9.9.9)
+OPNsense Unbound  → resolves all client queries
+Unbound Blocklist → intercepts and blocks ads + malicious domains
+                 → forwards clean queries upstream via DNS over TLS to 1.1.1.1 / 9.9.9.9 (Phase 0 Step 0.6.6 — encrypted, not plain port 53)
 
-DNS chain (fallback — if pfSense/pfBlockerNG has issues):
+DNS chain (fallback — if OPNsense/Unbound Blocklist has issues):
 Clients → AdGuard Home LXC :3000
         → forwards to 1.1.1.1 / 9.9.9.9
         → still blocks ads via own blocklists
@@ -881,14 +883,14 @@ Clients → AdGuard Home LXC :3000
 AdGuard Home config:
   Install: Docker in Core Services LXC, port 53 + :3000 UI
   Upstream DNS: 1.1.1.1, 9.9.9.9
-  Blocklists: use same lists as pfBlockerNG (OISD, Steven Black)
-  ⚠️  Do NOT set AdGuard as default DNS on pfSense —
-      only point individual devices to it when pfBlockerNG is down.
+  Blocklists: use the same Hagezi lists as the Unbound Blocklist (Phase 0 Step 0.6.4 — not OISD/Steven Black standalone, which this guide deliberately skips as redundant with Hagezi)
+  ⚠️  Do NOT set AdGuard as default DNS on OPNsense —
+      only point individual devices to it when the Unbound Blocklist is down.
       Running both as active resolvers = DNS loops.
 
-Local *.lan overrides → add in pfSense:
+Local *.lan overrides → add in OPNsense:
   Services → DNS Resolver → Host Overrides
-  proxmox.lan  → 192.168.1.10
+  proxmox.lan  → 192.168.5.10
   vault.lan    → [Traefik LXC IP]   (proxies to Vaultwarden)
   immich.lan   → [Traefik LXC IP]
   pdf.lan      → [Traefik LXC IP]
@@ -1139,7 +1141,7 @@ jobs:
       - name: SonarQube Scan
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_HOST_URL: http://192.168.1.x:9000   # internal LXC IP
+          SONAR_HOST_URL: http://192.168.5.x:9000   # internal LXC IP
         run: mvn sonar:sonar -Dsonar.login=$SONAR_TOKEN
 
   deploy:
@@ -1198,7 +1200,7 @@ jobs:
   │                                                              │
   │  node_exporter  ──► host CPU/RAM/disk/network               │
   │  cAdvisor       ──► per-container metrics                   │
-  │  pfSense Telegraf──► network throughput, DNS queries        │
+  │  OPNsense Telegraf──► network throughput, DNS queries        │
   │                      │                                       │
   │                       └──► all → Prometheus TSDB            │
   │                                   (30 day max on NVMe)      │
@@ -1208,7 +1210,7 @@ jobs:
   │                                    Dashboards:              │
   │                                    ├── Proxmox overview     │
   │                                    ├── Docker containers    │
-  │                                    ├── pfSense network      │
+  │                                    ├── OPNsense network      │
   │                                    ├── NVMe disk usage ⚠️   │
   │                                    └── Jenkins CI metrics   │
   └──────────────────────────────────────────────────────────────┘
@@ -1286,43 +1288,63 @@ In Grafana → Alerting → Contact points → Add Email
     - some have known backdoors
 
   Putting them on your main LAN = they can reach your server at
-  192.168.1.10, your NAS, your pfSense admin UI.
+  192.168.5.10, your NAS, your OPNsense admin UI.
 
   IoT VLAN solution:
-    IoT devices get their own subnet (192.168.10.x)
-    Firewall rules BLOCK them from reaching 192.168.1.x
+    IoT devices get their own subnet (192.168.50.x)
+    Firewall rules BLOCK them from reaching 192.168.5.x
     Home Assistant (on trusted VLAN) CAN reach IoT devices
     IoT devices CANNOT reach HA or any server
 ```
+
+### Where Does the VLAN Config Actually Live? (OPNsense vs. Switch vs. AP)
+
+VLAN isolation isn't one setting in one place — it's three separate layers, each on different hardware:
+
+| Layer | Device | What it does |
+|---|---|---|
+| VLAN definition, DHCP scope, firewall isolation rules | **OPNsense** | Creates the VLAN 10 interface, assigns `192.168.50.0/24`, runs Kea DHCP for it, and enforces the ALLOW/BLOCK rules below. **This is the actual security boundary** — it's non-negotiable and doesn't depend on switch/AP brand. |
+| VLAN trunk to physical ports | **Managed switch** (TP-Link TL-SG108E) | Carries VLAN 1 (untagged) and VLAN 10 (tagged) together on the uplink back to OPNsense's LAN port, and hands VLAN 10 out to whichever port the IoT AP or a wired IoT device plugs into. |
+| SSID → VLAN tagging for WiFi clients | **A VLAN-capable AP** (TP-Link Omada EAP225/EAP610) | Broadcasts a separate `HomeIoT` SSID and tags every client that joins it with VLAN 10, so OPNsense's firewall rules actually apply to it. |
+
+### Can Your Deco E4 Mesh Do This Instead of Buying a New AP?
+
+**No.** I checked rather than assume, since it would save you a purchase if the Deco mesh could do it.
+
+- Deco access points, when run in **AP mode behind another router** (which is what your Deco E4 would be, with OPNsense as the actual router), do not support 802.1Q VLAN tagging per-SSID. TP-Link's own community forum has repeated, consistent reports of this across the Deco line — e.g. the [Deco XE75 Pro thread](https://www.bestbuy.com/site/questions/tp-link-deco-xe75-pro-axe5400-tri-band-wi-fi-6e-whole-home-mesh-system-3-pack-white/6508223/question/4bd23655-278c-39ef-a111-cfd765e90a0d) and the [Deco M9 VLAN thread](https://community.tp-link.com/en/home/forum/topic/154489) both confirm SSIDs on Deco APs stay untagged.
+- Some newer Deco models expose an **"IoT Network"** toggle, but per [TP-Link's own community post describing it](https://community.tp-link.com/en/home/stories/detail/501928), that feature is **not a real VLAN** — it's an isolated-but-untagged network. Because OPNsense's firewall rules match on VLAN tag, a device on Deco's "IoT Network" wouldn't actually be blocked from reaching `192.168.5.x` at the router — it's guest-network-style client isolation at the Deco layer only, not the router-enforced segmentation this section builds.
+- I don't have Deco E4-specific confirmation it even has the IoT Network toggle — it's an older/budget AC1200 model, and the feature requires up-to-date firmware on newer models. Worth checking your Deco app under **More → IoT Network** (if present) yourself, but even if it's there, the point above still applies: it isn't a substitute for a VLAN-tagged SSID.
+
+**What this means for your setup:** keep the Deco E4 mesh exactly as-is, serving your main "trusted" WiFi (VLAN 1) — nothing changes for it, and it does **not** need to be reconfigured or replaced. Add one small, separate, VLAN-capable AP (Omada EAP225/EAP610) whose only job is broadcasting the `HomeIoT` SSID on VLAN 10, plugged into the managed switch's VLAN-10 port. The Deco mesh and the new AP coexist — they don't replace each other.
 
 ### Hardware Required
 
 | Item | Product | Est. Price (Rp) | Notes |
 |---|---|---|---|
 | Managed switch | TP-Link TL-SG108E | 350,000–450,000 | 8-port gigabit, 802.1Q VLAN |
-| VLAN-capable AP | TP-Link EAP225 | 400,000–600,000 (used) | Multiple SSIDs + VLAN tagging |
+| VLAN-capable AP | TP-Link EAP225 | 400,000–600,000 (used) | Multiple SSIDs + VLAN tagging — this is *in addition to* the Deco mesh, not a replacement for it |
 
-> Your current unmanaged switch and Huawei HG8145V5 WiFi cannot do VLAN tagging.
-> The Huawei ONT must stay for GPON/IndiHome, but its WiFi can be disabled once you have a proper AP.
+> Your current unmanaged switch, the Huawei HG8145V5's own WiFi, and your Deco E4 mesh all cannot do VLAN tagging (see above for Deco specifically).
+> The Huawei ONT must stay for GPON/IndiHome, but its WiFi can be disabled once you have a proper AP. The Deco E4 mesh keeps running unchanged as your trusted-network WiFi.
 
 ### VLAN Architecture
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│  pfSense (192.168.1.1)                                         │
-│  ├─ VLAN 1  (trusted)  192.168.1.x/24   — server, your devices│
-│  └─ VLAN 10 (IoT)      192.168.10.x/24  — smart plugs, cameras│
+│  OPNsense (192.168.5.1)                                         │
+│  ├─ VLAN 1  (trusted)  192.168.5.x/24   — server, your devices│
+│  └─ VLAN 10 (IoT)      192.168.50.x/24  — smart plugs, cameras│
 ├─────────────────────────────────────────────────────────────────┤
-│  pfSense firewall rules for IoT VLAN (192.168.10.x):          │
+│  OPNsense firewall rules for IoT VLAN (192.168.50.x):          │
 │  ALLOW   IoT → WAN          (firmware updates, cloud APIs)    │
-│  ALLOW   192.168.1.x → IoT  (Home Assistant controls devices) │
-│  BLOCK   IoT → 192.168.1.x  (IoT cannot reach server/router) │
+│  ALLOW   192.168.5.x → IoT  (Home Assistant controls devices) │
+│  BLOCK   IoT → 192.168.5.x  (IoT cannot reach server/router) │
 │  BLOCK   IoT → IoT          (device isolation, no lateral mvt)│
 └─────────────────────────────────────────────────────────────────┘
 
-WiFi SSIDs (on EAP225/EAP610 AP):
-  "HomeNet"   → VLAN 1  (trusted) — your phone, laptop
-  "HomeIoT"   → VLAN 10 (IoT)     — smart devices only
+WiFi SSIDs:
+  Deco E4 mesh (existing, unchanged)      → VLAN 1  (trusted) — your phone, laptop
+  New Omada EAP225/EAP610 (dedicated AP)  → VLAN 10 (IoT)     — smart devices only
 ```
 
 ### Home Assistant Setup (after 32GB RAM + IoT VLAN done)
@@ -1331,8 +1353,8 @@ WiFi SSIDs (on EAP225/EAP610 AP):
 Verification before installing HA:
   [ ] RAM = 32GB installed
   [ ] Managed switch in place, VLAN tagging working
-  [ ] IoT SSID exists and IoT devices cannot ping 192.168.1.10
-  [ ] pfSense VLAN 10 firewall rules verified
+  [ ] IoT SSID exists and IoT devices cannot ping 192.168.5.10
+  [ ] OPNsense VLAN 10 firewall rules verified
 
 Install Home Assistant OS (HaOS) as Proxmox VM:
   CPU:  2 cores
@@ -1355,7 +1377,13 @@ Post-install:
 
 ## 13. Full Roadmap
 
-### Phase 0 — Preparation (Day 1)
+> **Phase 0 (router setup) lives in its own doc:** `docs/phase-0-opnsense-installation.md` covers OPNsense
+> installation, interface assignment, LAN/OPT1/OPT2 + Kea DHCP, Unbound DNSBL ad-blocking, and — as of this
+> writing — Tailscale-on-OPNsense (subnet router), family invites, and ad-blocking extended to Tailscale
+> clients, all as optional early steps. The phases below assume OPNsense is already installed and reachable
+> at `192.168.5.1`.
+
+### Phase 1 — Preparation (Day 1)
 ```
 [ ] Set up your domain (bought from RumahWeb):
     Option A — Transfer DNS management to Cloudflare (recommended):
@@ -1373,7 +1401,7 @@ Post-install:
       vault.yourdomain.com    → Vaultwarden (Tailscale-only, not public)
       immich.yourdomain.com   → Immich (Tailscale-only, not public)
       status.yourdomain.com   → Uptime Kuma (optional public)
-      *.yourdomain.com        → Phase 2: all services via Caddy on Hetzner VPS
+      *.yourdomain.com        → Phase 3: all services via Caddy on Hetzner VPS
 
     ⚠️  Vaultwarden + Immich should NOT be public-facing via Cloudflare Tunnel.
         Keep them private — accessible only via Tailscale.
@@ -1385,36 +1413,36 @@ Post-install:
 [ ] Buy 500GB M.2 NVMe SSD if not owned (see Section 14)
 ```
 
-### Phase 1 — Proxmox Foundation (Day 1–2)
+### Phase 2 — Proxmox Foundation (Day 1–2)
 ```
 [ ] Install Proxmox VE on M.2 NVMe SSD
-[ ] Configure networking (bridge to pfSense LAN)
-[ ] Set static IP: 192.168.1.10
-[ ] Access Proxmox UI: https://192.168.1.10:8006
+[ ] Configure networking (bridge to OPNsense LAN)
+[ ] Set static IP: 192.168.5.10
+[ ] Access Proxmox UI: https://192.168.5.10:8006
 [ ] Update Proxmox, configure no-subscription repo
 [ ] Configure Proxmox backup dir on NVMe (/var/lib/vz/dump)
 ```
 
-### Phase 2 — Network Services (Day 2)
+### Phase 3 — Network Services (Day 2)
 ```
 [ ] Create Network Services LXC (1GB RAM)
 [ ] Install Traefik (Docker) — see NPM → Traefik guide in Section 8
-[ ] Add local DNS overrides in pfSense:
+[ ] Add local DNS overrides in OPNsense:
     Services → DNS Resolver → Host Overrides
-    → proxmox.lan  → 192.168.1.10
+    → proxmox.lan  → 192.168.5.10
     → vault.lan    → [Traefik LXC IP]
     → immich.lan   → [Traefik LXC IP]
     → pdf.lan      → [Traefik LXC IP]
     → status.lan   → [Traefik LXC IP]
     → adguard.lan  → [Core Services LXC IP]
 [ ] Point your domain subdomains in Cloudflare DNS:
-    → homelab.yourdomain.com  → (Phase 1: Cloudflare Tunnel)
+    → homelab.yourdomain.com  → (Phase 2: Cloudflare Tunnel)
     → dev.yourdomain.com      → CI/CD staging preview
     → vault.yourdomain.com    → Vaultwarden (Tailscale-only, not public)
-    Note: pfBlockerNG handles primary DNS blocking on pfSense
+    Note: Unbound Blocklist handles primary DNS blocking on OPNsense
 ```
 
-### Phase 3 — Core Services (Day 2–3)
+### Phase 4 — Core Services (Day 2–3)
 ```
 [ ] Create Core Services LXC (4GB RAM)
 [ ] Install Docker + Portainer
@@ -1442,7 +1470,7 @@ Post-install:
 [ ] Deploy Memos (quick notes — Google Keep replacement)
     Port: 5230
     Add Traefik label: memos.lan
-    Add pfSense DNS override: memos.lan → [Traefik LXC IP]
+    Add OPNsense DNS override: memos.lan → [Traefik LXC IP]
 
 [ ] Install Obsidian on all your devices (phone, laptop, desktop)
     Create vault folder in Syncthing shared directory: ~/Documents/ObsidianVault/
@@ -1453,23 +1481,25 @@ Post-install:
     vault.lan, immich.lan, pdf.lan, status.lan, adguard.lan, memos.lan
     (see Traefik setup in Section 8 — add labels to each service's docker-compose.yml)
 
-[ ] Add pfSense DNS overrides for new services:
+[ ] Add OPNsense DNS overrides for new services:
     Services → DNS Resolver → Host Overrides
     memos.lan     → [Traefik LXC IP]
     syncthing.lan → [Core Services LXC IP]:8384
 ```
 
-### Phase 4 — Remote Access (Day 3–4)
+### Phase 5 — Remote Access (Day 3–4)
 ```
-[ ] Install Tailscale on pfSense
-[ ] Enable subnet routing (192.168.1.0/24)
-[ ] Install Tailscale on your devices + wife's devices
-[ ] Test remote access: Vaultwarden + Immich via Tailscale
+[x] Install Tailscale on OPNsense           — done in Phase 0, see docs/phase-0-opnsense-installation.md Step 0.7
+[x] Enable subnet routing (192.168.5.0/24)  — done in Phase 0, Step 0.7.6 (Advertised Routes)
+[x] Invite wife's Tailscale account          — done in Phase 0, Step 0.7.8 (nothing to reach yet at that point, but the account/device mechanics were already set up)
+[x] Configure global DNS + ad-blocking over Tailscale — done in Phase 0, Step 0.7.9 (Unbound/DNSBL applies to Tailscale clients since Phase 0, not just the home LAN)
+[ ] Install Tailscale on your own devices
+[ ] Test remote access: Vaultwarden + Immich via Tailscale (yours and wife's devices — she was already invited in Phase 0)
 [ ] Deploy cloudflared in Network Services LXC
 [ ] Point dev.yourdomain.com → Traefik → dev service
 ```
 
-### Phase 5 — Dev & CI/CD (Week 2)
+### Phase 6 — Dev & CI/CD (Week 2)
 ```
 [ ] Create Dev & CI/CD LXC (6GB RAM)
 [ ] Deploy SonarQube + PostgreSQL (Docker Compose)
@@ -1505,25 +1535,25 @@ Post-install:
 [ ] Test: Terraform plan, Ansible ping
 ```
 
-### Phase 6 — Monitoring (Week 2)
+### Phase 7 — Monitoring (Week 2)
 ```
 [ ] Create Monitoring LXC (2GB RAM)
 [ ] Deploy Prometheus (set --storage.tsdb.retention.time=30d)
 [ ] Deploy node_exporter, cAdvisor, Grafana
-[ ] Install Telegraf on pfSense
-[ ] Import Grafana dashboards (Proxmox, Docker, pfSense)
+[ ] Install Telegraf on OPNsense
+[ ] Import Grafana dashboards (Proxmox, Docker, OPNsense)
 [ ] Set up Grafana alerts → Telegram bot
 [ ] Add NVMe disk usage alert at 70%
 ```
 
-### Phase 7 — Hardening (Week 3)
+### Phase 8 — Hardening (Week 3)
 ```
 [ ] Change all default passwords
 [ ] Enable 2FA: Proxmox, Jenkins, SonarQube, Vaultwarden
 [ ] SSH: key-based auth only
-[ ] pfSense DNS Resolver: enable DNSSEC (Services → DNS Resolver → DNSSEC)
-    → Unbound + pfBlockerNG support DNSSEC natively — no conflict
-[ ] pfSense firewall: restrict unnecessary rules
+[x] DNSSEC — done in Phase 0, Step 0.4.2/0.6.4 (Services → Unbound DNS → General → Enable DNSSEC Support)
+    → Unbound + Unbound Blocklist support DNSSEC natively — no conflict
+[ ] OPNsense firewall: restrict unnecessary rules
 [ ] Verify restic backup is running:
     restic -r b2:vault-bucket snapshots   ← must show at least one snapshot
     restic -r b2:vault-bucket check       ← verify integrity, must show no errors
@@ -1532,7 +1562,7 @@ Post-install:
     ls /tmp/vault-restore   ← must show db.sqlite3 file
 ```
 
-### Phase 8 — Cloud Staging (Month 2)
+### Phase 9 — Cloud Staging (Month 2)
 ```
 [ ] Create AWS/GCP free tier account
 [ ] Write Terraform code for staging environment
@@ -1543,18 +1573,18 @@ Post-install:
 [ ] Test: staging.yourdomain.com → your app ✅
 ```
 
-### Phase 9 — VPS Migration (Month 3–6)
+### Phase 10 — VPS Migration (Month 3–6)
 ```
 [ ] Rent Hetzner VPS CAX11 Singapore (~€3.29/month)
 [ ] Terraform: provision VPS
 [ ] Ansible: install WireGuard + Caddy on VPS
-[ ] Replace Tailscale with WireGuard on pfSense
+[ ] Replace Tailscale with WireGuard on OPNsense
 [ ] Replace cloudflared with Caddy on VPS
 [ ] Update DNS: yourdomain.com → VPS IP
-[ ] OpenVPN on pfSense restored ✅
+[ ] OpenVPN on OPNsense restored ✅
 ```
 
-### Phase 10 — IoT VLAN & Home Automation (lowest priority — do when buying smart devices)
+### Phase 11 — IoT VLAN & Home Automation (lowest priority — do when buying smart devices)
 ```
 💡 Only start this phase when you actually plan to buy smart home devices.
    If you have no IoT devices, skip entirely — there is nothing to isolate.
@@ -1563,39 +1593,42 @@ Post-install:
      RAM upgrade (32GB) → buy IoT hardware + switch/AP → configure VLAN → install Home Assistant
    All three steps are blocked by the RAM upgrade anyway, so they arrive together.
 
---- Optional now: Pre-configure pfSense (no hardware required) ---
-[ ] Configure VLANs in pfSense (do anytime, costs nothing):
+--- Optional now: Pre-configure OPNsense (no hardware required) ---
+[ ] Configure VLANs in OPNsense (do anytime, costs nothing):
     Interfaces → VLANs → Add
-      VLAN 1  (trusted):  192.168.1.x   — your devices, server, pfSense
-      VLAN 10 (IoT):      192.168.10.x  — smart lights, plugs, cameras
-    Assign VLAN 10 as new interface → enable DHCP for 192.168.10.0/24
+      VLAN 1  (trusted):  192.168.5.x   — your devices, server, OPNsense
+      VLAN 10 (IoT):      192.168.50.x  — smart lights, plugs, cameras
+    Assign VLAN 10 as new interface → enable DHCP for 192.168.50.0/24
 
-[ ] pfSense firewall rules for IoT VLAN interface (192.168.10.x):
-    ALLOW   IoT (192.168.10.x) → WAN         (internet access for firmware)
-    ALLOW   192.168.1.x → IoT VLAN           (Home Assistant controls devices)
-    BLOCK   IoT → 192.168.1.x                (IoT cannot reach server/router)
+[ ] OPNsense firewall rules for IoT VLAN interface (192.168.50.x):
+    ALLOW   IoT (192.168.50.x) → WAN         (internet access for firmware)
+    ALLOW   192.168.5.x → IoT VLAN           (Home Assistant controls devices)
+    BLOCK   IoT → 192.168.5.x                (IoT cannot reach server/router)
     BLOCK   IoT → IoT                        (device isolation)
 
 --- Buy when ready for smart home devices (alongside RAM upgrade) ---
 [ ] Buy managed switch (TP-Link TL-SG108E ~Rp 400,000)
     Must support 802.1Q VLAN tagging
-    Connect: ONT → pfSense WAN port
-              pfSense LAN port → managed switch
+    Connect: ONT → OPNsense WAN port
+              OPNsense LAN port → managed switch
               Server + EAP225 AP → managed switch
 
-[ ] Buy VLAN-capable WiFi AP (TP-Link EAP225 or EAP610 ~Rp 500,000 used)
-    Must support multiple SSIDs each mapped to a different VLAN
-    Disable WiFi on Huawei HG8145V5 once AP is working
+[ ] Buy a dedicated VLAN-capable WiFi AP (TP-Link EAP225 or EAP610 ~Rp 500,000 used)
+    This is IN ADDITION to your existing Deco E4 mesh, not a replacement —
+    the Deco E4 cannot tag SSIDs to VLANs (see Section 12 for why), so a
+    second, small AP is needed purely to broadcast the IoT SSID
+    Disable WiFi on Huawei HG8145V5 once this AP is working (Deco E4 keeps running)
 
-[ ] Configure EAP225 AP via Omada or standalone mode:
-    SSID: "HomeNet" → VLAN 1  (trusted)  — your phone, laptop
+[ ] Configure the new EAP225/EAP610 AP via Omada or standalone mode:
     SSID: "HomeIoT" → VLAN 10 (IoT only) — smart devices
+    (leave "HomeNet"/your trusted SSID on the Deco E4 exactly as it is today —
+    do not try to recreate it on the new AP)
 
 [ ] Move all smart devices to HomeIoT SSID
 
 [ ] Verify isolation:
-    From IoT device: ping 192.168.1.10 → should FAIL ✅
-    From your laptop: ping 192.168.10.x IoT device → should work
+    From IoT device: ping 192.168.5.10 → should FAIL ✅
+    From your laptop: ping 192.168.50.x IoT device → should work
     From IoT device: ping 8.8.8.8 → should work (internet access)
 
 --- Then install Home Assistant (RAM must be 32GB) ---
@@ -1785,8 +1818,8 @@ If badblocks finds bad blocks → return the drive. Do not build a ZFS pool on i
     Select the SATA controller card (NOT the onboard SATA)
     Enable: All Functions, ROM-Bar, Primary GPU: No
 [ ] Boot TrueNAS VM → complete installer → set admin password
-[ ] Set static IP: 192.168.1.11 (or next available)
-[ ] Access TrueNAS UI: http://192.168.1.11
+[ ] Set static IP: 192.168.5.11 (or next available)
+[ ] Access TrueNAS UI: http://192.168.5.11
 ```
 
 #### Step 5: Create Single-Disk ZFS Pool
@@ -1809,20 +1842,20 @@ If badblocks finds bad blocks → return the drive. Do not build a ZFS pool on i
 #### Step 6: NFS Shares for LXC Access
 ```
 [ ] TrueNAS UI → Sharing → NFS → Add (one share per dataset):
-    /mnt/tank/immich      → Networks: 192.168.1.0/24
-    /mnt/tank/vaultwarden → Networks: 192.168.1.0/24
-    /mnt/tank/sonarqube   → Networks: 192.168.1.0/24
-    /mnt/tank/jenkins     → Networks: 192.168.1.0/24
-    /mnt/tank/prometheus  → Networks: 192.168.1.0/24
-    /mnt/tank/backups     → Networks: 192.168.1.0/24
+    /mnt/tank/immich      → Networks: 192.168.5.0/24
+    /mnt/tank/vaultwarden → Networks: 192.168.5.0/24
+    /mnt/tank/sonarqube   → Networks: 192.168.5.0/24
+    /mnt/tank/jenkins     → Networks: 192.168.5.0/24
+    /mnt/tank/prometheus  → Networks: 192.168.5.0/24
+    /mnt/tank/backups     → Networks: 192.168.5.0/24
 [ ] Services → NFS → Start + Enable on boot
 ```
 
 #### Step 7: Mount NFS Shares in Each LXC
 ```
 In each LXC, add mounts to /etc/fstab:
-  192.168.1.11:/mnt/tank/immich      /opt/immich/library   nfs  defaults,_netdev  0  0
-  192.168.1.11:/mnt/tank/vaultwarden /opt/vaultwarden/data nfs  defaults,_netdev  0  0
+  192.168.5.11:/mnt/tank/immich      /opt/immich/library   nfs  defaults,_netdev  0  0
+  192.168.5.11:/mnt/tank/vaultwarden /opt/vaultwarden/data nfs  defaults,_netdev  0  0
   (etc. for each service)
 
 Test before migrating data: mount -a && df -h
@@ -1871,7 +1904,7 @@ Verify each mount appears before proceeding.
     (only after confirming NFS data is intact and services working)
 [ ] Update Proxmox backup target:
     Datacenter → Storage → Add → NFS
-    Server: 192.168.1.11, Export: /mnt/tank/backups
+    Server: 192.168.5.11, Export: /mnt/tank/backups
 [ ] Run vzdump backup → verify it lands in tank/backups ✅
 [ ] Stage A complete ✅
 ```
@@ -1882,8 +1915,8 @@ Verify each mount appears before proceeding.
     Path: /mnt/tank/archive
     Name: archive
 [ ] TrueNAS → Services → SMB → Start + Enable on boot
-[ ] Windows access:  \\192.168.1.11\archive
-[ ] macOS access:    smb://192.168.1.11/archive
+[ ] Windows access:  \\192.168.5.11\archive
+[ ] macOS access:    smb://192.168.5.11/archive
 [ ] Remote access:   via Tailscale VPN only — NEVER expose SMB (port 445) to internet
 [ ] Add Syncthing on TrueNAS:
     TrueNAS → Apps → Syncthing (or run in a jail)
@@ -1895,8 +1928,8 @@ Verify each mount appears before proceeding.
 ⚠️  Prerequisites — ALL must be true before continuing:
     [ ] RAM upgraded to 32GB ✅
     [ ] Managed switch (802.1Q VLAN) in place ✅
-    [ ] IoT VLAN (192.168.10.x) configured in pfSense ✅
-    [ ] IoT devices cannot ping 192.168.1.10 ✅
+    [ ] IoT VLAN (192.168.50.x) configured in OPNsense ✅
+    [ ] IoT devices cannot ping 192.168.5.10 ✅
     [ ] EAP225/EAP610 AP with HomeIoT SSID mapped to VLAN 10 ✅
 
 [ ] Download HaOS QCOW2 image:
@@ -1913,7 +1946,7 @@ Verify each mount appears before proceeding.
 
 [ ] Boot VM → access http://homeassistant.local:8123 or http://[HA IP]:8123
 [ ] Complete onboarding wizard
-[ ] HA discovers devices on IoT VLAN via mDNS (pfSense firewall allows 192.168.1.x → IoT)
+[ ] HA discovers devices on IoT VLAN via mDNS (OPNsense firewall allows 192.168.5.x → IoT)
 [ ] Install integrations: Xiaomi, TP-Link Kasa, Tuya, etc. (whatever smart devices you buy)
 [ ] Enable Tailscale add-on in HA for remote access to automations
 ```
@@ -2133,7 +2166,7 @@ Note: ZFS mirror uses 2nd drive entirely for redundancy, not extra space.
 | TP-Link EAP225 or EAP610 (WiFi AP) | 400,000–600,000 (used) | Multi-SSID + VLAN tagging per SSID |
 
 > **Only buy these when you plan to get smart home devices.** Zero IoT devices = zero risk on your current setup.
-> pfSense VLAN rules can be pre-configured for free at any time — the hardware only matters when IoT devices physically arrive.
+> OPNsense VLAN rules can be pre-configured for free at any time — the hardware only matters when IoT devices physically arrive.
 
 ---
 
@@ -2148,7 +2181,7 @@ Note: ZFS mirror uses 2nd drive entirely for redundancy, not extra space.
 │  LATER: 2x WD Red Plus 4TB            │  1,600,000–2,000,000     │
 │  LATER: PCIe SATA card + enclosure     │  400,000–800,000         │
 │  LATER: IoT VLAN hardware (switch+AP)  │  750,000–1,050,000       │
-│  ONGOING: Hetzner VPS (Phase 2)        │  ~57,000/month           │
+│  ONGOING: Hetzner VPS (Phase 3)        │  ~57,000/month           │
 ├────────────────────────────────────────┼──────────────────────────┤
 │  Start today (NVMe only)               │  Rp 380,000–650,000 ✅   │
 │  Full setup (NVMe + HDD + RAM + IoT)   │  Rp 3,530,000–5,200,000  │
@@ -2160,7 +2193,7 @@ Note: ZFS mirror uses 2nd drive entirely for redundancy, not extra space.
 ## Quick Reference Cheat Sheet
 
 ```
-Network:        IndiHome CGNAT → Huawei HG8145V5 → pfSense → LAN
+Network:        IndiHome CGNAT → Huawei HG8145V5 → OPNsense → LAN
 Server:         HP EliteDesk 800 G4 SFF (i5-8500, 16GB RAM now → 32GB later)
 Hypervisor:     Proxmox VE (bare metal)
 
@@ -2180,22 +2213,22 @@ Services:
   IaC:          Terraform CLI, Ansible CLI (no RAM cost when idle)
   Monitoring:   Prometheus (30d retention), Grafana
                 Alerts: Telegram bot (primary) + Email/Gmail (backup)
-  DNS/Blocking: pfBlockerNG on pfSense (primary) + AdGuard Home LXC (backup)
+  DNS/Blocking: Unbound Blocklist on OPNsense (primary) + AdGuard Home LXC (backup)
   Proxy:        Traefik (Docker-native auto-discovery, CNCF-listed)
 
 Deferred (need 32GB RAM + IoT VLAN setup first):
-  Home Automation: Home Assistant HaOS VM (4GB RAM) — add Phase 3.5 IoT VLAN first
+  Home Automation: Home Assistant HaOS VM (4GB RAM) — add Phase 4.5 IoT VLAN first
   File sharing:    Samba (serve ZFS pool) — add with HDD Stage A
   Office suite:    OnlyOffice (on-demand only) — not urgent
 
-Remote Phase 1: Tailscale (private) + Cloudflare Tunnel (public URLs)
-Remote Phase 2: WireGuard VPS relay → sovereignty + OpenVPN restored
+Remote Phase 2: Tailscale (private) + Cloudflare Tunnel (public URLs)
+Remote Phase 3: WireGuard VPS relay → sovereignty + OpenVPN restored
 
 Cloud Staging:  AWS t3.micro / GCP e2-micro
                 Terraform provisions → Ansible configures → Jenkins deploys
 
 Domain:         RumahWeb (bought) → Cloudflare (DNS manager)
-VPS:            Hetzner Singapore (~€3.29/month) — Phase 2
+VPS:            Hetzner Singapore (~€3.29/month) — Phase 3
 
 ⚠️  NVMe-only rules:
     → Prometheus max 30-day retention
@@ -2207,7 +2240,19 @@ VPS:            Hetzner Singapore (~€3.29/month) — Phase 2
 
 ---
 
-*Guide compiled based on your specific setup: IndiHome CGNAT + HP EliteDesk 800 G4 SFF + pfSense LAN*
+*Guide compiled based on your specific setup: IndiHome CGNAT + HP EliteDesk 800 G4 SFF + OPNsense LAN*
 *HP hardware specs sourced from official HP Maintenance and Service Guide (Document: c06472102)*
 *Stack profile: Solo developer, DevOps-grade homelab, CI/CD + cloud staging, family photo/password management*
 *Current phase: NVMe-only starter — TrueNAS + ZFS added in HDD migration phase*
+
+---
+
+## Changelog
+
+| Date | Change |
+|---|---|
+| 2026-04-26 | Initial comprehensive homelab setup guide written. |
+| 2026-05-01 | Updated drive health check and burn-in procedures. |
+| 2026-05-02 | Replaced Nginx Proxy Manager with Traefik for service management and auto-discovery. |
+| 2026-05-04 | Added Syncthing and Memos for file sync/note-taking; enhanced monitoring stack section; clarified IoT VLAN setup requirements. |
+| 2026-09-29 | Migrated router references from pfSense to OPNsense and renumbered phases (new Phase 0 for OPNsense install); fixed stale "Phase 2"/"Phase 3" labels for Tailscale, Cloudflare Tunnel, and VPS WireGuard to match current numbering; fixed the Recommended Architecture diagram (Kea DHCP hands out OPNsense's own IP for DNS, not AdGuard's); added a "Where Does the VLAN Config Actually Live?" subsection with a researched, cited explanation of why a TP-Link Deco E4 mesh can't do per-SSID VLAN tagging. |
