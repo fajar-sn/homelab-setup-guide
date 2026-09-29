@@ -2,6 +2,8 @@
 
 A step-by-step personal homelab build guide for an **HP EliteDesk 800 G4 SFF** running behind **IndiHome CGNAT**, using **Proxmox VE** as the hypervisor and **Tailscale** for zero-config remote access.
 
+**Created:** 2026-05-01 · **Last updated:** 2026-09-29 (see [Changelog](#changelog))
+
 ---
 
 ## Project Architecture
@@ -10,19 +12,19 @@ A step-by-step personal homelab build guide for an **HP EliteDesk 800 G4 SFF** r
 Internet (IndiHome — CGNAT, no public IP)
         │
         ▼
-    Your Router (pfSense — 192.168.1.1)
-        │  DHCP, DNS, pfBlockerNG, split-DNS for *.yourdomain.com
+    Your Router (OPNsense — 192.168.5.1)
+        │  DHCP, DNS, Unbound Blocklist, split-DNS for *.yourdomain.com
+        │  Tailscale subnet router (100.x.x.x mesh) — see Phase 0
         │
         ▼
-    Proxmox VE Host (192.168.1.10:8006)
+    Proxmox VE Host (192.168.5.10:8006)
     HP EliteDesk 800 G4 SFF — NVMe-only
-    Tailscale subnet router (100.x.x.x mesh)
         │
-        ├── LXC CT100: Network Services (192.168.1.100)
+        ├── LXC CT100: Network Services (192.168.5.100)
         │       ├── AdGuard Home  — systemd service, port 53 / admin :3000
         │       └── Traefik v3    — Docker, ports 80, 443 / dashboard :8080
         │
-        └── LXC CT101: Core Services (192.168.1.101)
+        └── LXC CT101: Core Services (192.168.5.101)
                 └── Docker
                         ├── Portainer CE   — :9000 / :9443
                         ├── Vaultwarden    — :8080  → vault.yourdomain.com
@@ -41,10 +43,10 @@ All `*.yourdomain.com` URLs are **internal-only**. Remote access is provided by 
 Remote device (phone / laptop)
     │  Tailscale ON
     ▼
-Tailscale mesh (100.x.x.x) ──► Proxmox subnet router
-    │  route: 192.168.1.0/24
+Tailscale mesh (100.x.x.x) ──► OPNsense subnet router
+    │  route: 192.168.5.0/24
     ▼
-pfSense DNS: vault.yourdomain.com → 192.168.1.100 (Traefik)
+OPNsense DNS: vault.yourdomain.com → 192.168.5.100 (Traefik)
     ▼
 Traefik reads services.yml → forwards to CT101 Docker service
 ```
@@ -60,8 +62,8 @@ Traefik reads services.yml → forwards to CT101 Docker service
 
 | Container | ID | IP | RAM | Disk | Purpose |
 |---|---|---|---|---|---|
-| Network Services | CT100 | 192.168.1.100 | 1 GB | 20 GB | AdGuard Home (systemd) + Traefik (Docker) |
-| Core Services | CT101 | 192.168.1.101 | 4 GB | 50 GB | Docker workloads (all user-facing services) |
+| Network Services | CT100 | 192.168.5.100 | 1 GB | 20 GB | AdGuard Home (systemd) + Traefik (Docker) |
+| Core Services | CT101 | 192.168.5.101 | 4 GB | 50 GB | Docker workloads (all user-facing services) |
 
 ---
 
@@ -80,9 +82,9 @@ Traefik reads services.yml → forwards to CT101 Docker service
 
 | Layer | Technology | Role |
 |---|---|---|
-| Router / firewall | **pfSense** | DHCP, firewall, split-DNS for `*.yourdomain.com` |
-| Primary DNS | **pfBlockerNG** (on pfSense) | Ad-blocking + malware DNS filter |
-| Backup DNS | **AdGuard Home** (CT100, systemd) | Fallback DNS if pfSense/pfBlockerNG has issues |
+| Router / firewall | **OPNsense** | DHCP, firewall, split-DNS for `*.yourdomain.com` |
+| Primary DNS | **Unbound Blocklist** (on OPNsense) | Ad-blocking + malware DNS filter |
+| Backup DNS | **AdGuard Home** (CT100, systemd) | Fallback DNS if OPNsense/Unbound Blocklist has issues |
 | Reverse proxy | **Traefik v3** (CT100, Docker) | TLS termination, routes by hostname to CT101 services |
 | TLS certificates | **Let's Encrypt** (Cloudflare DNS challenge) | Wildcard cert for `*.yourdomain.com` |
 | Remote access | **Tailscale** | WireGuard mesh — CGNAT-safe, no open ports |
@@ -111,12 +113,12 @@ Traefik reads services.yml → forwards to CT101 Docker service
 
 | Technology | Phase | Purpose |
 |---|---|---|
-| Jenkins | Phase 5 | Legacy CI/CD — Groovy DSL, enterprise patterns |
-| GitHub Actions (self-hosted runner) | Phase 5 | Modern CI/CD — zero RAM idle |
-| SonarQube | Phase 5 | Static code analysis |
-| Terraform | Phase 5 | IaC for cloud staging environments |
-| Ansible | Phase 5 | Configuration management |
-| Prometheus + Grafana | Phase 6 | Metrics, dashboards, Telegram alerts (30-day retention) |
+| Jenkins | Phase 6 | Legacy CI/CD — Groovy DSL, enterprise patterns |
+| GitHub Actions (self-hosted runner) | Phase 6 | Modern CI/CD — zero RAM idle |
+| SonarQube | Phase 6 | Static code analysis |
+| Terraform | Phase 6 | IaC for cloud staging environments |
+| Ansible | Phase 6 | Configuration management |
+| Prometheus + Grafana | Phase 7 | Metrics, dashboards, Telegram alerts (30-day retention) |
 | TrueNAS Scale VM | After HDD | ZFS pool, SMB/NFS shares — blocked until HDD added |
 | Home Assistant (HaOS VM) | After 32 GB RAM | Home automation — blocked until RAM upgrade |
 
@@ -126,16 +128,17 @@ Traefik reads services.yml → forwards to CT101 Docker service
 
 | Phase | Description | Guide | Status |
 |---|---|---|---|
-| **Phase 0** | Preparation — domain → Cloudflare, BIOS VT-x, download ISO, flash USB | [phase-0-preparation.md](docs/phase-0-preparation.md) | ✅ Written |
-| **Phase 1** | Proxmox Installation — install, network bridge, updates, storage | [phase-1-proxmox-installation.md](docs/phase-1-proxmox-installation.md) | ✅ Written |
-| **Phase 2** | Network Services — LXC containers, AdGuard Home (systemd), Traefik (Docker), pfSense split-DNS | [phase-2-network-services.md](docs/phase-2-network-services.md) | ✅ Written |
-| **Phase 3** | Core Services — Docker, Portainer, Vaultwarden, Immich, Stirling-PDF, Uptime Kuma, Syncthing, Memos | [phase-3-core-services.md](docs/phase-3-core-services.md) | ✅ Written |
-| **Phase 4** | Remote Access — Tailscale subnet router, split-DNS, access from anywhere | [phase-4-remote-access.md](docs/phase-4-remote-access.md) | ✅ Written |
-| **Phase 5** | Dev & CI/CD — Jenkins, SonarQube, GitHub webhooks, Terraform, Ansible | *(not yet written)* | 🔲 Planned |
-| **Phase 6** | Monitoring — Prometheus, Grafana, node_exporter, cAdvisor, Telegram alerts | *(not yet written)* | 🔲 Planned |
-| **Phase 7** | Hardening — 2FA everywhere, SSH key-only, DNSSEC, B2 restore drill | *(not yet written)* | 🔲 Planned |
-| **Phase 8** | Cloud Staging — Terraform AWS/GCP, Ansible deploy.yml, Jenkins pipeline gate | *(not yet written)* | 🔲 Planned |
-| **Phase 9** | VPS Migration — Hetzner VPS, WireGuard + Caddy, replace Tailscale | *(not yet written)* | 🔲 Planned |
+| **Phase 0** | OPNsense Installation — router/firewall setup, done before anything else; optional early Tailscale remote access + family invites + ad-blocking extended to Tailscale clients | [phase-0-opnsense-installation.md](docs/phase-0-opnsense-installation.md) | ✅ Written |
+| **Phase 1** | Preparation — domain → Cloudflare, BIOS VT-x, download ISO, flash USB | [phase-1-preparation.md](docs/phase-1-preparation.md) | ✅ Written |
+| **Phase 2** | Proxmox Installation — install, network bridge, updates, storage | [phase-2-proxmox-installation.md](docs/phase-2-proxmox-installation.md) | ✅ Written |
+| **Phase 3** | Network Services — LXC containers, AdGuard Home (systemd), Traefik (Docker), OPNsense split-DNS | [phase-3-network-services.md](docs/phase-3-network-services.md) | ✅ Written |
+| **Phase 4** | Core Services — Docker, Portainer, Vaultwarden, Immich, Stirling-PDF, Uptime Kuma, Syncthing, Memos | [phase-4-core-services.md](docs/phase-4-core-services.md) | ✅ Written |
+| **Phase 5** | Remote Access — client devices, testing family access to real services (subnet router, family invites, and DNS/ad-blocking over Tailscale all set up in Phase 0) | [phase-5-remote-access.md](docs/phase-5-remote-access.md) | ✅ Written |
+| **Phase 6** | Dev & CI/CD — Jenkins, SonarQube, GitHub webhooks, Terraform, Ansible | *(not yet written)* | 🔲 Planned |
+| **Phase 7** | Monitoring — Prometheus, Grafana, node_exporter, cAdvisor, Telegram alerts | *(not yet written)* | 🔲 Planned |
+| **Phase 8** | Hardening — 2FA everywhere, SSH key-only, DNSSEC, B2 restore drill | *(not yet written)* | 🔲 Planned |
+| **Phase 9** | Cloud Staging — Terraform AWS/GCP, Ansible deploy.yml, Jenkins pipeline gate | *(not yet written)* | 🔲 Planned |
+| **Phase 10** | VPS Migration — Hetzner VPS, WireGuard + Caddy, replace Tailscale | *(not yet written)* | 🔲 Planned |
 
 For full architecture notes, trade-off analysis, and the software decision guide, see [docs/homelab-setup-guide.md](docs/homelab-setup-guide.md).
 
@@ -162,7 +165,7 @@ curl -fsSL https://tailscale.com/install.sh | sh
 sudo tailscale up
 ```
 
-Once connected, your device gets a `100.x.x.x` address and the subnet route `192.168.1.0/24` becomes reachable.
+Once connected, your device gets a `100.x.x.x` address and the subnet route `192.168.5.0/24` becomes reachable.
 
 ### 3. Set up SSH key on this device
 
@@ -193,18 +196,18 @@ Copy the entire output line. Then append it to `authorized_keys` on each host (t
 
 ```bash
 # Proxmox host
-ssh-copy-id root@192.168.1.10
+ssh-copy-id root@192.168.5.10
 
 # CT100 — Network Services
-ssh-copy-id root@192.168.1.100
+ssh-copy-id root@192.168.5.100
 
 # CT101 — Core Services
-ssh-copy-id root@192.168.1.101
+ssh-copy-id root@192.168.5.101
 ```
 
 > `ssh-copy-id` appends your public key to `~/.ssh/authorized_keys` on the remote host — it does not overwrite existing keys. All previously authorized devices remain working.
 >
-> If password authentication has already been disabled on the server (hardened setup), you will need to append the key manually from a device that already has access — see [Step 2.2.5 in Phase 2](docs/phase-2-network-services.md).
+> If password authentication has already been disabled on the server (hardened setup), you will need to append the key manually from a device that already has access — see [Step 2.2.5 in Phase 3](docs/phase-3-network-services.md).
 
 #### Option B — Reuse your existing key from another device
 
@@ -214,26 +217,26 @@ Copy `~/.ssh/id_ed25519` (private) and `~/.ssh/id_ed25519.pub` (public) from you
 
 ```bash
 # Proxmox web UI
-open https://192.168.1.10:8006   # or navigate manually
+open https://192.168.5.10:8006   # or navigate manually
 
 # Ping containers
-ping 192.168.1.100
-ping 192.168.1.101
+ping 192.168.5.100
+ping 192.168.5.101
 ```
 
 ### 5. Access service dashboards
 
 | Service | URL |
 |---|---|
-| Proxmox VE | https://192.168.1.10:8006 |
-| Traefik dashboard | http://192.168.1.100:8080 |
-| AdGuard Home | http://192.168.1.100:3000 |
-| Portainer | http://portainer.yourdomain.com or http://192.168.1.101:9000 |
+| Proxmox VE | https://192.168.5.10:8006 |
+| Traefik dashboard | http://192.168.5.100:8080 |
+| AdGuard Home | http://192.168.5.100:3000 |
+| Portainer | http://portainer.yourdomain.com or http://192.168.5.101:9000 |
 | Vaultwarden | https://vault.yourdomain.com |
 | Immich | https://immich.yourdomain.com |
 | Stirling-PDF | https://pdf.yourdomain.com |
 | Uptime Kuma | https://status.yourdomain.com |
-| Syncthing | http://192.168.1.101:8384 (LAN only) |
+| Syncthing | http://192.168.5.101:8384 (LAN only) |
 | Memos | https://memos.yourdomain.com |
 
 > Replace `yourdomain.com` with your actual domain. All URLs require either being on your home LAN or Tailscale connected.
@@ -247,7 +250,7 @@ All LXC containers and Docker services are configured to start automatically. Af
 ### 1. Confirm Proxmox has booted
 
 ```bash
-ssh root@192.168.1.10
+ssh root@192.168.5.10
 ```
 
 Check that both containers are running:
@@ -274,7 +277,7 @@ pct start 101
 ### 2. Verify Docker is running in CT101
 
 ```bash
-ssh root@192.168.1.101
+ssh root@192.168.5.101
 docker ps
 ```
 
@@ -285,45 +288,29 @@ systemctl start docker
 docker ps
 ```
 
-### 3. Verify Tailscale is active on the Proxmox host
+### 3. Verify Tailscale is active on OPNsense
 
-```bash
-ssh root@192.168.1.10
-tailscale status
-```
+Tailscale runs on OPNsense (the `os-tailscale` plugin), not on the Proxmox host — see [Phase 0 Step 0.7](docs/phase-0-opnsense-installation.md#step-07-remote-access-via-tailscale-opnsense-subnet-router--optional-do-this-now-to-manage-the-rest-of-this-guide-from-anywhere).
 
-The host should show as connected. If it shows disconnected:
+OPNsense web GUI → **VPN → Tailscale → Status → General** → `BackendState` should read `Running`.
 
-```bash
-systemctl start tailscaled
-tailscale up
-```
+If it shows `NeedsLogin` or `Stopped`:
+1. **VPN → Tailscale → Settings** → confirm **Enabled** is still checked → **Apply**
+2. If `BackendState` still isn't `Running`, re-authenticate — see [Phase 0 Step 0.7.2](docs/phase-0-opnsense-installation.md#072-authenticate)
 
-Then re-check that the subnet route `192.168.1.0/24` is still advertised:
-
-```bash
-tailscale status --json | grep -i subnet
-```
-
-If the route dropped, re-advertise it:
-
-```bash
-tailscale up --advertise-routes=192.168.1.0/24 --accept-dns=false
-```
-
-Then go to **https://login.tailscale.com/admin/machines**, find the homelab node, and re-approve the subnet route if prompted.
+Then re-check that the subnet route is still advertised: **VPN → Tailscale → Settings → Advertised Routes** should list `192.168.5.0/24`. If it's missing, re-add it and re-approve it in **https://login.tailscale.com/admin/machines** (find the OPNsense node → route settings).
 
 ### 4. Verify DNS is resolving
 
 From any LAN device (or via Tailscale):
 
 ```bash
-nslookup vault.yourdomain.com 192.168.1.1
+nslookup vault.yourdomain.com 192.168.5.1
 ```
 
-Expected: resolves to `192.168.1.100` (Traefik).
+Expected: resolves to `192.168.5.100` (Traefik).
 
-If DNS is broken, check pfSense → **Services → DNS Resolver → Host Overrides** and verify the `*.yourdomain.com` entries are intact.
+If DNS is broken, check OPNsense → **Services → DNS Resolver → Host Overrides** and verify the `*.yourdomain.com` entries are intact.
 
 ### 5. Quick service health check
 
@@ -333,8 +320,8 @@ Open **http://status.yourdomain.com** (Uptime Kuma) — all monitored services s
 
 - [ ] `pct list` — both CT100 and CT101 show `running`
 - [ ] `docker ps` on CT101 — all containers `Up`
-- [ ] `tailscale status` on Proxmox host — shows connected
-- [ ] Subnet route `192.168.1.0/24` approved in Tailscale admin
+- [ ] OPNsense **VPN → Tailscale → Status → General** — `BackendState: Running`
+- [ ] Subnet route `192.168.5.0/24` approved in Tailscale admin (against the OPNsense node)
 - [ ] Uptime Kuma dashboard — all services green
 - [ ] `vault.yourdomain.com` loads in browser (Vaultwarden — most critical)
 
@@ -344,22 +331,22 @@ Open **http://status.yourdomain.com** (Uptime Kuma) — all monitored services s
 
 | Host | Address | Access |
 |---|---|---|
-| pfSense router | 192.168.1.1 | LAN only |
-| Proxmox VE | 192.168.1.10:8006 | LAN / Tailscale |
-| CT100 — Network Services | 192.168.1.100 | LAN / Tailscale |
-| CT101 — Core Services | 192.168.1.101 | LAN / Tailscale |
+| OPNsense router | 192.168.5.1 | LAN only |
+| Proxmox VE | 192.168.5.10:8006 | LAN / Tailscale |
+| CT100 — Network Services | 192.168.5.100 | LAN / Tailscale |
+| CT101 — Core Services | 192.168.5.101 | LAN / Tailscale |
 
 | Service | Direct Address | Proxy URL |
 |---|---|---|
-| Traefik dashboard | 192.168.1.100:8080 | — (LAN only) |
-| AdGuard Home admin | 192.168.1.100:3000 | — (LAN only) |
-| Portainer | 192.168.1.101:9000 | portainer.yourdomain.com |
-| Vaultwarden | 192.168.1.101:8080 | vault.yourdomain.com |
-| Immich | 192.168.1.101:2283 | immich.yourdomain.com |
-| Stirling-PDF | 192.168.1.101:8081 | pdf.yourdomain.com |
-| Uptime Kuma | 192.168.1.101:3001 | status.yourdomain.com |
-| Syncthing | 192.168.1.101:8384 | — (LAN only) |
-| Memos | 192.168.1.101:5230 | memos.yourdomain.com |
+| Traefik dashboard | 192.168.5.100:8080 | — (LAN only) |
+| AdGuard Home admin | 192.168.5.100:3000 | — (LAN only) |
+| Portainer | 192.168.5.101:9000 | portainer.yourdomain.com |
+| Vaultwarden | 192.168.5.101:8080 | vault.yourdomain.com |
+| Immich | 192.168.5.101:2283 | immich.yourdomain.com |
+| Stirling-PDF | 192.168.5.101:8081 | pdf.yourdomain.com |
+| Uptime Kuma | 192.168.5.101:3001 | status.yourdomain.com |
+| Syncthing | 192.168.5.101:8384 | — (LAN only) |
+| Memos | 192.168.5.101:5230 | memos.yourdomain.com |
 
 ---
 
@@ -369,9 +356,9 @@ All secrets are stored in `.env` files on the server, never in committed files. 
 
 | File (on server) | Example template | Phase | Variables |
 |---|---|---|---|
-| `/opt/traefik/.env` | `/opt/traefik/.env.example` | Phase 2 | `CLOUDFLARE_API_TOKEN` |
-| `/opt/vaultwarden/.env` | `/opt/vaultwarden/.env.example` | Phase 3 | `ADMIN_TOKEN` (argon2id hash) |
-| `/etc/restic-b2.env` | `/opt/vaultwarden/restic-b2.env.example` | Phase 3 | `B2_ACCOUNT_ID`, `B2_ACCOUNT_KEY`, `RESTIC_PASSWORD` |
+| `/opt/traefik/.env` | `/opt/traefik/.env.example` | Phase 3 | `CLOUDFLARE_API_TOKEN` |
+| `/opt/vaultwarden/.env` | `/opt/vaultwarden/.env.example` | Phase 4 | `ADMIN_TOKEN` (argon2id hash) |
+| `/etc/restic-b2.env` | `/opt/vaultwarden/restic-b2.env.example` | Phase 4 | `B2_ACCOUNT_ID`, `B2_ACCOUNT_KEY`, `RESTIC_PASSWORD` |
 
 **Rules that apply to all `.env` files:**
 - `chmod 600` — readable only by root
@@ -392,7 +379,7 @@ chmod 600 /opt/traefik/.env
 - **Backups are non-negotiable.** Vaultwarden data lives on a single NVMe with no redundancy. Backblaze B2 daily backup must be running at all times. Verify it in Portainer after any restart.
 - **NVMe-only risks.** There is no ZFS mirror, no RAID, no HDD fallback. A drive failure means total data loss. Plan HDD migration when budget allows.
 - **Prometheus retention** is capped at 30 days to prevent the NVMe from filling up. Do not raise this limit without adding storage first.
-- **Tailscale key expiry** must be disabled for the Proxmox subnet router node. If the key expires, remote access drops. Check Tailscale admin → machine settings → disable key expiry.
+- **Tailscale key expiry** must be disabled for the OPNsense subnet router node (Tailscale runs on OPNsense, not Proxmox — see Phase 0 Step 0.7). If the key expires, remote access drops. Check Tailscale admin → machine settings → disable key expiry.
 
 ---
 
@@ -434,9 +421,20 @@ Full plan: [docs/plans/2026-04-26-13-22-plan-centralized-docker-management.md](d
 
 **Current state:** Portainer CE in CT101 manages CT101's own containers only.
 
-**To implement (deferred until Phase 5 creates CT102):**
+**To implement (deferred until Phase 6 creates CT102):**
 1. Deploy `portainer/agent` container in CT100 on port `9001`
 2. When CT102 (dev/CI-CD) exists: deploy agent there too
 3. In Portainer UI → **Environments → Add environment → Agent** — register each container's IP + port `9001`
 
-**Why deferred:** CT102 doesn't exist yet. Setting up multi-container management before the full topology is stable adds unnecessary churn. Best done once after Phase 5.
+**Why deferred:** CT102 doesn't exist yet. Setting up multi-container management before the full topology is stable adds unnecessary churn. Best done once after Phase 6.
+
+---
+
+## Changelog
+
+| Date | Change |
+|---|---|
+| 2026-05-01 | Initial README with comprehensive homelab setup guide overview added. |
+| 2026-05-02 | Updated setup phases with detailed descriptions; added planned additions section; refined SSH key setup instructions. |
+| 2026-05-04 | Replaced Nginx Proxy Manager references with Traefik; enhanced service descriptions; added environment file guidelines. |
+| 2026-09-29 | Migrated router references from pfSense to OPNsense (IPs updated to `192.168.5.x`); renumbered the phase table to insert the new Phase 0 (OPNsense Installation) and shift later phases accordingly. |
