@@ -1,40 +1,41 @@
-# Homelab Setup Guide — Phase 1
+# Homelab Setup Guide — Phase 2
 ## Proxmox Installation & Foundation
 
 **Target:** Install Proxmox VE on NVMe, configure networking, updates, and storage
 **Timeframe:** Day 1–2 (2–3 hours)
-**Prerequisite:** [Phase 0 — Preparation](phase-0-preparation.md) complete (USB installer ready, VT-x enabled)
-**Outcome:** Proxmox running at `https://192.168.1.10:8006`, network bridge ready for LXC containers
-**Next:** [Phase 2 — Network Services](phase-2-network-services.md)
+**Prerequisite:** [Phase 1 — Preparation](phase-1-preparation.md) complete (USB installer ready, VT-x enabled)
+**Outcome:** Proxmox running at `https://192.168.5.10:8006`, network bridge ready for LXC containers
+**Next:** [Phase 3 — Network Services](phase-3-network-services.md)
+**Created:** 2026-05-01 · **Last updated:** 2026-09-29 (see [Changelog](#changelog))
 
 ---
 
 ## Table of Contents
 
-1. [Boot Proxmox Installer](#step-11-boot-proxmox-installer)
-2. [Proxmox Installation Wizard](#step-12-proxmox-installation-wizard)
-3. [Post-Installation Boot](#step-13-post-installation-boot)
-4. [First Login via Console](#step-14-first-login-via-console)
-5. [Access Proxmox Web Dashboard](#step-15-access-proxmox-web-dashboard)
-6. [Update Proxmox & Remove Subscription Notice](#step-16-update-proxmox--remove-subscription-notice)
-7. [Configure Proxmox Backup Storage](#step-17-configure-proxmox-backup-storage)
-8. [Configure Networking for LXC Containers](#step-18-configure-networking-for-lxc-containers)
-9. [Enable HTTPS Certificate (Optional)](#step-19-enable-https-certificate-optional-but-recommended)
-10. [Proxmox CLI Essentials](#step-110-proxmox-cli-essentials)
+1. [Boot Proxmox Installer](#step-21-boot-proxmox-installer)
+2. [Proxmox Installation Wizard](#step-22-proxmox-installation-wizard)
+3. [Post-Installation Boot](#step-23-post-installation-boot)
+4. [First Login via Console](#step-24-first-login-via-console)
+5. [Access Proxmox Web Dashboard](#step-25-access-proxmox-web-dashboard)
+6. [Update Proxmox & Remove Subscription Notice](#step-26-update-proxmox--remove-subscription-notice)
+7. [Configure Proxmox Backup Storage](#step-27-configure-proxmox-backup-storage)
+8. [Configure Networking for LXC Containers](#step-28-configure-networking-for-lxc-containers)
+9. [Enable HTTPS Certificate (Optional)](#step-29-enable-https-certificate-optional-but-recommended)
+10. [Proxmox CLI Essentials](#step-210-proxmox-cli-essentials)
 11. [Testing & Verification Checklist](#testing--verification-checklist)
 12. [Troubleshooting](#troubleshooting)
 
 ---
 
-### Step 1.1: Boot Proxmox Installer
+### Step 2.1: Boot Proxmox Installer
 
-#### 1.1.1: Insert USB & Power On
+#### 2.1.1: Insert USB & Power On
 
 1. Insert **bootable USB** into HP EliteDesk front USB 3.0 port
 2. Power on the machine
 3. Proxmox boot menu appears (within 5 seconds)
 
-#### 1.1.2: Select Installation Mode
+#### 2.1.2: Select Installation Mode
 
 ```
 Proxmox VE installer boot screen shows:
@@ -58,9 +59,9 @@ The installer loads Linux kernel + Proxmox installer (takes ~1 minute)
 
 ---
 
-### Step 1.2: Proxmox Installation Wizard
+### Step 2.2: Proxmox Installation Wizard
 
-#### 1.2.1: Welcome Screen — EULA
+#### 2.2.1: Welcome Screen — EULA
 
 ```
 ┌─────────────────────────────────────────┐
@@ -77,7 +78,7 @@ The installer loads Linux kernel + Proxmox installer (takes ~1 minute)
 
 ---
 
-#### 1.2.2: Target Hard Disk Selection
+#### 2.2.2: Target Hard Disk Selection
 
 **This is the most critical step — you're selecting which disk to install to.**
 
@@ -105,7 +106,7 @@ The installer loads Linux kernel + Proxmox installer (takes ~1 minute)
 
 ---
 
-#### 1.2.3: Location & Time
+#### 2.2.3: Location & Time
 
 ```
 ┌──────────────────────────────────────────────────────────┐
@@ -125,17 +126,17 @@ The installer loads Linux kernel + Proxmox installer (takes ~1 minute)
 
 ---
 
-#### 1.2.4: Network Configuration
+#### 2.2.4: Network Configuration
 
-**This is where you configure Proxmox to connect to your home LAN through pfSense.**
+**This is where you configure Proxmox to connect to your home LAN through OPNsense.**
 
 ```
 ┌──────────────────────────────────────────────────────────┐
 │  Network Configuration                                   │
 │                                                          │
 │  Hostname:           [homelab.yourdomain.com]            │
-│  IP Address (CIDR):  [192.168.1.10/24]                  │
-│  Gateway:            [192.168.1.1]                      │
+│  IP Address (CIDR):  [192.168.5.10/24]                  │
+│  Gateway:            [192.168.5.1]                      │
 │  DNS 1:              [8.8.8.8]                          │
 │  DNS 2:              [8.8.4.4]                          │
 │                                                          │
@@ -147,10 +148,10 @@ The installer loads Linux kernel + Proxmox installer (takes ~1 minute)
 
 | Field | Your Value | Explanation |
 |---|---|---|
-| **Hostname** | `homelab.yourdomain.com` | FQDN of your Proxmox machine. Using a real domain enables Let's Encrypt SSL certificates later (Phase 1.9). |
-| **IP Address** | `192.168.1.10/24` | Static IP on your pfSense LAN, `/24` = netmask 255.255.255.0 |
-| **Gateway** | `192.168.1.1` | pfSense's LAN IP (default router for your LAN) |
-| **DNS 1** | `8.8.8.8` | Google Public DNS (change later to AdGuard Home in Phase 2) |
+| **Hostname** | `homelab.yourdomain.com` | FQDN of your Proxmox machine. Using a real domain enables Let's Encrypt SSL certificates later (Phase 2.9). |
+| **IP Address** | `192.168.5.10/24` | Static IP on your OPNsense LAN, `/24` = netmask 255.255.255.0 |
+| **Gateway** | `192.168.5.1` | OPNsense's LAN IP (default router for your LAN) |
+| **DNS 1** | `8.8.8.8` | Google Public DNS (change later to AdGuard Home in Phase 3) |
 | **DNS 2** | `8.8.4.4` | Google Public DNS (fallback) |
 
 **Action:**
@@ -159,7 +160,7 @@ The installer loads Linux kernel + Proxmox installer (takes ~1 minute)
 
 ---
 
-#### 1.2.5: Email & Password (Root Account)
+#### 2.2.5: Email & Password (Root Account)
 
 ```
 ┌──────────────────────────────────────────────────────────┐
@@ -187,7 +188,7 @@ The installer loads Linux kernel + Proxmox installer (takes ~1 minute)
 
 ---
 
-#### 1.2.6: Installation Summary
+#### 2.2.6: Installation Summary
 
 ```
 ┌──────────────────────────────────────────────────────────┐
@@ -196,8 +197,8 @@ The installer loads Linux kernel + Proxmox installer (takes ~1 minute)
 │  Target Disk:    nvme0n1 (500.1 GB)                      │
 │  File System:    ext4                                    │
 │  Hostname:       homelab.yourdomain.com                  │
-│  IP Address:     192.168.1.10/24                         │
-│  Gateway:        192.168.1.1                             │
+│  IP Address:     192.168.5.10/24                         │
+│  Gateway:        192.168.5.1                             │
 │  DNS:            8.8.8.8, 8.8.4.4                        │
 │  Email:          your-email@gmail.com                    │
 │                                                          │
@@ -212,8 +213,8 @@ The installer loads Linux kernel + Proxmox installer (takes ~1 minute)
 **Verification checklist:**
 - [ ] Disk: **nvme0n1** (your NVMe SSD)
 - [ ] Hostname: **homelab.yourdomain.com**
-- [ ] IP: **192.168.1.10/24**
-- [ ] Gateway: **192.168.1.1** (your pfSense IP)
+- [ ] IP: **192.168.5.10/24**
+- [ ] Gateway: **192.168.5.1** (your OPNsense IP)
 
 **Action:** Click **Install**
 
@@ -221,9 +222,9 @@ The installer loads Linux kernel + Proxmox installer (takes ~1 minute)
 
 ---
 
-### Step 1.3: Post-Installation Boot
+### Step 2.3: Post-Installation Boot
 
-#### 1.3.1: Wait for Installation to Complete
+#### 2.3.1: Wait for Installation to Complete
 
 ```
 ┌──────────────────────────────────────────────────────────┐
@@ -242,7 +243,7 @@ Installation complete!
 Remove USB drive and press any key to reboot.
 ```
 
-#### 1.3.2: Eject USB & Reboot
+#### 2.3.2: Eject USB & Reboot
 
 1. **Power off** the HP EliteDesk (via on-screen prompt or button)
 2. **Remove the USB drive**
@@ -262,11 +263,11 @@ Ready for login!
 
 ---
 
-### Step 1.4: First Login via Console
+### Step 2.4: First Login via Console
 
 > **Goal:** Verify Proxmox is running + initial system checks.
 
-#### 1.4.1: Wait for Login Prompt
+#### 2.4.1: Wait for Login Prompt
 
 After boot completes (when you see):
 ```
@@ -274,11 +275,11 @@ Proxmox Virtual Environment 9.1-1
 homelab login:
 ```
 
-#### 1.4.2: Log in as Root
+#### 2.4.2: Log in as Root
 
 ```
 homelab login: root
-Password: [the password you set in Step 1.2.5]
+Password: [the password you set in Step 2.2.5]
 ```
 
 **Successful login shows:**
@@ -286,14 +287,14 @@ Password: [the password you set in Step 1.2.5]
 root@homelab:~#
 ```
 
-#### 1.4.3: Verify Network Connectivity
+#### 2.4.3: Verify Network Connectivity
 
 ```bash
 # Test IP address assignment
 ip addr show | grep 192.168
 
 # Expected output:
-# inet 192.168.1.10/24 brd 192.168.1.255 scope global ...
+# inet 192.168.5.10/24 brd 192.168.5.255 scope global ...
 
 # Test DNS resolution
 nslookup google.com
@@ -304,7 +305,7 @@ nslookup google.com
 # Address: X.X.X.X
 ```
 
-#### 1.4.4: Verify Proxmox Services
+#### 2.4.4: Verify Proxmox Services
 
 ```bash
 # Check Proxmox daemon status
@@ -316,7 +317,7 @@ systemctl status pveproxy
 #    Active: active (running)
 ```
 
-#### 1.4.5: Check NVMe Installation
+#### 2.4.5: Check NVMe Installation
 
 ```bash
 # Verify disk is installed on correct drive
@@ -330,7 +331,7 @@ lsblk
 # └─nvme0n1p3 259:3    0 497.1G  0 part /
 ```
 
-#### 1.4.6: Verify Virtualization is Enabled
+#### 2.4.6: Verify Virtualization is Enabled
 
 ```bash
 # Check for VMX support (Intel VT-x)
@@ -342,7 +343,7 @@ grep -o 'vmx' /proc/cpuinfo | head -1
 # If no output: VT-x is NOT enabled → go back to Step 0.2
 ```
 
-#### 1.4.7: Verify `/etc/hosts` Entry
+#### 2.4.7: Verify `/etc/hosts` Entry
 
 The installer automatically creates the correct `/etc/hosts` entry when you use an FQDN hostname. Verify:
 
@@ -353,30 +354,30 @@ cat /etc/hosts
 **Expected:**
 ```
 127.0.0.1 localhost.localdomain localhost
-192.168.1.10 homelab.yourdomain.com homelab
+192.168.5.10 homelab.yourdomain.com homelab
 
 ::1     ip6-localhost ip6-loopback
 ...
 ```
 
 > **If the entry is missing or wrong:** Edit manually with `nano /etc/hosts` and add:
-> `192.168.1.10 homelab.yourdomain.com homelab`
-> (Replace `192.168.1.10` with your actual Proxmox IP.)
+> `192.168.5.10 homelab.yourdomain.com homelab`
+> (Replace `192.168.5.10` with your actual Proxmox IP.)
 
 **If everything shows ✅**, you can now access Proxmox via web UI.
 
 ---
 
-### Step 1.5: Access Proxmox Web Dashboard
+### Step 2.5: Access Proxmox Web Dashboard
 
 > **Goal:** Connect to Proxmox UI from your laptop to complete initial setup.
 
-#### 1.5.1: From Your Laptop
+#### 2.5.1: From Your Laptop
 
 1. Open a web browser (Firefox, Chrome, Edge, Safari)
 2. Navigate to:
    ```
-   https://192.168.1.10:8006
+   https://192.168.5.10:8006
    ```
 
 3. You'll see:
@@ -387,7 +388,7 @@ cat /etc/hosts
 
    **This is normal.** Proxmox uses self-signed SSL certificates by default.
 
-#### 1.5.2: Bypass Self-Signed Certificate Warning
+#### 2.5.2: Bypass Self-Signed Certificate Warning
 
 **Firefox:**
 1. Click **Advanced** (or similar)
@@ -395,9 +396,9 @@ cat /etc/hosts
 
 **Chrome:**
 1. Click **Advanced**
-2. Click **Proceed to 192.168.1.10 (unsafe)**
+2. Click **Proceed to 192.168.5.10 (unsafe)**
 
-#### 1.5.3: Proxmox Login Page
+#### 2.5.3: Proxmox Login Page
 
 ```
 ┌──────────────────────────────────────┐
@@ -413,11 +414,11 @@ cat /etc/hosts
 
 **Action:**
 - Username: `root`
-- Password: (the one you set in Step 1.2.5)
+- Password: (the one you set in Step 2.2.5)
 - Realm: `PAM` (keep as default)
 - Click **Login**
 
-#### 1.5.4: Proxmox Dashboard Appears
+#### 2.5.4: Proxmox Dashboard Appears
 
 ```
 ┌─────────────────────────────────────────────────────────┐
@@ -446,11 +447,11 @@ cat /etc/hosts
 
 ---
 
-### Step 1.6: Update Proxmox & Remove Subscription Notice
+### Step 2.6: Update Proxmox & Remove Subscription Notice
 
 > **Goal:** Install security updates + remove the "no subscription" warning from the dashboard.
 
-#### 1.6.1: Update Package Lists
+#### 2.6.1: Update Package Lists
 
 Click **Nodes** → **homelab** → **Shell** (in the right panel)
 
@@ -462,7 +463,7 @@ apt update
 
 Output shows package lists being downloaded (~1 minute)
 
-#### 1.6.2: Install System Updates
+#### 2.6.2: Install System Updates
 
 ```bash
 apt dist-upgrade -y
@@ -470,7 +471,7 @@ apt dist-upgrade -y
 
 Output shows kernel + system packages being updated (~2–5 minutes depending on pending updates)
 
-#### 1.6.3: Disable Subscription-Only Repositories
+#### 2.6.3: Disable Subscription-Only Repositories
 
 Proxmox VE 9 ships with **two** enterprise-only repos that both require a paid subscription — the PVE repo and the Ceph repo. Both cause `401 Unauthorized` errors on `apt update` if you don't have a subscription.
 
@@ -516,7 +517,7 @@ Expected output:
 /etc/apt/sources.list.d/ceph.sources:Enabled: no
 ```
 
-#### 1.6.4: Add No-Subscription Repository
+#### 2.6.4: Add No-Subscription Repository
 
 Add the free community repository (Proxmox VE 9 / Debian 13 Trixie):
 
@@ -532,7 +533,7 @@ EOF
 
 > **Note:** Proxmox VE 9 is based on Debian 13 (Trixie). Earlier versions used `bullseye` or `bookworm`. Always verify the suite name at proxmox.com/wiki.
 
-#### 1.6.5: Update Again
+#### 2.6.5: Update Again
 
 ```bash
 apt update
@@ -540,7 +541,7 @@ apt update
 
 (Slower this time — fetching from Proxmox community repo)
 
-#### 1.6.6: Remove Subscription Warning
+#### 2.6.6: Remove Subscription Warning
 
 The warning is a JavaScript check in the web UI. First, find the exact line in your installed version:
 
@@ -594,7 +595,7 @@ Remaining: 0
 
 > If `Remaining` is still non-zero, run the diagnostic above and share the printed line — there is a new pattern variant in your version that needs to be added.
 
-#### 1.6.7: Restart Web UI Service
+#### 2.6.7: Restart Web UI Service
 
 ```bash
 systemctl restart pveproxy
@@ -602,19 +603,19 @@ systemctl restart pveproxy
 
 **Close your browser tab** and wait 10 seconds.
 
-#### 1.6.8: Refresh Proxmox Dashboard
+#### 2.6.8: Refresh Proxmox Dashboard
 
-1. Go back to `https://192.168.1.10:8006`
+1. Go back to `https://192.168.5.10:8006`
 2. Login again (credentials same as before)
 3. ✅ Subscription warning is **gone**
 
 ---
 
-### Step 1.7: Configure Proxmox Backup Storage
+### Step 2.7: Configure Proxmox Backup Storage
 
 > **Goal:** Set up a local backup directory on NVMe so LXC snapshots + system backups have somewhere to go.
 
-#### 1.7.1: Create Backup Directory
+#### 2.7.1: Create Backup Directory
 
 Back in the **Shell** (or open a new one), create a backup directory:
 
@@ -623,7 +624,7 @@ mkdir -p /var/lib/vz/dump/backups
 chmod 700 /var/lib/vz/dump/backups
 ```
 
-#### 1.7.2: Create Storage Configuration in Proxmox UI
+#### 2.7.2: Create Storage Configuration in Proxmox UI
 
 1. In Proxmox web UI, left sidebar → **Datacenter** → **Storage**
 
@@ -654,7 +655,7 @@ chmod 700 /var/lib/vz/dump/backups
 
 **Action:** Click **Create**
 
-#### 1.7.3: Verify Storage is Available
+#### 2.7.3: Verify Storage is Available
 
 Back in **Datacenter** → **Storage**, you should see:
 
@@ -672,13 +673,13 @@ Back in **Datacenter** → **Storage**, you should see:
 
 ---
 
-### Step 1.8: Configure Networking for LXC Containers
+### Step 2.8: Configure Networking for LXC Containers
 
-> **Goal:** Set up a bridge so LXC containers can connect to your pfSense LAN.
+> **Goal:** Set up a bridge so LXC containers can connect to your OPNsense LAN.
 > 
-> **Key concept:** By default, Proxmox has `vmbr0` (VM bridge). We want LXCs on your home LAN (192.168.1.x), not isolated.
+> **Key concept:** By default, Proxmox has `vmbr0` (VM bridge). We want LXCs on your home LAN (192.168.5.x), not isolated.
 
-#### 1.8.1: Discover Your Physical Network Interface Name
+#### 2.8.1: Discover Your Physical Network Interface Name
 
 Network interface names vary by hardware. **Never hardcode a name before checking.** Find yours first:
 
@@ -699,11 +700,11 @@ The first word is your NIC name. Common examples:
 
 **On HP EliteDesk 800 G4 with Proxmox VE 9, the name is typically `nic0`.**
 
-> **If output is empty:** Your NIC is already enslaved to `vmbr0` (bridge is already configured). Verify with `bridge link` — if your NIC appears there, skip to Step 1.8.5.
+> **If output is empty:** Your NIC is already enslaved to `vmbr0` (bridge is already configured). Verify with `bridge link` — if your NIC appears there, skip to Step 2.8.5.
 
 > **Write this name down.** You'll use it in the next step.
 
-#### 1.8.2: Understand Current Network Config
+#### 2.8.2: Understand Current Network Config
 
 In Proxmox shell:
 
@@ -718,13 +719,13 @@ iface lo inet loopback
 
 auto nic0            # ← your NIC name here
 iface nic0 inet static
-    address 192.168.1.10/24
-    gateway 192.168.1.1
+    address 192.168.5.10/24
+    gateway 192.168.5.1
 
 auto vmbr0
 iface vmbr0 inet static
-    address 192.168.1.10/24
-    gateway 192.168.1.1
+    address 192.168.5.10/24
+    gateway 192.168.5.1
     bridge-ports none
     bridge-stp off
     bridge-fd 0
@@ -733,26 +734,26 @@ iface vmbr0 inet static
 **Explanation:**
 - `nic0` = physical Ethernet port (your name may differ)
 - `vmbr0` = virtual bridge (VMs/LXCs connect here)
-- Currently both have IP `192.168.1.10` (redundant — the installer did this)
+- Currently both have IP `192.168.5.10` (redundant — the installer did this)
 
-#### 1.8.3: Fix Network Configuration
+#### 2.8.3: Fix Network Configuration
 
 We need to move the IP from the physical port to the bridge, so containers can access the LAN.
 
-> **⚠️ Replace `nic0` below with your actual NIC name from Step 1.8.1.**
+> **⚠️ Replace `nic0` below with your actual NIC name from Step 2.8.1.**
 
 **Recommended: Use Proxmox Web UI (safer, no SSH drop):**
 1. In Proxmox web UI → **Nodes** → **homelab** → **Network**
 2. Click `vmbr0` → **Edit**:
    - Set **Bridge ports** to your NIC name (e.g., `nic0`)
-   - Keep IP: `192.168.1.10/24`, Gateway: `192.168.1.1`
+   - Keep IP: `192.168.5.10/24`, Gateway: `192.168.5.1`
 3. Click `nic0` → **Edit** → change to `No IP address (manual)`
 4. Click **Apply Configuration** (top of page)
 
 **Alternative: CLI** (may briefly drop SSH):
 
 ```bash
-# Replace nic0 with your actual NIC name from Step 1.8.1
+# Replace nic0 with your actual NIC name from Step 2.8.1
 NIC=nic0
 
 cat > /etc/network/interfaces << EOF
@@ -764,8 +765,8 @@ iface ${NIC} inet manual
 
 auto vmbr0
 iface vmbr0 inet static
-    address 192.168.1.10/24
-    gateway 192.168.1.1
+    address 192.168.5.10/24
+    gateway 192.168.5.1
     dns-nameservers 8.8.8.8 8.8.4.4
     bridge-ports ${NIC}
     bridge-stp off
@@ -779,7 +780,7 @@ EOF
 cat /etc/network/interfaces
 ```
 
-#### 1.8.4: Apply Network Changes
+#### 2.8.4: Apply Network Changes
 
 **If using CLI:**
 ```bash
@@ -794,7 +795,7 @@ systemctl restart networking
 ```
 (**This will drop SSH briefly.** Wait 10 seconds, then reconnect.)
 
-#### 1.8.5: Verify Network Bridge
+#### 2.8.5: Verify Network Bridge
 
 ```bash
 ip addr show vmbr0
@@ -803,7 +804,7 @@ ip addr show vmbr0
 Expected output:
 ```
 4: vmbr0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500
-    inet 192.168.1.10/24 brd 192.168.1.255 scope global vmbr0
+    inet 192.168.5.10/24 brd 192.168.5.255 scope global vmbr0
 ```
 
 ```bash
@@ -816,37 +817,37 @@ Should show your NIC (e.g., `nic0`) attached to `vmbr0`.
 
 ---
 
-### Step 1.9: Enable HTTPS Certificate (Optional but Recommended)
+### Step 2.9: Enable HTTPS Certificate (Optional but Recommended)
 
 > **Goal:** Replace the self-signed certificate with a Let's Encrypt certificate so you don't get warnings when accessing Proxmox.
 >
-> **Requirement:** Your domain must point to Proxmox's IP (192.168.1.10). This works only if:
+> **Requirement:** Your domain must point to Proxmox's IP (192.168.5.10). This works only if:
 > - You're on your home network
-> - You've set up DNS on your internal network (which we do in Phase 2 with AdGuard Home)
+> - You've set up DNS on your internal network (which we do in Phase 3 with AdGuard Home)
 >
-> **For now:** Skip this step. We'll set it up properly after Phase 2 when AdGuard Home is configured.
+> **For now:** Skip this step. We'll set it up properly after Phase 3 when AdGuard Home is configured.
 
 ---
 
-### Step 1.10: Proxmox CLI Essentials
+### Step 2.10: Proxmox CLI Essentials
 
 > **Goal:** Learn basic Proxmox commands for managing LXCs from the terminal (useful for automation later).
 
-#### 1.10.1: List All Containers & VMs
+#### 2.10.1: List All Containers & VMs
 
 ```bash
 pct list      # LXC containers
 qm list       # QEMU VMs
 ```
 
-#### 1.10.2: Get Detailed Container Info
+#### 2.10.2: Get Detailed Container Info
 
 ```bash
 pct status <container-id>
 pct config <container-id>
 ```
 
-#### 1.10.3: Start/Stop/Restart Container
+#### 2.10.3: Start/Stop/Restart Container
 
 ```bash
 pct start 100     # Start container 100
@@ -854,26 +855,26 @@ pct stop 100      # Stop container 100
 pct reboot 100    # Reboot container 100
 ```
 
-#### 1.10.4: Enter Container Shell
+#### 2.10.4: Enter Container Shell
 
 ```bash
 pct enter 100     # Enter container 100 as root
 # Type 'exit' to leave
 ```
 
-#### 1.10.5: View Container Logs
+#### 2.10.5: View Container Logs
 
 ```bash
 journalctl -u pve-container@100 -f
 ```
 
-#### 1.10.6: Backup a Container
+#### 2.10.6: Backup a Container
 
 ```bash
 vzdump 100 --compress gzip --storage proxmox-local-backup
 ```
 
-#### 1.10.7: Destroy a Container (Careful!)
+#### 2.10.7: Destroy a Container (Careful!)
 
 ```bash
 pct destroy 100 --purge
@@ -883,18 +884,18 @@ pct destroy 100 --purge
 
 ## Testing & Verification Checklist
 
-After completing all Phase 1 steps, verify:
+After completing all Phase 2 steps, verify:
 
 ```
 [ ] Proxmox boots without USB drive
-[ ] Proxmox web UI accessible at https://192.168.1.10:8006
+[ ] Proxmox web UI accessible at https://192.168.5.10:8006
 [ ] Login with root works
-[ ] No "subscription" warning banner (removed in Step 1.6.6)
+[ ] No "subscription" warning banner (removed in Step 2.6.6)
 [ ] apt update runs without errors
 [ ] lsblk shows NVMe correctly (nvme0n1 with 3 partitions)
 [ ] VT-x confirmed: grep -o vmx /proc/cpuinfo | head -1 shows "vmx"
-[ ] /etc/hosts has: 192.168.1.10 homelab.yourdomain.com homelab
-[ ] vmbr0 bridge has IP 192.168.1.10/24
+[ ] /etc/hosts has: 192.168.5.10 homelab.yourdomain.com homelab
+[ ] vmbr0 bridge has IP 192.168.5.10/24
 [ ] bridge link shows NIC attached to vmbr0
 [ ] Backup storage visible in Datacenter → Storage
 [ ] System time correct (Jakarta timezone)
@@ -921,14 +922,14 @@ After completing all Phase 1 steps, verify:
 **Cause:** Network misconfiguration during install
 
 **Solutions:**
-1. Console login → `ip addr show` → verify IP is 192.168.1.10
+1. Console login → `ip addr show` → verify IP is 192.168.5.10
 2. If wrong IP: `nano /etc/network/interfaces` → fix → `ifreload -a`
-3. Verify pfSense DHCP range doesn't conflict (192.168.1.10 should be outside DHCP pool)
-4. Check pfSense firewall — LAN rule should allow all traffic
+3. Verify OPNsense DHCP range doesn't conflict (192.168.5.10 should be outside DHCP pool)
+4. Check OPNsense firewall — LAN rule should allow all traffic
 
 ---
 
-### Problem: "subscription" warning still shows after Step 1.6.6
+### Problem: "subscription" warning still shows after Step 2.6.6
 
 **Cause:** The `sed` command silently fails due to bash treating `!` as history expansion inside double quotes. The JS file is unmodified.
 
@@ -1016,23 +1017,33 @@ apt update
 
 ## Next Steps
 
-**Phase 1 complete!** Proxmox VE is running and ready for containers.
+**Phase 2 complete!** Proxmox VE is running and ready for containers.
 
-**Phase 2 — Network Services:**
+**Phase 3 — Network Services:**
 - Generate SSH keys and add to Proxmox
 - Download Debian 12 LXC template
-- Create CT100 (network-svc, 192.168.1.100) — for AdGuard Home + Traefik
-- Create CT101 (core-svc, 192.168.1.101) — for all Docker services
+- Create CT100 (network-svc, 192.168.5.100) — for AdGuard Home + Traefik
+- Create CT101 (core-svc, 192.168.5.101) — for all Docker services
 - Install AdGuard Home as systemd service
-- Configure pfSense DNS + host overrides for `*.yourdomain.com` internal subdomains (split-DNS)
+- Configure OPNsense DNS + host overrides for `*.yourdomain.com` internal subdomains (split-DNS)
 - Install Traefik via Docker
 
-See: [phase-2-network-services.md](phase-2-network-services.md)
+See: [phase-3-network-services.md](phase-3-network-services.md)
 
 ---
 
-*Last updated: 2026-05-01*
+*Last updated: 2026-09-29*
 *Based on: HP EliteDesk 800 G4 SFF (i5-8500, 16GB DDR4, 500GB NVMe WD Blue SN570)*
 *Proxmox VE 9.1-1 on Debian 13 Trixie*
 *Hostname: homelab.yourdomain.com (short: homelab)*
-*Network: pfSense (192.168.1.1) → Proxmox (192.168.1.10)*
+*Network: OPNsense (192.168.5.1) → Proxmox (192.168.5.10)*
+
+---
+
+## Changelog
+
+| Date | Change |
+|---|---|
+| 2026-05-01 | Initial Phase 1 (Proxmox Installation) guide written. |
+| 2026-05-02 | Replaced Nginx Proxy Manager with Traefik in the service configuration section. |
+| 2026-09-29 | Renumbered from Phase 1 to Phase 2 (file renamed `phase-1-proxmox-installation.md` → `phase-2-proxmox-installation.md`). |
