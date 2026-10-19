@@ -44,7 +44,7 @@
 | **Syncthing** | Docker | 8384 (internal) | CT101 | File sync — phone/devices to server |
 | **Memos** | Docker | 5230 (internal) | CT101 | Quick notes (Google Keep replacement) |
 
-> **AdGuard Home** is already running in CT100 (set up in Phase 5 Step 4.6 as a system service). No need to install it again here.
+> **AdGuard Home** is already running in CT100 (set up in Phase 5 Step 5.6 as a system service). No need to install it again here.
 
 ### URL Access Map (After Phase 6)
 
@@ -753,7 +753,7 @@ For each row below: click **Add New Monitor** → set **Monitor Type** to `HTTP(
 
 **After adding all monitors, they should all show "UP" ✅**
 
-> **Note:** Syncthing and Memos monitors will show "DOWN" until those services are deployed in Steps 5.8 and 5.9. That is expected — add them now and they will turn green after those steps.
+> **Note:** Syncthing and Memos monitors will show "DOWN" until those services are deployed in Steps 6.8 and 6.9. That is expected — add them now and they will turn green after those steps.
 
 #### 6.7.5: Set Up Disk Usage Alert (NVMe-only)
 
@@ -1299,7 +1299,7 @@ Phase 6 — Core Services
 [ ] Uptime Kuma running: http://192.168.5.101:3001
 [ ] Admin account created
 [ ] All 7 monitors added (Vaultwarden, AdGuard, Immich, Stirling-PDF, Syncthing, Memos, Traefik, Proxmox)
-[ ] All monitors showing UP (Syncthing and Memos may show DOWN until Steps 5.8/5.9 complete)
+[ ] All monitors showing UP (Syncthing and Memos may show DOWN until Steps 6.8/6.9 complete)
 
 --- Syncthing ---
 [ ] Syncthing running: http://192.168.5.101:8384
@@ -1503,7 +1503,7 @@ docker-compose restart
 *CT101: 192.168.5.101 (4GB RAM, 50GB), Docker services*
 *Immich: v1.91+ (pgvecto-rs, no Typesense)*
 *B2 backup path: `b2:homelab-backups/vaultwarden/`*
-*New in this revision: Syncthing (step 5.8), Memos (step 5.9); AdGuard Home moved to Phase 5 (CT100 system service)*
+*New in this revision: Syncthing (step 6.8), Memos (step 6.9); AdGuard Home moved to Phase 5 (CT100 system service)*
 
 ---
 
@@ -1516,3 +1516,4 @@ docker-compose restart
 | 2026-05-04 | Added Syncthing and Memos, adjusted deployment targets/timeframes, enhanced Traefik routing configuration. |
 | 2026-09-29 | Renumbered from Phase 3 to Phase 4 (file renamed `phase-3-core-services.md` → `phase-4-core-services.md`). |
 | 2026-10-19 | Renumbered from Phase 4 to Phase 6 (file renamed `phase-4-core-services.md` → `phase-6-core-services.md`) to make room for the new Phase 1 (Hardware Selection); step numbers, cross-references and anchors updated, no other content changes. |
+| 2026-10-19 | Fixed cross-references to Steps 6.8/6.9 (Syncthing, Memos) and to Phase 5 Step 5.6 (AdGuard Home install). |

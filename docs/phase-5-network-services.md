@@ -109,7 +109,7 @@ ls $env:USERPROFILE\.ssh\
 - `id_ed25519` (private key) — keep this SECRET
 - `id_ed25519.pub` (public key) — can be shared
 
-**If both exist:** Skip to Step 5.1.4.
+**If both exist:** Skip to Step 5.1.3.
 
 #### 5.1.2: Generate New SSH Key Pair
 
@@ -780,7 +780,7 @@ http:
 - `SERVICE_NAME` must be unique across all routers and services
 - `PORT` is the host port CT101 exposes (e.g. `8080` for Vaultwarden)
 - The CT101 `docker-compose.yml` needs **no labels** and **no proxy network** — the service just needs to be accessible on `192.168.5.101:PORT`
-- Full `services.yml` with all Phase 6 services is in Phase 6 Step 5.11
+- Full `services.yml` with all Phase 6 services is in Phase 6 Step 6.10
 
 ✅ Traefik is running and ready. Add routes in `config/services.yml` on CT100 — they go live immediately.
 
@@ -904,3 +904,4 @@ See: [phase-6-core-services.md](phase-6-core-services.md)
 | 2026-05-04 | Updated AdGuard Home URL description, added Syncthing and Memos entries, clarified Traefik routing explanation. |
 | 2026-09-29 | Renumbered from Phase 2 to Phase 3 (file renamed `phase-2-network-services.md` → `phase-3-network-services.md`). |
 | 2026-10-19 | Renumbered from Phase 3 to Phase 5 (file renamed `phase-3-network-services.md` → `phase-5-network-services.md`) to make room for the new Phase 1 (Hardware Selection); step numbers, cross-references and anchors updated, no other content changes. |
+| 2026-10-19 | Fixed two cross-references: "Skip to Step 5.1.3" (there is no 5.1.4) and the `services.yml` pointer (now Phase 6 Step 6.10). |

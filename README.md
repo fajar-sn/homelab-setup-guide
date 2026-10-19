@@ -208,7 +208,7 @@ ssh-copy-id root@192.168.5.101
 
 > `ssh-copy-id` appends your public key to `~/.ssh/authorized_keys` on the remote host — it does not overwrite existing keys. All previously authorized devices remain working.
 >
-> If password authentication has already been disabled on the server (hardened setup), you will need to append the key manually from a device that already has access — see [Step 4.2.5 in Phase 5](docs/phase-5-network-services.md).
+> If password authentication has already been disabled on the server (hardened setup), you will need to append the key manually from a device that already has access — see [Step 5.2.5 in Phase 5](docs/phase-5-network-services.md#525-add-keys-for-additional-devices).
 
 #### Option B — Reuse your existing key from another device
 
@@ -386,11 +386,11 @@ chmod 600 /opt/traefik/.env
 
 ## Planned Additions
 
-For the full roadmap checklist, see [docs/homelab-setup-guide.md § Full Roadmap](docs/homelab-setup-guide.md#12-full-roadmap).
+For the full roadmap checklist, see [docs/homelab-setup-guide.md § Full Roadmap](docs/homelab-setup-guide.md#13-full-roadmap).
 
 ### HDD Migration Plan
 
-Currently running **NVMe-only** — single point of failure, no redundancy, limited storage. Full migration plan: [docs/homelab-setup-guide.md § HDD Migration Plan](docs/homelab-setup-guide.md#13-hdd-migration-plan).
+Currently running **NVMe-only** — single point of failure, no redundancy, limited storage. Full migration plan: [docs/homelab-setup-guide.md § HDD Migration Plan](docs/homelab-setup-guide.md#14-hdd-migration-plan).
 
 **What is blocked until HDD arrives:**
 - Full Immich photo library import (new photos only for now)
@@ -464,3 +464,4 @@ _To be filled in after the FUTO audit — each row will list the topic, what FUT
 | 2026-10-11 | Added a Sources & Acknowledgements section crediting the FUTO Self-Managed Guide as the primary reference, with a placeholder Deviations from FUTO table. |
 | 2026-10-11 | Linked the FUTO audit, fact-check and decision-register plan from the Sources & Acknowledgements section. |
 | 2026-10-19 | Renumbered the phase table (+2) and updated all phase/step cross-references to make room for the new Phase 1 (Hardware Selection); planned phases are now 8–12. |
+| 2026-10-19 | Fixed broken links to the design doc's Full Roadmap (§13) and HDD Migration Plan (§14) sections, and the SSH-key cross-reference (now Phase 5 Step 5.2.5). |

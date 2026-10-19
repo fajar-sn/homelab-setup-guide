@@ -343,7 +343,7 @@ The Exploit — 3 steps:
 │   │  ┌──────────────┐  ┌─────────────┐  ┌────────────┐  │  │
 │   │  │ Kea DHCP     │  │  OpenVPN    │  │ WireGuard  │  │  │
 │   │  │ → Unbound IP │  │  Server     │  │ Client     │  │  │
-│   │  └──────────────┘  │  (Ph.10 ✅) │  │ → VPS      │  │  │
+│   │  └──────────────┘  │  (Ph. 7 ✅) │  │ → VPS      │  │  │
 │   │                     └─────────────┘  └────────────┘  │  │
 │   └─────────────────────────┬────────────────────────────┘  │
 │                             │ LAN 192.168.5.x                │
@@ -418,8 +418,8 @@ The Exploit — 3 steps:
 │  │  │  LXC: Network Services        │  │  LXC: Tunnel/Access   │    │  │
 │  │  │  RAM: 1GB  [Mixed]            │  │  RAM: 0.5GB           │    │  │
 │  │  │  ┌───────────────────────┐    │  │  Tailscale router     │    │  │
-│  │  │  │ Traefik               │    │  │  → WireGuard (Ph.2)   │    │  │
-│  │  │  │ cloudflared (Phase 2) │    │  └───────────────────────┘    │  │
+│  │  │  │ Traefik               │    │  │  → WireGuard (Ph.12)  │    │  │
+│  │  │  │ cloudflared (Phase 7) │    │  └───────────────────────┘    │  │
 │  │  │  └───────────────────────┘    │                               │  │
 │  │  │  DNS: Unbound Blocklist (OPNsense)   │                               │  │
 │  │  └───────────────────────────────┘                               │  │
@@ -470,11 +470,11 @@ The Exploit — 3 steps:
 
 ---
 
-### Phase 2 → Phase 3 Traffic Flow
+### Traffic Flow: Today → After Phase 12 (VPS Migration)
 
 ```
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-PHASE 1 (Free — Tailscale + Cloudflare)
+TODAY (Free — Tailscale + Cloudflare)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 Private access (Tailscale):
@@ -497,7 +497,7 @@ Public URL access (Cloudflare Tunnel):
                                             └──────────────────────┘
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-PHASE 2 (Sovereign VPS — WireGuard + Caddy)
+PHASE 12 (Sovereign VPS — WireGuard + Caddy)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 ┌────────────┐     ┌────────────────────────┐
@@ -1404,7 +1404,7 @@ Post-install:
       vault.yourdomain.com    → Vaultwarden (Tailscale-only, not public)
       immich.yourdomain.com   → Immich (Tailscale-only, not public)
       status.yourdomain.com   → Uptime Kuma (optional public)
-      *.yourdomain.com        → Phase 3: all services via Caddy on Hetzner VPS
+      *.yourdomain.com        → Phase 12: all services via Caddy on Hetzner VPS
 
     ⚠️  Vaultwarden + Immich should NOT be public-facing via Cloudflare Tunnel.
         Keep them private — accessible only via Tailscale.
@@ -1439,7 +1439,7 @@ Post-install:
     → status.lan   → [Traefik LXC IP]
     → adguard.lan  → [Core Services LXC IP]
 [ ] Point your domain subdomains in Cloudflare DNS:
-    → homelab.yourdomain.com  → (Phase 2: Cloudflare Tunnel)
+    → homelab.yourdomain.com  → (Phase 7: Cloudflare Tunnel)
     → dev.yourdomain.com      → CI/CD staging preview
     → vault.yourdomain.com    → Vaultwarden (Tailscale-only, not public)
     Note: Unbound Blocklist handles primary DNS blocking on OPNsense
@@ -2184,7 +2184,7 @@ Note: ZFS mirror uses 2nd drive entirely for redundancy, not extra space.
 │  LATER: 2x WD Red Plus 4TB            │  1,600,000–2,000,000     │
 │  LATER: PCIe SATA card + enclosure     │  400,000–800,000         │
 │  LATER: IoT VLAN hardware (switch+AP)  │  750,000–1,050,000       │
-│  ONGOING: Hetzner VPS (Phase 3)        │  ~57,000/month           │
+│  ONGOING: Hetzner VPS (Phase 12)       │  ~57,000/month           │
 ├────────────────────────────────────────┼──────────────────────────┤
 │  Start today (NVMe only)               │  Rp 380,000–650,000 ✅   │
 │  Full setup (NVMe + HDD + RAM + IoT)   │  Rp 3,530,000–5,200,000  │
@@ -2220,18 +2220,18 @@ Services:
   Proxy:        Traefik (Docker-native auto-discovery, CNCF-listed)
 
 Deferred (need 32GB RAM + IoT VLAN setup first):
-  Home Automation: Home Assistant HaOS VM (4GB RAM) — add Phase 4.5 IoT VLAN first
+  Home Automation: Home Assistant HaOS VM (4GB RAM) — add the IoT VLAN first (Phase 13)
   File sharing:    Samba (serve ZFS pool) — add with HDD Stage A
   Office suite:    OnlyOffice (on-demand only) — not urgent
 
-Remote Phase 2: Tailscale (private) + Cloudflare Tunnel (public URLs)
-Remote Phase 3: WireGuard VPS relay → sovereignty + OpenVPN restored
+Remote (now):   Tailscale (private) + Cloudflare Tunnel (public URLs)
+Remote (Ph.12): WireGuard VPS relay → sovereignty + OpenVPN restored
 
 Cloud Staging:  AWS t3.micro / GCP e2-micro
                 Terraform provisions → Ansible configures → Jenkins deploys
 
 Domain:         RumahWeb (bought) → Cloudflare (DNS manager)
-VPS:            Hetzner Singapore (~€3.29/month) — Phase 3
+VPS:            Hetzner Singapore (~€3.29/month) — Phase 12
 
 ⚠️  NVMe-only rules:
     → Prometheus max 30-day retention
@@ -2259,4 +2259,5 @@ VPS:            Hetzner Singapore (~€3.29/month) — Phase 3
 | 2026-05-02 | Replaced Nginx Proxy Manager with Traefik for service management and auto-discovery. |
 | 2026-05-04 | Added Syncthing and Memos for file sync/note-taking; enhanced monitoring stack section; clarified IoT VLAN setup requirements. |
 | 2026-09-29 | Migrated router references from pfSense to OPNsense and renumbered phases (new Phase 0 for OPNsense install); fixed stale "Phase 2"/"Phase 3" labels for Tailscale, Cloudflare Tunnel, and VPS WireGuard to match current numbering; fixed the Recommended Architecture diagram (Kea DHCP hands out OPNsense's own IP for DNS, not AdGuard's); added a "Where Does the VLAN Config Actually Live?" subsection with a researched, cited explanation of why a TP-Link Deco E4 mesh can't do per-SSID VLAN tagging. |
-| 2026-10-19 | Renumbered setup-phase references (+2) to make room for the new Phase 1 (Hardware Selection): the roadmap section now runs Phase 3–13 (Phases 1–2 have their own docs). The older remote-access stage labels (`Phase 1/2/3` in the traffic-flow section and cost summary) are a separate scheme and were left unchanged. |
+| 2026-10-19 | Renumbered setup-phase references (+2) to make room for the new Phase 1 (Hardware Selection): the roadmap section now runs Phase 3–13 (Phases 1–2 have their own docs). |
+| 2026-10-19 | Replaced the legacy remote-access labels (`Phase 1/2/3`, `Ph.2`, `Ph.10`, `Phase 4.5`) with the real phase numbers they refer to (Cloudflare Tunnel → Phase 7, OpenVPN alternative → Phase 7, VPS/WireGuard → Phase 12, IoT VLAN → Phase 13); renamed the traffic-flow heading. |

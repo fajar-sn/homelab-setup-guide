@@ -5,7 +5,7 @@
 **Timeframe:** Day 3 (30–60 minutes — most of the original workload here was already done in Phase 2)
 **Prerequisite:** [Phase 6 — Core Services](phase-6-core-services.md) complete; all services accessible on LAN at `*.yourdomain.com`. [Phase 2 Step 2.7](phase-2-opnsense-installation.md#step-27-remote-access-via-tailscale-opnsense-subnet-router--optional-do-this-now-to-manage-the-rest-of-this-guide-from-anywhere) done (OPNsense is the Tailscale subnet router for `192.168.5.0/24`), family members already invited in [Step 2.7.8](phase-2-opnsense-installation.md#278-invite-family-members-optional-do-this-now-too) if you did that, DNS/ad-blocking over Tailscale configured in [Step 2.7.9](phase-2-opnsense-installation.md#279-configure-dns-in-tailscale-admin-extends-ad-blocking-to-tailscale-clients).
 **Outcome:** Access all `*.yourdomain.com` internal services from any device, anywhere, via Tailscale — no public IP required, zero open ports. Family members can reach the same services from their own devices.
-**Next:** Phase 8 — HTTPS & Let's Encrypt Certificates *(not yet written)*
+**Next:** Phase 8 — Dev & CI/CD *(not yet written)*
 **Created:** 2026-05-01 · **Last updated:** 2026-10-19 (see [Changelog](#changelog))
 
 ---
@@ -397,7 +397,7 @@ Split-DNS isn't routing queries to OPNsense.
 **Check 1 — Nameserver configured correctly?**
 - Admin console → **https://login.tailscale.com/admin/dns**
 - Under Nameservers: should show `192.168.5.1` with domain restriction `yourdomain.com`
-- If missing: re-add using Step 7.3.2
+- If missing: re-add using [Phase 2 Step 2.7.9](phase-2-opnsense-installation.md#279-configure-dns-in-tailscale-admin-extends-ad-blocking-to-tailscale-clients)
 
 **Check 2 — OPNsense reachable via Tailscale?**
 ```powershell
@@ -532,7 +532,7 @@ OPNsense's default-deny WAN policy blocks the OpenVPN port just like everything 
 
 1. **System → Firmware → Plugins** → search `openvpn-client-export` → install **os-openvpn-client-export**
 2. **VPN → OpenVPN → Client Export**
-3. Under **Client Install Packages**, find the user created in Step 7.10.4 → **Export** dropdown → pick the format for your device (e.g. plain `.ovpn`, or a bundled installer for Windows/Mac)
+3. Under **Client Install Packages**, find the user created in Step 7.10, item 4 → **Export** dropdown → pick the format for your device (e.g. plain `.ovpn`, or a bundled installer for Windows/Mac)
 4. Transfer the exported file to the client device and open it with the OpenVPN client app (or Viscosity, Tunnelblick, etc.)
 
 Source: [Netgate — OpenVPN Client Export Package docs](https://docs.netgate.com/pfsense/en/latest/packages/openvpn-client-export.html) (same plugin/workflow on OPNsense).
@@ -545,7 +545,7 @@ From **outside your home LAN** (same rule as Step 7.6 — mobile data or a diffe
 
 1. Connect using the exported client config
 2. Confirm you get a `10.8.0.x` tunnel IP
-3. `ping 192.168.5.1` (OPNsense) — should succeed if the Local Network push in Step 7.10.3 and the LAN-side firewall rule (below) are both correct
+3. `ping 192.168.5.1` (OPNsense) — should succeed if the Local Network(s) setting in Step 7.10, item 3 and the LAN-side firewall rule (below) are both correct
 4. If LAN ping fails: **Firewall → Rules → OpenVPN** → confirm an allow rule exists for the OpenVPN tunnel network → `192.168.5.0/24` (a fresh OpenVPN instance does not create this automatically — add it if missing)
 
 If this all works, you now have two independent remote-access paths (Tailscale + OpenVPN) into the same LAN — that's redundant on purpose only if you actually confirmed Step 7.8; otherwise this whole section is dead weight sitting on top of an open UDP/1194 hole in your firewall for no benefit, and is worth removing (delete the WAN firewall rule from Step 7.11 and disable the OpenVPN server) until/unless your IP situation changes.
@@ -566,3 +566,4 @@ If this all works, you now have two independent remote-access paths (Tailscale +
 | 2026-05-01 | Initial Phase 4 (Remote Access) guide written. |
 | 2026-09-29 | Renumbered from Phase 4 to Phase 5 (file renamed `phase-4-remote-access.md` → `phase-5-remote-access.md`); content already assumed the OPNsense/Phase 0 subnet router setup. |
 | 2026-10-19 | Renumbered from Phase 5 to Phase 7 (file renamed `phase-5-remote-access.md` → `phase-7-remote-access.md`) to make room for the new Phase 1 (Hardware Selection); step numbers, cross-references and anchors updated, no other content changes. |
+| 2026-10-19 | Fixed the **Next** pointer (Phase 8 is Dev & CI/CD), the DNS re-add pointer (Phase 2 Step 2.7.9), and two OpenVPN item references (Step 7.10, items 3 and 4). |
