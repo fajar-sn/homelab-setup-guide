@@ -3,7 +3,7 @@
 **Stack: DevOps-grade homelab with CI/CD, monitoring, and cloud staging**
 **Current phase: NVMe-only (no HDD) — starter configuration**
 
-**Created:** 2026-04-26 · **Last updated:** 2026-09-29 (see [Changelog](#changelog))
+**Created:** 2026-04-26 · **Last updated:** 2026-10-19 (see [Changelog](#changelog))
 
 ---
 
@@ -709,9 +709,9 @@ Cron (crontab -e):
 | DNS Primary | Unbound Blocklist (OPNsense) | ✅ Already active — no action needed |
 | DNS Backup | AdGuard Home (LXC) | ✅ Install as fallback |
 | Reverse proxy | Traefik | ✅ Install now |
-| Remote (Phase 0) | Tailscale | ✅ Install now |
+| Remote (Phase 2) | Tailscale | ✅ Install now |
 | Public URLs | Cloudflare Tunnel | ✅ Install now |
-| Remote (Phase 10) | WireGuard on VPS | ⏳ Month 3–6 |
+| Remote (Phase 12) | WireGuard on VPS | ⏳ Month 3–6 |
 | SMB/NFS shares | ~~TrueNAS~~ | ⏳ Add when HDD arrives |
 | File sync | Syncthing | ✅ Install now — phone/device → server sync, replaces Google Drive |
 | Quick notes | Memos | ✅ Install now — Google Keep replacement (~50MB RAM) |
@@ -720,7 +720,7 @@ Cron (crontab -e):
 | Office suite | OnlyOffice | ⏳ After RAM upgrade — run on-demand, not 24/7 |
 | File sharing (LAN) | Samba | ⏳ Add when HDD arrives — serve files from ZFS pool |
 | IoT network isolation | OPNsense VLAN + managed switch | ⏳ Before Home Assistant — mandatory security step |
-| System alerts | Grafana → Telegram bot + Email | ✅ Set up in Phase 7 monitoring |
+| System alerts | Grafana → Telegram bot + Email | ✅ Set up in Phase 9 monitoring |
 
 ---
 
@@ -736,9 +736,9 @@ Cron (crontab -e):
 | **Terraform** | ✅ Keep | CLI tool — no RAM cost when idle |
 | **Tracetest** | ❌ Skip | Needs full OpenTelemetry stack. Revisit later |
 | **Stirling-PDF** | ✅ Keep | Lightweight, Docker-native |
-| **Tailscale** | ✅ Phase 0 | Replace with WireGuard in Phase 10 |
+| **Tailscale** | ✅ Phase 2 | Replace with WireGuard in Phase 12 |
 | **Vaultwarden** | ✅ Keep | 50MB RAM. **Backup daily — non-negotiable** |
-| **Cloudflare Tunnel** | ✅ Phase 5 | Public URLs for dev/staging |
+| **Cloudflare Tunnel** | ✅ Phase 7 | Public URLs for dev/staging |
 | **Traefik** | ✅ Replace NPM | Docker-native auto-discovery, CNCF-listed, GitOps-compatible |
 | **AdGuard Home** | ✅ Add as backup | Secondary DNS — fallback if Unbound Blocklist fails |
 | **Unbound Blocklist** | ✅ Already active | Primary DNS blocking on OPNsense |
@@ -873,7 +873,7 @@ AdGuard Home runs in Core Services LXC as a SECONDARY/BACKUP.
 DNS chain (normal):
 OPNsense Unbound  → resolves all client queries
 Unbound Blocklist → intercepts and blocks ads + malicious domains
-                 → forwards clean queries upstream via DNS over TLS to 1.1.1.1 / 9.9.9.9 (Phase 0 Step 0.6.6 — encrypted, not plain port 53)
+                 → forwards clean queries upstream via DNS over TLS to 1.1.1.1 / 9.9.9.9 (Phase 2 Step 2.6.6 — encrypted, not plain port 53)
 
 DNS chain (fallback — if OPNsense/Unbound Blocklist has issues):
 Clients → AdGuard Home LXC :3000
@@ -883,7 +883,7 @@ Clients → AdGuard Home LXC :3000
 AdGuard Home config:
   Install: Docker in Core Services LXC, port 53 + :3000 UI
   Upstream DNS: 1.1.1.1, 9.9.9.9
-  Blocklists: use the same Hagezi lists as the Unbound Blocklist (Phase 0 Step 0.6.4 — not OISD/Steven Black standalone, which this guide deliberately skips as redundant with Hagezi)
+  Blocklists: use the same Hagezi lists as the Unbound Blocklist (Phase 2 Step 2.6.4 — not OISD/Steven Black standalone, which this guide deliberately skips as redundant with Hagezi)
   ⚠️  Do NOT set AdGuard as default DNS on OPNsense —
       only point individual devices to it when the Unbound Blocklist is down.
       Running both as active resolvers = DNS loops.
@@ -1377,13 +1377,16 @@ Post-install:
 
 ## 13. Full Roadmap
 
-> **Phase 0 (router setup) lives in its own doc:** `docs/phase-0-opnsense-installation.md` covers OPNsense
+> **Phase 2 (router setup) lives in its own doc:** `docs/phase-2-opnsense-installation.md` covers OPNsense
 > installation, interface assignment, LAN/OPT1/OPT2 + Kea DHCP, Unbound DNSBL ad-blocking, and — as of this
 > writing — Tailscale-on-OPNsense (subnet router), family invites, and ad-blocking extended to Tailscale
 > clients, all as optional early steps. The phases below assume OPNsense is already installed and reachable
 > at `192.168.5.1`.
+>
+> **Phase 1 (hardware selection) also lives in its own doc:** `docs/phase-1-hardware-selection.md` (draft skeleton).
+> That is why the roadmap below starts at Phase 3.
 
-### Phase 1 — Preparation (Day 1)
+### Phase 3 — Preparation (Day 1)
 ```
 [ ] Set up your domain (bought from RumahWeb):
     Option A — Transfer DNS management to Cloudflare (recommended):
@@ -1413,7 +1416,7 @@ Post-install:
 [ ] Buy 500GB M.2 NVMe SSD if not owned (see Section 14)
 ```
 
-### Phase 2 — Proxmox Foundation (Day 1–2)
+### Phase 4 — Proxmox Foundation (Day 1–2)
 ```
 [ ] Install Proxmox VE on M.2 NVMe SSD
 [ ] Configure networking (bridge to OPNsense LAN)
@@ -1423,7 +1426,7 @@ Post-install:
 [ ] Configure Proxmox backup dir on NVMe (/var/lib/vz/dump)
 ```
 
-### Phase 3 — Network Services (Day 2)
+### Phase 5 — Network Services (Day 2)
 ```
 [ ] Create Network Services LXC (1GB RAM)
 [ ] Install Traefik (Docker) — see NPM → Traefik guide in Section 8
@@ -1442,7 +1445,7 @@ Post-install:
     Note: Unbound Blocklist handles primary DNS blocking on OPNsense
 ```
 
-### Phase 4 — Core Services (Day 2–3)
+### Phase 6 — Core Services (Day 2–3)
 ```
 [ ] Create Core Services LXC (4GB RAM)
 [ ] Install Docker + Portainer
@@ -1487,19 +1490,19 @@ Post-install:
     syncthing.lan → [Core Services LXC IP]:8384
 ```
 
-### Phase 5 — Remote Access (Day 3–4)
+### Phase 7 — Remote Access (Day 3–4)
 ```
-[x] Install Tailscale on OPNsense           — done in Phase 0, see docs/phase-0-opnsense-installation.md Step 0.7
-[x] Enable subnet routing (192.168.5.0/24)  — done in Phase 0, Step 0.7.6 (Advertised Routes)
-[x] Invite wife's Tailscale account          — done in Phase 0, Step 0.7.8 (nothing to reach yet at that point, but the account/device mechanics were already set up)
-[x] Configure global DNS + ad-blocking over Tailscale — done in Phase 0, Step 0.7.9 (Unbound/DNSBL applies to Tailscale clients since Phase 0, not just the home LAN)
+[x] Install Tailscale on OPNsense           — done in Phase 2, see docs/phase-2-opnsense-installation.md Step 2.7
+[x] Enable subnet routing (192.168.5.0/24)  — done in Phase 2, Step 2.7.6 (Advertised Routes)
+[x] Invite wife's Tailscale account          — done in Phase 2, Step 2.7.8 (nothing to reach yet at that point, but the account/device mechanics were already set up)
+[x] Configure global DNS + ad-blocking over Tailscale — done in Phase 2, Step 2.7.9 (Unbound/DNSBL applies to Tailscale clients since Phase 2, not just the home LAN)
 [ ] Install Tailscale on your own devices
-[ ] Test remote access: Vaultwarden + Immich via Tailscale (yours and wife's devices — she was already invited in Phase 0)
+[ ] Test remote access: Vaultwarden + Immich via Tailscale (yours and wife's devices — she was already invited in Phase 2)
 [ ] Deploy cloudflared in Network Services LXC
 [ ] Point dev.yourdomain.com → Traefik → dev service
 ```
 
-### Phase 6 — Dev & CI/CD (Week 2)
+### Phase 8 — Dev & CI/CD (Week 2)
 ```
 [ ] Create Dev & CI/CD LXC (6GB RAM)
 [ ] Deploy SonarQube + PostgreSQL (Docker Compose)
@@ -1535,7 +1538,7 @@ Post-install:
 [ ] Test: Terraform plan, Ansible ping
 ```
 
-### Phase 7 — Monitoring (Week 2)
+### Phase 9 — Monitoring (Week 2)
 ```
 [ ] Create Monitoring LXC (2GB RAM)
 [ ] Deploy Prometheus (set --storage.tsdb.retention.time=30d)
@@ -1546,12 +1549,12 @@ Post-install:
 [ ] Add NVMe disk usage alert at 70%
 ```
 
-### Phase 8 — Hardening (Week 3)
+### Phase 10 — Hardening (Week 3)
 ```
 [ ] Change all default passwords
 [ ] Enable 2FA: Proxmox, Jenkins, SonarQube, Vaultwarden
 [ ] SSH: key-based auth only
-[x] DNSSEC — done in Phase 0, Step 0.4.2/0.6.4 (Services → Unbound DNS → General → Enable DNSSEC Support)
+[x] DNSSEC — done in Phase 2, Step 2.4.2/2.6.4 (Services → Unbound DNS → General → Enable DNSSEC Support)
     → Unbound + Unbound Blocklist support DNSSEC natively — no conflict
 [ ] OPNsense firewall: restrict unnecessary rules
 [ ] Verify restic backup is running:
@@ -1562,7 +1565,7 @@ Post-install:
     ls /tmp/vault-restore   ← must show db.sqlite3 file
 ```
 
-### Phase 9 — Cloud Staging (Month 2)
+### Phase 11 — Cloud Staging (Month 2)
 ```
 [ ] Create AWS/GCP free tier account
 [ ] Write Terraform code for staging environment
@@ -1573,7 +1576,7 @@ Post-install:
 [ ] Test: staging.yourdomain.com → your app ✅
 ```
 
-### Phase 10 — VPS Migration (Month 3–6)
+### Phase 12 — VPS Migration (Month 3–6)
 ```
 [ ] Rent Hetzner VPS CAX11 Singapore (~€3.29/month)
 [ ] Terraform: provision VPS
@@ -1584,7 +1587,7 @@ Post-install:
 [ ] OpenVPN on OPNsense restored ✅
 ```
 
-### Phase 11 — IoT VLAN & Home Automation (lowest priority — do when buying smart devices)
+### Phase 13 — IoT VLAN & Home Automation (lowest priority — do when buying smart devices)
 ```
 💡 Only start this phase when you actually plan to buy smart home devices.
    If you have no IoT devices, skip entirely — there is nothing to isolate.
@@ -2256,3 +2259,4 @@ VPS:            Hetzner Singapore (~€3.29/month) — Phase 3
 | 2026-05-02 | Replaced Nginx Proxy Manager with Traefik for service management and auto-discovery. |
 | 2026-05-04 | Added Syncthing and Memos for file sync/note-taking; enhanced monitoring stack section; clarified IoT VLAN setup requirements. |
 | 2026-09-29 | Migrated router references from pfSense to OPNsense and renumbered phases (new Phase 0 for OPNsense install); fixed stale "Phase 2"/"Phase 3" labels for Tailscale, Cloudflare Tunnel, and VPS WireGuard to match current numbering; fixed the Recommended Architecture diagram (Kea DHCP hands out OPNsense's own IP for DNS, not AdGuard's); added a "Where Does the VLAN Config Actually Live?" subsection with a researched, cited explanation of why a TP-Link Deco E4 mesh can't do per-SSID VLAN tagging. |
+| 2026-10-19 | Renumbered setup-phase references (+2) to make room for the new Phase 1 (Hardware Selection): the roadmap section now runs Phase 3–13 (Phases 1–2 have their own docs). The older remote-access stage labels (`Phase 1/2/3` in the traffic-flow section and cost summary) are a separate scheme and were left unchanged. |

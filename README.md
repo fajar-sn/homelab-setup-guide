@@ -2,7 +2,7 @@
 
 A step-by-step personal homelab build guide for an **HP EliteDesk 800 G4 SFF** running behind **IndiHome CGNAT**, using **Proxmox VE** as the hypervisor and **Tailscale** for zero-config remote access.
 
-**Created:** 2026-05-01 · **Last updated:** 2026-09-29 (see [Changelog](#changelog))
+**Created:** 2026-05-01 · **Last updated:** 2026-10-19 (see [Changelog](#changelog))
 
 ---
 
@@ -14,7 +14,7 @@ Internet (IndiHome — CGNAT, no public IP)
         ▼
     Your Router (OPNsense — 192.168.5.1)
         │  DHCP, DNS, Unbound Blocklist, split-DNS for *.yourdomain.com
-        │  Tailscale subnet router (100.x.x.x mesh) — see Phase 0
+        │  Tailscale subnet router (100.x.x.x mesh) — see Phase 2
         │
         ▼
     Proxmox VE Host (192.168.5.10:8006)
@@ -113,12 +113,12 @@ Traefik reads services.yml → forwards to CT101 Docker service
 
 | Technology | Phase | Purpose |
 |---|---|---|
-| Jenkins | Phase 6 | Legacy CI/CD — Groovy DSL, enterprise patterns |
-| GitHub Actions (self-hosted runner) | Phase 6 | Modern CI/CD — zero RAM idle |
-| SonarQube | Phase 6 | Static code analysis |
-| Terraform | Phase 6 | IaC for cloud staging environments |
-| Ansible | Phase 6 | Configuration management |
-| Prometheus + Grafana | Phase 7 | Metrics, dashboards, Telegram alerts (30-day retention) |
+| Jenkins | Phase 8 | Legacy CI/CD — Groovy DSL, enterprise patterns |
+| GitHub Actions (self-hosted runner) | Phase 8 | Modern CI/CD — zero RAM idle |
+| SonarQube | Phase 8 | Static code analysis |
+| Terraform | Phase 8 | IaC for cloud staging environments |
+| Ansible | Phase 8 | Configuration management |
+| Prometheus + Grafana | Phase 9 | Metrics, dashboards, Telegram alerts (30-day retention) |
 | TrueNAS Scale VM | After HDD | ZFS pool, SMB/NFS shares — blocked until HDD added |
 | Home Assistant (HaOS VM) | After 32 GB RAM | Home automation — blocked until RAM upgrade |
 
@@ -128,17 +128,18 @@ Traefik reads services.yml → forwards to CT101 Docker service
 
 | Phase | Description | Guide | Status |
 |---|---|---|---|
-| **Phase 0** | OPNsense Installation — router/firewall setup, done before anything else; optional early Tailscale remote access + family invites + ad-blocking extended to Tailscale clients | [phase-0-opnsense-installation.md](docs/phase-0-opnsense-installation.md) | ✅ Written |
-| **Phase 1** | Preparation — domain → Cloudflare, BIOS VT-x, download ISO, flash USB | [phase-1-preparation.md](docs/phase-1-preparation.md) | ✅ Written |
-| **Phase 2** | Proxmox Installation — install, network bridge, updates, storage | [phase-2-proxmox-installation.md](docs/phase-2-proxmox-installation.md) | ✅ Written |
-| **Phase 3** | Network Services — LXC containers, AdGuard Home (systemd), Traefik (Docker), OPNsense split-DNS | [phase-3-network-services.md](docs/phase-3-network-services.md) | ✅ Written |
-| **Phase 4** | Core Services — Docker, Portainer, Vaultwarden, Immich, Stirling-PDF, Uptime Kuma, Syncthing, Memos | [phase-4-core-services.md](docs/phase-4-core-services.md) | ✅ Written |
-| **Phase 5** | Remote Access — client devices, testing family access to real services (subnet router, family invites, and DNS/ad-blocking over Tailscale all set up in Phase 0) | [phase-5-remote-access.md](docs/phase-5-remote-access.md) | ✅ Written |
-| **Phase 6** | Dev & CI/CD — Jenkins, SonarQube, GitHub webhooks, Terraform, Ansible | *(not yet written)* | 🔲 Planned |
-| **Phase 7** | Monitoring — Prometheus, Grafana, node_exporter, cAdvisor, Telegram alerts | *(not yet written)* | 🔲 Planned |
-| **Phase 8** | Hardening — 2FA everywhere, SSH key-only, DNSSEC, B2 restore drill | *(not yet written)* | 🔲 Planned |
-| **Phase 9** | Cloud Staging — Terraform AWS/GCP, Ansible deploy.yml, Jenkins pipeline gate | *(not yet written)* | 🔲 Planned |
-| **Phase 10** | VPS Migration — Hetzner VPS, WireGuard + Caddy, replace Tailscale | *(not yet written)* | 🔲 Planned |
+| **Phase 1** | Hardware Selection — how to choose the router box, server and storage (general criteria), plus the actual build and why it was chosen | [phase-1-hardware-selection.md](docs/phase-1-hardware-selection.md) | 🚧 Draft (skeleton) |
+| **Phase 2** | OPNsense Installation — router/firewall setup, the first install step once the hardware is on hand; optional early Tailscale remote access + family invites + ad-blocking extended to Tailscale clients | [phase-2-opnsense-installation.md](docs/phase-2-opnsense-installation.md) | ✅ Written |
+| **Phase 3** | Preparation — domain → Cloudflare, BIOS VT-x, download ISO, flash USB | [phase-3-preparation.md](docs/phase-3-preparation.md) | ✅ Written |
+| **Phase 4** | Proxmox Installation — install, network bridge, updates, storage | [phase-4-proxmox-installation.md](docs/phase-4-proxmox-installation.md) | ✅ Written |
+| **Phase 5** | Network Services — LXC containers, AdGuard Home (systemd), Traefik (Docker), OPNsense split-DNS | [phase-5-network-services.md](docs/phase-5-network-services.md) | ✅ Written |
+| **Phase 6** | Core Services — Docker, Portainer, Vaultwarden, Immich, Stirling-PDF, Uptime Kuma, Syncthing, Memos | [phase-6-core-services.md](docs/phase-6-core-services.md) | ✅ Written |
+| **Phase 7** | Remote Access — client devices, testing family access to real services (subnet router, family invites, and DNS/ad-blocking over Tailscale all set up in Phase 2) | [phase-7-remote-access.md](docs/phase-7-remote-access.md) | ✅ Written |
+| **Phase 8** | Dev & CI/CD — Jenkins, SonarQube, GitHub webhooks, Terraform, Ansible | *(not yet written)* | 🔲 Planned |
+| **Phase 9** | Monitoring — Prometheus, Grafana, node_exporter, cAdvisor, Telegram alerts | *(not yet written)* | 🔲 Planned |
+| **Phase 10** | Hardening — 2FA everywhere, SSH key-only, DNSSEC, B2 restore drill | *(not yet written)* | 🔲 Planned |
+| **Phase 11** | Cloud Staging — Terraform AWS/GCP, Ansible deploy.yml, Jenkins pipeline gate | *(not yet written)* | 🔲 Planned |
+| **Phase 12** | VPS Migration — Hetzner VPS, WireGuard + Caddy, replace Tailscale | *(not yet written)* | 🔲 Planned |
 
 For full architecture notes, trade-off analysis, and the software decision guide, see [docs/homelab-setup-guide.md](docs/homelab-setup-guide.md).
 
@@ -207,7 +208,7 @@ ssh-copy-id root@192.168.5.101
 
 > `ssh-copy-id` appends your public key to `~/.ssh/authorized_keys` on the remote host — it does not overwrite existing keys. All previously authorized devices remain working.
 >
-> If password authentication has already been disabled on the server (hardened setup), you will need to append the key manually from a device that already has access — see [Step 2.2.5 in Phase 3](docs/phase-3-network-services.md).
+> If password authentication has already been disabled on the server (hardened setup), you will need to append the key manually from a device that already has access — see [Step 4.2.5 in Phase 5](docs/phase-5-network-services.md).
 
 #### Option B — Reuse your existing key from another device
 
@@ -290,13 +291,13 @@ docker ps
 
 ### 3. Verify Tailscale is active on OPNsense
 
-Tailscale runs on OPNsense (the `os-tailscale` plugin), not on the Proxmox host — see [Phase 0 Step 0.7](docs/phase-0-opnsense-installation.md#step-07-remote-access-via-tailscale-opnsense-subnet-router--optional-do-this-now-to-manage-the-rest-of-this-guide-from-anywhere).
+Tailscale runs on OPNsense (the `os-tailscale` plugin), not on the Proxmox host — see [Phase 2 Step 2.7](docs/phase-2-opnsense-installation.md#step-27-remote-access-via-tailscale-opnsense-subnet-router--optional-do-this-now-to-manage-the-rest-of-this-guide-from-anywhere).
 
 OPNsense web GUI → **VPN → Tailscale → Status → General** → `BackendState` should read `Running`.
 
 If it shows `NeedsLogin` or `Stopped`:
 1. **VPN → Tailscale → Settings** → confirm **Enabled** is still checked → **Apply**
-2. If `BackendState` still isn't `Running`, re-authenticate — see [Phase 0 Step 0.7.2](docs/phase-0-opnsense-installation.md#072-authenticate)
+2. If `BackendState` still isn't `Running`, re-authenticate — see [Phase 2 Step 2.7.2](docs/phase-2-opnsense-installation.md#272-authenticate)
 
 Then re-check that the subnet route is still advertised: **VPN → Tailscale → Settings → Advertised Routes** should list `192.168.5.0/24`. If it's missing, re-add it and re-approve it in **https://login.tailscale.com/admin/machines** (find the OPNsense node → route settings).
 
@@ -356,9 +357,9 @@ All secrets are stored in `.env` files on the server, never in committed files. 
 
 | File (on server) | Example template | Phase | Variables |
 |---|---|---|---|
-| `/opt/traefik/.env` | `/opt/traefik/.env.example` | Phase 3 | `CLOUDFLARE_API_TOKEN` |
-| `/opt/vaultwarden/.env` | `/opt/vaultwarden/.env.example` | Phase 4 | `ADMIN_TOKEN` (argon2id hash) |
-| `/etc/restic-b2.env` | `/opt/vaultwarden/restic-b2.env.example` | Phase 4 | `B2_ACCOUNT_ID`, `B2_ACCOUNT_KEY`, `RESTIC_PASSWORD` |
+| `/opt/traefik/.env` | `/opt/traefik/.env.example` | Phase 5 | `CLOUDFLARE_API_TOKEN` |
+| `/opt/vaultwarden/.env` | `/opt/vaultwarden/.env.example` | Phase 6 | `ADMIN_TOKEN` (argon2id hash) |
+| `/etc/restic-b2.env` | `/opt/vaultwarden/restic-b2.env.example` | Phase 6 | `B2_ACCOUNT_ID`, `B2_ACCOUNT_KEY`, `RESTIC_PASSWORD` |
 
 **Rules that apply to all `.env` files:**
 - `chmod 600` — readable only by root
@@ -379,7 +380,7 @@ chmod 600 /opt/traefik/.env
 - **Backups are non-negotiable.** Vaultwarden data lives on a single NVMe with no redundancy. Backblaze B2 daily backup must be running at all times. Verify it in Portainer after any restart.
 - **NVMe-only risks.** There is no ZFS mirror, no RAID, no HDD fallback. A drive failure means total data loss. Plan HDD migration when budget allows.
 - **Prometheus retention** is capped at 30 days to prevent the NVMe from filling up. Do not raise this limit without adding storage first.
-- **Tailscale key expiry** must be disabled for the OPNsense subnet router node (Tailscale runs on OPNsense, not Proxmox — see Phase 0 Step 0.7). If the key expires, remote access drops. Check Tailscale admin → machine settings → disable key expiry.
+- **Tailscale key expiry** must be disabled for the OPNsense subnet router node (Tailscale runs on OPNsense, not Proxmox — see Phase 2 Step 2.7). If the key expires, remote access drops. Check Tailscale admin → machine settings → disable key expiry.
 
 ---
 
@@ -421,12 +422,34 @@ Full plan: [docs/plans/2026-04-26-13-22-plan-centralized-docker-management.md](d
 
 **Current state:** Portainer CE in CT101 manages CT101's own containers only.
 
-**To implement (deferred until Phase 6 creates CT102):**
+**To implement (deferred until Phase 8 creates CT102):**
 1. Deploy `portainer/agent` container in CT100 on port `9001`
 2. When CT102 (dev/CI-CD) exists: deploy agent there too
 3. In Portainer UI → **Environments → Add environment → Agent** — register each container's IP + port `9001`
 
-**Why deferred:** CT102 doesn't exist yet. Setting up multi-container management before the full topology is stable adds unnecessary churn. Best done once after Phase 6.
+**Why deferred:** CT102 doesn't exist yet. Setting up multi-container management before the full topology is stable adds unnecessary churn. Best done once after Phase 8.
+
+---
+
+## Sources & Acknowledgements
+
+This guide uses the **FUTO Self-Managed Guide** as its primary reference for principles and practices:
+
+- [Introduction to a Self Managed Life: a 13 hour & 28 minute presentation by FUTO software](https://wiki.futo.org/index.php/Introduction_to_a_Self_Managed_Life:_a_13_hour_%26_28_minute_presentation_by_FUTO_software) — content licensed under Creative Commons Attribution (per the wiki's page footer).
+
+**How it is used:** FUTO is the baseline for *what* a self-managed setup should do (own your router, single-port VPN access, DNS-level ad blocking, encrypted redundant storage with separate backups, drive-failure alerting, and so on). This guide adapts those practices to a different stack — OPNsense instead of pfSense, Proxmox + LXC instead of Ubuntu Server + libvirt VMs, Tailscale instead of OpenVPN — because of the hardware and the IndiHome CGNAT constraint.
+
+Where this guide deliberately differs from FUTO, the difference is recorded in [Deviations from FUTO](#deviations-from-futo) rather than left implicit.
+
+The full audit of this guide against FUTO, the primary-source fact-check of the claims made along the way, and the open decision register are in [`docs/plans/2026-10-11-12-42-plan-futo-audit-and-fact-check.md`](docs/plans/2026-10-11-12-42-plan-futo-audit-and-fact-check.md).
+
+### Deviations from FUTO
+
+_To be filled in after the FUTO audit — each row will list the topic, what FUTO does, what this guide does instead, and why._
+
+| Topic | FUTO | This guide | Why |
+|---|---|---|---|
+| _pending audit_ | | | |
 
 ---
 
@@ -438,3 +461,6 @@ Full plan: [docs/plans/2026-04-26-13-22-plan-centralized-docker-management.md](d
 | 2026-05-02 | Updated setup phases with detailed descriptions; added planned additions section; refined SSH key setup instructions. |
 | 2026-05-04 | Replaced Nginx Proxy Manager references with Traefik; enhanced service descriptions; added environment file guidelines. |
 | 2026-09-29 | Migrated router references from pfSense to OPNsense (IPs updated to `192.168.5.x`); renumbered the phase table to insert the new Phase 0 (OPNsense Installation) and shift later phases accordingly. |
+| 2026-10-11 | Added a Sources & Acknowledgements section crediting the FUTO Self-Managed Guide as the primary reference, with a placeholder Deviations from FUTO table. |
+| 2026-10-11 | Linked the FUTO audit, fact-check and decision-register plan from the Sources & Acknowledgements section. |
+| 2026-10-19 | Renumbered the phase table (+2) and updated all phase/step cross-references to make room for the new Phase 1 (Hardware Selection); planned phases are now 8–12. |

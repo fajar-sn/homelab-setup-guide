@@ -2,6 +2,8 @@
 **Date:** April 26, 2026
 **Status:** Draft / Under Review
 
+> **Numbering note (2026-10-19):** this document was written before the phases were renumbered and uses the **old** numbers. Mapping — old → new: Phase 0→2 (OPNsense Installation), 1→3 (Preparation), 2→4 (Proxmox Installation), 3→5 (Network Services), 4→6 (Core Services), 5→7 (Remote Access), planned 6–10→8–12; the new Phase 1 is Hardware Selection. Files: `phase-0-opnsense-installation.md`→`phase-2-…`, `phase-1-preparation.md`→`phase-3-…`, `phase-2-proxmox-installation.md`→`phase-4-…`, `phase-3-network-services.md`→`phase-5-…`, `phase-4-core-services.md`→`phase-6-…`, `phase-5-remote-access.md`→`phase-7-…`. Step numbers shift the same way (Step 0.7 → Step 2.7, Step 3.11 → Step 5.11).
+
 ---
 
 ## Table of Contents

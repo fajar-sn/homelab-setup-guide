@@ -1,44 +1,44 @@
-# Homelab Setup Guide — Phase 1
+# Homelab Setup Guide — Phase 3
 ## Preparation
 
 **Target:** Prepare hardware, download software, configure BIOS, and move domain DNS to Cloudflare
 **Timeframe:** Day 1 (1–2 hours)
-**Prerequisite:** [Phase 0 — OPNsense Installation](phase-0-opnsense-installation.md) complete; LAN reachable at `192.168.5.1`
+**Prerequisite:** [Phase 2 — OPNsense Installation](phase-2-opnsense-installation.md) complete; LAN reachable at `192.168.5.1`
 **Outcome:** Hardware verified, Proxmox ISO on bootable USB, domain pointing to Cloudflare DNS
-**Next:** [Phase 2 — Proxmox Installation](phase-2-proxmox-installation.md)
-**Created:** 2026-05-01 · **Last updated:** 2026-09-29 (see [Changelog](#changelog))
+**Next:** [Phase 4 — Proxmox Installation](phase-4-proxmox-installation.md)
+**Created:** 2026-05-01 · **Last updated:** 2026-10-19 (see [Changelog](#changelog))
 
 ---
 
 ## Table of Contents
 
-1. [Domain & DNS Setup](#step-11-domain--dns-setup)
-2. [BIOS Configuration](#step-12-bios-configuration)
-3. [Download Proxmox VE ISO](#step-13-download-proxmox-ve-iso)
-4. [Flash ISO to USB Drive](#step-14-flash-iso-to-usb-drive)
-5. [Hardware Verification Checklist](#step-15-hardware-verification-checklist)
+1. [Domain & DNS Setup](#step-31-domain--dns-setup)
+2. [BIOS Configuration](#step-32-bios-configuration)
+3. [Download Proxmox VE ISO](#step-33-download-proxmox-ve-iso)
+4. [Flash ISO to USB Drive](#step-34-flash-iso-to-usb-drive)
+5. [Hardware Verification Checklist](#step-35-hardware-verification-checklist)
 
 ---
 
-### Step 1.1: Domain & DNS Setup
+### Step 3.1: Domain & DNS Setup
 
 > **Assumption:** You already own a domain from RumahWeb (you mentioned this).
 > **Goal:** Point domain to Cloudflare DNS so it can manage your DNS records.
 
-#### 1.1.1: Log into RumahWeb
+#### 3.1.1: Log into RumahWeb
 
 1. Go to **rumahweb.com** → **Login**
 2. Navigate to **Domain Management** → select your domain
 3. Under **Nameservers**, note the current nameserver IPs
 
-#### 1.1.2: Create Cloudflare Account
+#### 3.1.2: Create Cloudflare Account
 
 1. Go to **cloudflare.com** → **Sign up**
 2. Enter your email + password
 3. Confirm email
 4. Select **Free Plan**
 
-#### 1.1.3: Add Domain to Cloudflare
+#### 3.1.3: Add Domain to Cloudflare
 
 1. In Cloudflare dashboard → **Add a domain**
 2. Enter your domain name (e.g., `yourdomain.com`)
@@ -49,7 +49,7 @@
    ns3.cloudflare.com
    ```
 
-#### 1.1.4: Update Nameservers on RumahWeb
+#### 3.1.4: Update Nameservers on RumahWeb
 
 1. Return to **RumahWeb Domain Management**
 2. Find **Nameserver settings**
@@ -60,27 +60,27 @@
    ```
 4. **Save** (propagation takes 15 min–2 hours)
 
-#### 1.1.5: Verify in Cloudflare
+#### 3.1.5: Verify in Cloudflare
 
 1. Cloudflare dashboard → your domain
 2. Wait for **Status: Active** (usually ~5 min)
 3. You now control DNS for your domain ✅
 
-**Why this matters:** You'll use Cloudflare Tunnel in Phase 5 to expose dev services publicly without a real public IP.
+**Why this matters:** You'll use Cloudflare Tunnel in Phase 7 to expose dev services publicly without a real public IP.
 
 ---
 
-### Step 1.2: BIOS Configuration
+### Step 3.2: BIOS Configuration
 
 > **Goal:** Enable CPU virtualization (VT-x) so Proxmox can run virtual machines.
 
-#### 1.2.1: Access BIOS
+#### 3.2.1: Access BIOS
 
 1. **Power off** the HP EliteDesk 800 G4 completely
 2. Power on → immediately press **F10** (repeatedly, not held)
 3. BIOS setup screen appears
 
-#### 1.2.2: Navigate to Virtualization Settings
+#### 3.2.2: Navigate to Virtualization Settings
 
 ```
 BIOS Menu Path:
@@ -93,7 +93,7 @@ BIOS Menu Path:
 - **Intel Virtualization Technology (VT-x)** → should show **Enabled** after change
 - **VT-d** → leave as **Disabled** for now (only needed later for PCIe passthrough with HDD)
 
-#### 1.2.3: Save & Exit
+#### 3.2.3: Save & Exit
 
 1. Press **F10** (Save)
 2. Confirm **Yes**
@@ -108,11 +108,11 @@ grep -o 'vmx' /proc/cpuinfo | head -1
 
 ---
 
-### Step 1.3: Download Proxmox VE ISO
+### Step 3.3: Download Proxmox VE ISO
 
 > **Goal:** Get the Proxmox installer. We're using Proxmox VE 9.x (latest stable).
 
-#### 1.3.1: Download from Official Source
+#### 3.3.1: Download from Official Source
 
 1. Go to **proxmox.com/en/proxmox-virtual-environment/overview**
 2. Scroll to **Download** section
@@ -122,7 +122,7 @@ grep -o 'vmx' /proc/cpuinfo | head -1
 
 **Alternative (faster):** Download via torrent from proxmox.com
 
-#### 1.3.2: Verify ISO Integrity (Optional but Recommended)
+#### 3.3.2: Verify ISO Integrity (Optional but Recommended)
 
 1. In the same directory, download the **SHA256 checksum file**
 2. On Linux/Mac:
@@ -134,12 +134,12 @@ grep -o 'vmx' /proc/cpuinfo | head -1
 
 ---
 
-### Step 1.4: Flash ISO to USB Drive
+### Step 3.4: Flash ISO to USB Drive
 
 > **Goal:** Create a bootable USB installer for Proxmox.
 > **Hardware:** USB 3.0 drive, 4GB+ capacity
 
-#### 1.4.1: Prepare USB Drive
+#### 3.4.1: Prepare USB Drive
 
 1. Insert USB drive into your laptop
 2. **⚠️ WARNING:** This will erase everything on the USB drive
@@ -148,7 +148,7 @@ grep -o 'vmx' /proc/cpuinfo | head -1
    - **Mac:** balena.io/etcher → download `.dmg`
    - **Linux:** `sudo apt install balena-etcher-electron`
 
-#### 1.4.2: Flash with Etcher
+#### 3.4.2: Flash with Etcher
 
 1. Open **Balena Etcher**
 2. Click **Select Image** → choose `proxmox-ve_9.1-1.iso`
@@ -166,7 +166,7 @@ USB drive now contains:
 
 ---
 
-### Step 1.5: Hardware Verification Checklist
+### Step 3.5: Hardware Verification Checklist
 
 > **Before you install, confirm your HP EliteDesk is ready.**
 
@@ -186,7 +186,7 @@ USB drive now contains:
 
 ---
 
-## Phase 1 Checklist
+## Phase 3 Checklist
 
 ```
 [ ] Domain transferred to Cloudflare nameservers
@@ -204,19 +204,19 @@ USB drive now contains:
 
 ## Next Steps
 
-**Phase 1 complete!** Your hardware is ready and USB installer is prepared.
+**Phase 3 complete!** Your hardware is ready and USB installer is prepared.
 
-**Phase 2 — Proxmox Installation:**
+**Phase 4 — Proxmox Installation:**
 - Boot from USB and install Proxmox VE
 - Configure network bridge for LXC containers
 - Set static IP 192.168.5.10
 - Update system and configure backup storage
 
-See: [phase-2-proxmox-installation.md](phase-2-proxmox-installation.md)
+See: [phase-4-proxmox-installation.md](phase-4-proxmox-installation.md)
 
 ---
 
-*Last updated: 2026-09-29*
+*Last updated: 2026-10-19*
 *Based on: HP EliteDesk 800 G4 SFF (i5-8500, 16GB DDR4, 500GB NVMe)*
 *Network: IndiHome CGNAT → OPNsense → LAN 192.168.5.x*
 
@@ -228,3 +228,4 @@ See: [phase-2-proxmox-installation.md](phase-2-proxmox-installation.md)
 |---|---|
 | 2026-05-01 | Initial Phase 0 (Preparation) guide written. |
 | 2026-09-29 | Renumbered from Phase 0 to Phase 1 (file renamed `phase-0-preparation.md` → `phase-1-preparation.md`) to make room for the new OPNsense installation phase; no content changes. |
+| 2026-10-19 | Renumbered from Phase 1 to Phase 3 (file renamed `phase-1-preparation.md` → `phase-3-preparation.md`) to make room for the new Phase 1 (Hardware Selection); step numbers, cross-references and anchors updated, no other content changes. |

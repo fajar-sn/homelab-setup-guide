@@ -1,32 +1,32 @@
-# Homelab Setup Guide — Phase 3
+# Homelab Setup Guide — Phase 5
 ## Network Services
 
 **Target:** Create LXC containers, deploy AdGuard Home DNS server, and Traefik reverse proxy
 **Timeframe:** Day 2 (2–3 hours)
-**Prerequisite:** [Phase 2 — Proxmox Installation](phase-2-proxmox-installation.md) complete, Proxmox at `https://192.168.5.10:8006`
+**Prerequisite:** [Phase 4 — Proxmox Installation](phase-4-proxmox-installation.md) complete, Proxmox at `https://192.168.5.10:8006`
 **Outcome:** CT100 (`network-svc`, 192.168.5.100) running AdGuard Home + Traefik; CT101 (`core-svc`, 192.168.5.101) ready for Docker services
-**Next:** [Phase 4 — Core Services](phase-4-core-services.md)
-**Created:** 2026-05-01 · **Last updated:** 2026-09-29 (see [Changelog](#changelog))
+**Next:** [Phase 6 — Core Services](phase-6-core-services.md)
+**Created:** 2026-05-01 · **Last updated:** 2026-10-19 (see [Changelog](#changelog))
 
 ---
 
 ## Table of Contents
 
-1. [Phase 3 Overview](#phase-3-overview)
-2. [SSH Key Setup](#step-31-generate-ssh-key-pair-local-machine)
-3. [Add SSH Key to Proxmox](#step-32-add-ssh-key-to-proxmox)
-4. [Download LXC Template](#step-33-download-lxc-template)
-5. [Create Network Services Container (CT100)](#step-34-create-network-services-container-id-100)
-6. [Create Core Services Container (CT101)](#step-35-create-core-services-container-id-101)
-7. [Install AdGuard Home](#step-36-install-adguard-home-system-service)
-8. [DNS Architecture](#step-37-dns-architecture--opnsense-primary-adguard-backup)
-9. [Install Traefik](#step-38-install-traefik)
+1. [Phase 5 Overview](#phase-5-overview)
+2. [SSH Key Setup](#step-51-generate-ssh-key-pair-local-machine)
+3. [Add SSH Key to Proxmox](#step-52-add-ssh-key-to-proxmox)
+4. [Download LXC Template](#step-53-download-lxc-template)
+5. [Create Network Services Container (CT100)](#step-54-create-network-services-container-id-100)
+6. [Create Core Services Container (CT101)](#step-55-create-core-services-container-id-101)
+7. [Install AdGuard Home](#step-56-install-adguard-home-system-service)
+8. [DNS Architecture](#step-57-dns-architecture--opnsense-primary-adguard-backup)
+9. [Install Traefik](#step-58-install-traefik)
 10. [Testing & Verification](#testing--verification-checklist)
 11. [Troubleshooting](#troubleshooting)
 
 ---
 
-## Phase 3 Overview
+## Phase 5 Overview
 
 ### What We're Building
 
@@ -48,7 +48,7 @@
 │  ┌─────────────────────────────────────────────────────────┐    │
 │  │ LXC CT101: Core Services (4GB RAM) [Docker-based]       │    │
 │  │ IP: 192.168.5.101                                       │    │
-│  │ → Phase 4 services go here                              │    │
+│  │ → Phase 6 services go here                              │    │
 │  └─────────────────────────────────────────────────────────┘    │
 └──────────────────────────────────────────────────────────────────┘
 ```
@@ -58,7 +58,7 @@
 | Container | ID | IP | RAM | Storage | Purpose |
 |---|---|---|---|---|---|
 | Network Services | CT100 | 192.168.5.100 | 1 GB | 20 GB | AdGuard Home + Traefik |
-| Core Services | CT101 | 192.168.5.101 | 4 GB | 50 GB | Docker services (Phase 4) |
+| Core Services | CT101 | 192.168.5.101 | 4 GB | 50 GB | Docker services (Phase 6) |
 
 ### DNS Architecture
 
@@ -89,9 +89,9 @@ Your devices (DHCP clients)
 > **Goal:** Generate SSH key pair for secure passwordless access to Proxmox and containers.
 > **Why:** Passwords are weak. SSH keys are required for CI/CD automation in later phases.
 
-### Step 3.1: Generate SSH Key Pair (Local Machine)
+### Step 5.1: Generate SSH Key Pair (Local Machine)
 
-#### 3.1.1: Check if You Already Have Keys
+#### 5.1.1: Check if You Already Have Keys
 
 Open terminal/PowerShell on your laptop:
 
@@ -109,9 +109,9 @@ ls $env:USERPROFILE\.ssh\
 - `id_ed25519` (private key) — keep this SECRET
 - `id_ed25519.pub` (public key) — can be shared
 
-**If both exist:** Skip to Step 3.1.4.
+**If both exist:** Skip to Step 5.1.4.
 
-#### 3.1.2: Generate New SSH Key Pair
+#### 5.1.2: Generate New SSH Key Pair
 
 > **Algorithm:** Use `ed25519` — current industry best practice. Smaller key, faster, more secure than RSA-4096. Use RSA only if the remote host is too old to support ed25519 (rare).
 
@@ -131,7 +131,7 @@ Enter passphrase (empty for no passphrase): [LEAVE BLANK or set one for extra se
 Enter same passphrase again: [confirm]
 ```
 
-#### 3.1.3: Verify Keys Generated
+#### 5.1.3: Verify Keys Generated
 
 **Linux/Mac:**
 ```bash
@@ -156,9 +156,9 @@ ssh-ed25519 AAAAC3NzaC1lZDI1NTE5... your-device-name
 
 ---
 
-### Step 3.2: Add SSH Key to Proxmox
+### Step 5.2: Add SSH Key to Proxmox
 
-#### 3.2.1: Create SSH Directory in Proxmox
+#### 5.2.1: Create SSH Directory in Proxmox
 
 In Proxmox shell (web UI → Nodes → homelab → Shell):
 
@@ -167,7 +167,7 @@ mkdir -p ~/.ssh
 chmod 700 ~/.ssh
 ```
 
-#### 3.2.2: Add Your Public Key
+#### 5.2.2: Add Your Public Key
 
 ```bash
 cat >> ~/.ssh/authorized_keys << 'EOF'
@@ -175,17 +175,17 @@ ssh-ed25519 AAAAC3NzaC1lZDI1NTE5... your-device-name
 EOF
 ```
 
-**Replace `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5...` with your actual public key from Step 3.1.3**
+**Replace `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5...` with your actual public key from Step 5.1.3**
 
 > **Multiple devices:** `authorized_keys` holds one key per line and supports any number of keys. The `>>` operator appends without overwriting existing entries — repeat this command for each device.
 
-#### 3.2.3: Set Correct Permissions
+#### 5.2.3: Set Correct Permissions
 
 ```bash
 chmod 600 ~/.ssh/authorized_keys
 ```
 
-#### 3.2.4: Test SSH Connection from Laptop
+#### 5.2.4: Test SSH Connection from Laptop
 
 **Linux/Mac:**
 ```bash
@@ -207,7 +207,7 @@ Are you sure you want to continue connecting? (yes/no/[fingerprint]):
 
 **Expected:** Logged in without entering a password ✅
 
-#### 3.2.5: Add Keys for Additional Devices
+#### 5.2.5: Add Keys for Additional Devices
 
 For each extra device (laptop, desktop, phone via Termux, etc.), get its public key and append it to the same file on every host you want it to access:
 
@@ -238,7 +238,7 @@ To revoke a device's access, delete its line from `authorized_keys`.
 
 ## Create LXC Containers
 
-### Step 3.3: Download LXC Template
+### Step 5.3: Download LXC Template
 
 Before creating containers, download the Debian OS template in Proxmox:
 
@@ -252,9 +252,9 @@ Before creating containers, download the Debian OS template in Proxmox:
 
 ---
 
-### Step 3.4: Create Network Services Container (ID: 100)
+### Step 5.4: Create Network Services Container (ID: 100)
 
-#### 3.4.1: In Proxmox Web UI
+#### 5.4.1: In Proxmox Web UI
 
 1. Left sidebar → **Nodes** → **homelab** → **Create CT** (top right button)
 
@@ -275,46 +275,46 @@ Before creating containers, download the Debian OS template in Proxmox:
 - **Hostname:** `network-svc`
 - **CT ID:** `100`
 - **Password:** Set a strong root password (e.g., `NetworkSvc@2026!Labs`)
-- **Root SSH Key:** Paste your public key from Step 3.1.3
+- **Root SSH Key:** Paste your public key from Step 5.1.3
 
 Click **Next**
 
-#### 3.4.2: Select OS
+#### 5.4.2: Select OS
 
 Keep **Debian 12 (bookworm)** → Click **Next**
 
-#### 3.4.3: Disk Configuration
+#### 5.4.3: Disk Configuration
 
 - **Storage:** `local-lvm`
 - **Size:** `20` GB
 
 Click **Next**
 
-#### 3.4.4: CPU Configuration
+#### 5.4.4: CPU Configuration
 
 - **Cores:** `2` (keep default)
 
 Click **Next**
 
-#### 3.4.5: Memory Configuration
+#### 5.4.5: Memory Configuration
 
 - **Memory (MB):** `1024` (1 GB)
 - **Swap (MB):** `512`
 
 Click **Next**
 
-#### 3.4.6: Network Configuration
+#### 5.4.6: Network Configuration
 
 - **IP Address:** `192.168.5.100/24`
 - **Gateway:** `192.168.5.1`
 
 Click **Next**
 
-#### 3.4.7: DNS Configuration
+#### 5.4.7: DNS Configuration
 
 Keep defaults (DNS: 8.8.8.8, 8.8.4.4). Click **Next**
 
-#### 3.4.8: Summary & Confirm
+#### 5.4.8: Summary & Confirm
 
 ```
 ┌──────────────────────────────────────────┐
@@ -335,7 +335,7 @@ Keep defaults (DNS: 8.8.8.8, 8.8.4.4). Click **Next**
 
 Review carefully, then click **Finish**. Container creation takes ~2–3 minutes.
 
-#### 3.4.9: Start the Container
+#### 5.4.9: Start the Container
 
 Once creation finishes → **network-svc (100)** → **Start**
 
@@ -347,9 +347,9 @@ pct status 100
 
 ---
 
-### Step 3.5: Create Core Services Container (ID: 101)
+### Step 5.5: Create Core Services Container (ID: 101)
 
-#### 3.5.1: Repeat Container Creation
+#### 5.5.1: Repeat Container Creation
 
 1. Proxmox web UI → **Nodes** → **homelab** → **Create CT**
 2. Follow the same steps as 2.4.1–2.4.8, but change:
@@ -364,7 +364,7 @@ pct status 100
 
 Everything else stays the same.
 
-#### 3.5.2: Start Container 101
+#### 5.5.2: Start Container 101
 
 ```bash
 pct status 101
@@ -375,27 +375,27 @@ pct status 101
 
 ## Network Services LXC
 
-### Step 3.6: Install AdGuard Home (System Service)
+### Step 5.6: Install AdGuard Home (System Service)
 
 > **Goal:** DNS server with ad-blocking, running as system service (not Docker).
 > **Why system service:** DNS is critical; it must not depend on Docker daemon health.
 
 > **Architecture note:** AdGuard is placed in **CT100 (network-svc)**, not CT101. DNS should be separate from Docker-based services.
 
-#### 3.6.1: Access Container 100 Shell
+#### 5.6.1: Access Container 100 Shell
 
 ```bash
 ssh root@192.168.5.100
 # OR via Proxmox: pct enter 100
 ```
 
-#### 3.6.2: Update System
+#### 5.6.2: Update System
 
 ```bash
 apt update && apt upgrade -y
 ```
 
-#### 3.6.3: Download & Install AdGuard Home
+#### 5.6.3: Download & Install AdGuard Home
 
 ```bash
 cd /tmp
@@ -405,7 +405,7 @@ tar -xzf adguard.tar.gz
 
 > **Check for latest version:** https://github.com/AdguardTeam/AdGuardHome/releases — replace `v0.107.46` if newer.
 
-#### 3.6.4: Install to System Directory
+#### 5.6.4: Install to System Directory
 
 ```bash
 mkdir -p /opt/AdGuardHome
@@ -413,14 +413,14 @@ mv /tmp/AdGuardHome/AdGuardHome /opt/AdGuardHome/
 chmod +x /opt/AdGuardHome/AdGuardHome
 ```
 
-#### 3.6.5: Create AdGuard Home Data Directory
+#### 5.6.5: Create AdGuard Home Data Directory
 
 ```bash
 mkdir -p /var/lib/adguardhome
 chmod 755 /var/lib/adguardhome
 ```
 
-#### 3.6.6: Create Systemd Service File
+#### 5.6.6: Create Systemd Service File
 
 ```bash
 cat > /etc/systemd/system/adguardhome.service << 'EOF'
@@ -441,7 +441,7 @@ WantedBy=multi-user.target
 EOF
 ```
 
-#### 3.6.7: Start AdGuard Home Service
+#### 5.6.7: Start AdGuard Home Service
 
 ```bash
 systemctl daemon-reload
@@ -449,7 +449,7 @@ systemctl enable adguardhome
 systemctl start adguardhome
 ```
 
-#### 3.6.8: Verify Service is Running
+#### 5.6.8: Verify Service is Running
 
 ```bash
 systemctl status adguardhome
@@ -461,7 +461,7 @@ systemctl status adguardhome
    Active: active (running) since ...
 ```
 
-#### 3.6.9: Access AdGuard Home Web UI
+#### 5.6.9: Access AdGuard Home Web UI
 
 From laptop browser:
 ```
@@ -479,7 +479,7 @@ http://192.168.5.100:3000
 
 Click **Next** → **Finish**
 
-#### 3.6.10: Fix Upstream DNS Servers
+#### 5.6.10: Fix Upstream DNS Servers
 
 After the wizard, the **Upstream DNS servers** list may contain `0.0.0.0:53` — this is wrong (it forwards queries back to itself, causing a loop). Fix it:
 
@@ -494,7 +494,7 @@ After the wizard, the **Upstream DNS servers** list may contain `0.0.0.0:53` —
 
 > These are DNS-over-HTTPS (DoH) upstreams — encrypted so your ISP can't see your DNS queries. Quad9 also blocks malware domains. You can use any upstream from the [AdGuard known providers list](https://kb.adguard.com/en/general/dns-providers).
 
-#### 3.6.11: Configure Local DNS Overrides in OPNsense
+#### 5.6.11: Configure Local DNS Overrides in OPNsense
 
 > **Why OPNsense, not AdGuard, for host overrides:**
 > 1. **Traffic flow** — OPNsense is your DHCP server, so it hands out `192.168.5.1` as the DNS server to every device on your LAN. All DNS queries go to OPNsense first. AdGuard is only consulted by devices manually configured to use it — so overrides in AdGuard are invisible to the rest of your network.
@@ -546,11 +546,11 @@ nslookup vault.yourdomain.com 192.168.5.1
 
 ---
 
-### Step 3.7: DNS Architecture — OPNsense Primary, AdGuard Backup
+### Step 5.7: DNS Architecture — OPNsense Primary, AdGuard Backup
 
 > **IMPORTANT:** Read carefully before changing any OPNsense DNS settings.
 
-#### 3.7.1: DNS Role Summary
+#### 5.7.1: DNS Role Summary
 
 | Component | Role | IP | Port |
 |---|---|---|---|
@@ -560,7 +560,7 @@ nslookup vault.yourdomain.com 192.168.5.1
 
 **Rule:** OPNsense DHCP must serve `192.168.5.1` as DNS. AdGuard is for specific devices only.
 
-#### 3.7.2: Verify OPNsense DHCP DNS Is Correct
+#### 5.7.2: Verify OPNsense DHCP DNS Is Correct
 
 1. OPNsense web UI → **Services** → **DHCP Server** → **LAN**
 2. Scroll to **Servers** section
@@ -570,7 +570,7 @@ nslookup vault.yourdomain.com 192.168.5.1
 
 > ⚠️ **Do NOT set DNS to `192.168.5.100` (AdGuard) in DHCP.** That bypasses the Unbound Blocklist and breaks ad-blocking + internal `*.yourdomain.com` split-DNS resolution.
 
-#### 3.7.3: Optional — Point Specific Devices to AdGuard
+#### 5.7.3: Optional — Point Specific Devices to AdGuard
 
 If you want one device to use AdGuard Home instead of OPNsense:
 
@@ -582,12 +582,12 @@ All other devices remain on OPNsense DNS.
 
 ---
 
-### Step 3.8: Install Traefik
+### Step 5.8: Install Traefik
 
 > **Goal:** Docker-native reverse proxy that auto-discovers services via container labels and handles SSL.
 > **Why Traefik instead of Nginx Proxy Manager:** Services declare their own routing in `docker-compose.yml` labels. No GUI clicking required. Every route change is a code change — reviewable in Git and consistent with how real DevOps environments work. CNCF-listed, 50k+ GitHub stars.
 
-#### 3.8.1: Install Docker in Network Services Container
+#### 5.8.1: Install Docker in Network Services Container
 
 SSH into container 100:
 
@@ -603,7 +603,7 @@ systemctl enable docker
 systemctl start docker
 ```
 
-#### 3.8.2: Verify Docker Works
+#### 5.8.2: Verify Docker Works
 
 ```bash
 docker --version
@@ -612,7 +612,7 @@ docker run hello-world
 
 **Expected:** Container runs and prints "Hello from Docker!"
 
-#### 3.8.3: Create the shared proxy network
+#### 5.8.3: Create the shared proxy network
 
 All services that Traefik proxies must be on the same Docker network:
 
@@ -620,7 +620,7 @@ All services that Traefik proxies must be on the same Docker network:
 docker network create proxy
 ```
 
-#### 3.8.4: Get your Cloudflare API Token
+#### 5.8.4: Get your Cloudflare API Token
 
 Traefik uses Cloudflare DNS challenge to issue Let's Encrypt certificates for your internal `*.yourdomain.com` domains (no port 80 exposure needed).
 
@@ -632,7 +632,7 @@ Traefik uses Cloudflare DNS challenge to issue Let's Encrypt certificates for yo
 
 Store it in Vaultwarden once deployed, and also in `/opt/traefik/.env` now.
 
-#### 3.8.5: Create Traefik directory and config files
+#### 5.8.5: Create Traefik directory and config files
 
 ```bash
 mkdir -p /opt/traefik/letsencrypt /opt/traefik/config
@@ -717,7 +717,7 @@ EOF
 > **Replace** `you@example.com` with your real email (used for Let's Encrypt expiry notices).
 > **Replace** `yourdomain.com` throughout with your actual domain.
 
-#### 3.8.5b: Create initial services.yml (file provider config)
+#### 5.8.5b: Create initial services.yml (file provider config)
 
 This file defines routes for services running on CT101. Traefik watches it and hot-reloads on every save — no restart needed.
 
@@ -731,7 +731,7 @@ EOF
 
 > **Why a file instead of Docker labels?** Traefik's Docker provider can only discover containers on the **same Docker daemon** it's connected to. CT101 is a separate host with its own Docker daemon. Labels on CT101 containers are invisible to Traefik on CT100. The file provider is the correct approach for cross-host routing.
 
-#### 3.8.6: Start Traefik
+#### 5.8.6: Start Traefik
 
 ```bash
 docker-compose up -d
@@ -744,16 +744,16 @@ time="..." level=info msg="Configuration loaded from flags."
 time="..." level=info msg="Starting provider aggregator"
 ```
 
-No errors = Traefik is running. Certificate issuance happens automatically when the first service with a cert resolver is deployed in Phase 4.
+No errors = Traefik is running. Certificate issuance happens automatically when the first service with a cert resolver is deployed in Phase 6.
 
-#### 3.8.7: Verify Traefik is listening
+#### 5.8.7: Verify Traefik is listening
 
 ```bash
 ss -tlnp | grep -E '80|443'
 # Expected: 0.0.0.0:80 and 0.0.0.0:443 both listening
 ```
 
-#### 3.8.8: How to add a new service to Traefik (reference)
+#### 5.8.8: How to add a new service to Traefik (reference)
 
 Services on CT101 run on a **different Docker daemon** — Traefik cannot read their container labels. Routes are defined in `/opt/traefik/config/services.yml` on CT100. Traefik hot-reloads this file on every change — no restart required.
 
@@ -780,7 +780,7 @@ http:
 - `SERVICE_NAME` must be unique across all routers and services
 - `PORT` is the host port CT101 exposes (e.g. `8080` for Vaultwarden)
 - The CT101 `docker-compose.yml` needs **no labels** and **no proxy network** — the service just needs to be accessible on `192.168.5.101:PORT`
-- Full `services.yml` with all Phase 4 services is in Phase 4 Step 3.11
+- Full `services.yml` with all Phase 6 services is in Phase 6 Step 5.11
 
 ✅ Traefik is running and ready. Add routes in `config/services.yml` on CT100 — they go live immediately.
 
@@ -812,7 +812,7 @@ http:
 **Solutions:**
 1. Check Proxmox storage has space: `df -h /` on Proxmox host
 2. Check container logs: `journalctl -u pve-container@100`
-3. Destroy and recreate: `pct stop 100 && pct destroy 100 --purge` → repeat Step 3.4
+3. Destroy and recreate: `pct stop 100 && pct destroy 100 --purge` → repeat Step 5.4
 
 ---
 
@@ -877,19 +877,19 @@ cat /opt/traefik/letsencrypt/acme.json | python3 -m json.tool | grep -i domain
 
 ## Next Steps
 
-**Phase 3 complete!** Both containers are running, DNS is configured, and Traefik is ready.
+**Phase 5 complete!** Both containers are running, DNS is configured, and Traefik is ready.
 
-**Phase 4 — Core Services:**
+**Phase 6 — Core Services:**
 - Install Docker in CT101
 - Deploy Portainer, Vaultwarden, Immich, Stirling-PDF, Uptime Kuma, Syncthing, Memos
 - Configure restic + B2 Object Lock backup for Vaultwarden
 - Add each new service's router + service block to `/opt/traefik/config/services.yml` on CT100 — routes go live immediately (no Traefik restart needed)
 
-See: [phase-4-core-services.md](phase-4-core-services.md)
+See: [phase-6-core-services.md](phase-6-core-services.md)
 
 ---
 
-*Last updated: 2026-09-29*
+*Last updated: 2026-10-19*
 *Based on: HP EliteDesk 800 G4 SFF (i5-8500, 16GB DDR4, 500GB NVMe)*
 *Network: OPNsense 2.8.1-RELEASE/amd64 (FreeBSD 15.0-CURRENT) → CT100 (192.168.5.100) → CT101 (192.168.5.101)*
 
@@ -903,3 +903,4 @@ See: [phase-4-core-services.md](phase-4-core-services.md)
 | 2026-05-02 | Replaced Nginx Proxy Manager with Traefik; refined SSH key setup instructions for multiple devices. |
 | 2026-05-04 | Updated AdGuard Home URL description, added Syncthing and Memos entries, clarified Traefik routing explanation. |
 | 2026-09-29 | Renumbered from Phase 2 to Phase 3 (file renamed `phase-2-network-services.md` → `phase-3-network-services.md`). |
+| 2026-10-19 | Renumbered from Phase 3 to Phase 5 (file renamed `phase-3-network-services.md` → `phase-5-network-services.md`) to make room for the new Phase 1 (Hardware Selection); step numbers, cross-references and anchors updated, no other content changes. |
