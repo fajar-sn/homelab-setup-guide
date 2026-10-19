@@ -6,7 +6,7 @@
 **Prerequisite:** None — this is the first phase. Dedicated router hardware on hand (separate box from the Proxmox host), with at least 2 NICs (WAN + LAN)
 **Outcome:** OPNsense running at `https://192.168.5.1`, WAN connected to your ISP modem/ONT, LAN serving `192.168.5.0/24` to everything else in this guide — optionally, Tailscale remote access to that LAN already working (Step 0.7), family members already invited (Step 0.7.8), DNSBL ad-blocking already extended to Tailscale clients (Step 0.7.9), all of it before Proxmox even exists
 **Next:** [Phase 1 — Preparation](phase-1-preparation.md)
-**Created:** 2026-09-27 · **Last updated:** 2026-09-29 (see [Changelog](#changelog))
+**Created:** 2026-09-27 · **Last updated:** 2026-10-19 (see [Changelog](#changelog))
 
 ---
 
@@ -353,6 +353,8 @@ Unlike LAN (which gets an "allow all" rule from the setup wizard in Step 0.4.2),
 
 > This is a simple "allow all outbound" rule, same posture as LAN. If you later decide OPT1/OPT2 should be isolated from each other or from LAN (e.g. one becomes a DMZ), tighten this rule then — don't leave it this open if you land on a security-sensitive use case.
 
+> **Remote access to OPT1/OPT2:** if you set up Tailscale in [Step 0.7](#step-07-remote-access-via-tailscale-opnsense-subnet-router--optional-do-this-now-to-manage-the-rest-of-this-guide-from-anywhere), also advertise these subnets in [Step 0.7.6](#076-advertise-the-lan-route) — otherwise devices on OPT1/OPT2 can't be reached over Tailscale.
+
 Sources: [OPNsense — Kea DHCP](https://docs.opnsense.org/manual/kea.html), [OPNsense — Firewall Rules](https://docs.opnsense.org/manual/firewall.html), [Netgate — Configuring an OPT interface as an additional LAN](https://docs.netgate.com/pfsense/en/latest/solutions/xg-1537/opt-lan.html).
 
 #### 0.6.4: Enable the Unbound Blocklist (Primary Ad-Blocking DNS)
@@ -515,7 +517,9 @@ This is two separate pages, not one — easy to miss since nothing on the first 
 #### 0.7.6: Advertise the LAN Route
 
 1. **VPN → Tailscale → Settings → Advertised Routes** → **+ Add** → enter `192.168.5.0/24` → optional description → **Save**
-2. **https://login.tailscale.com/admin/machines** → find this OPNsense machine → **`...`** → **Edit route settings** → check the box next to `192.168.5.0/24` → **Save**
+2. **If you did [Step 0.6.3](#063-configure-opt1--opt2-static-ip--dhcp), add the OPT subnets too** — repeat step 1 once per entry for `192.168.6.0/24` (OPT1) and `192.168.7.0/24` (OPT2), or whichever subnets you picked there. Tailscale only routes the exact subnets that are advertised: with just `192.168.5.0/24` listed, the router itself (`192.168.5.1`) still answers over Tailscale, but anything cabled to OPT1/OPT2 (e.g. the Proxmox host on `192.168.6.10`) does not.
+3. **Click Apply** at the bottom of the Settings page. **Save** alone only stores the entry — in practice the new routes don't reach Tailscale, and don't show up in the admin console in the next step, until you Apply.
+4. **https://login.tailscale.com/admin/machines** → find this OPNsense machine → **`...`** → **Edit route settings** → check the box next to **each** advertised subnet (`192.168.5.0/24`, plus `192.168.6.0/24` and `192.168.7.0/24` if you added them) → **Save**. Approving one subnet doesn't approve the others — every new route needs its own tick.
 
 #### 0.7.7: Install Tailscale on Your Laptop/Phone and Test
 
@@ -602,8 +606,11 @@ Sources: [Tailscale — Using OPNsense with Tailscale](https://tailscale.com/doc
 [ ] (If you did Step 0.6.3) A device on OPT1/OPT2 gets a DHCP lease and can reach the internet
 
 [ ] (If you did Step 0.7) VPN → Tailscale → Settings shows Enabled, Advertised Routes lists 192.168.5.0/24
+[ ] (If you did Steps 0.6.3 + 0.7) Advertised Routes also lists 192.168.6.0/24 and 192.168.7.0/24, and Apply was clicked
 [ ] (If you did Step 0.7) Route approved in Tailscale admin console (Machines → this device → Subnets)
+[ ] (If you did Steps 0.6.3 + 0.7) 192.168.6.0/24 and 192.168.7.0/24 each approved too
 [ ] (If you did Step 0.7) From outside your home network: ping 192.168.5.1 succeeds over Tailscale
+[ ] (If you did Steps 0.6.3 + 0.7) From outside your home network: ping a device on OPT1/OPT2 succeeds over Tailscale
 [ ] (If you did Step 0.7) Key expiry disabled for this machine in Tailscale admin console
 [ ] (If you did Step 0.7.8) Family member invited, device approved, ping 192.168.5.1 succeeds from their device
 [ ] (If you did Step 0.7.9) Tailscale admin DNS page shows 192.168.5.1 under Global nameservers, Override DNS servers on
@@ -660,6 +667,18 @@ Sources: [Huawei ONT Bridge Mode Introduction](https://forum.huawei.com/enterpri
 
 ---
 
+### Problem: Router is reachable over Tailscale, but a device on OPT1/OPT2 (e.g. Proxmox) is not
+
+**Cause:** Only `192.168.5.0/24` is advertised. OPT1/OPT2 are separate subnets, so Tailscale never sends their traffic to OPNsense.
+
+**Solutions:**
+1. **VPN → Tailscale → Settings → Advertised Routes** — add `192.168.6.0/24` and/or `192.168.7.0/24` (see Step 0.7.6), then click **Apply**
+2. Approve each new route in **https://login.tailscale.com/admin/machines** → this machine → **Edit route settings**
+3. If the routes still don't appear in the admin console, confirm Apply was clicked (Save alone isn't enough), then toggle the Tailscale service off and on under **VPN → Tailscale → Settings**
+4. On Windows/Linux clients, confirm route acceptance is on (Step 0.7.7)
+
+---
+
 ## Next Steps
 
 **Phase 0 complete!** OPNsense is running as the router/firewall for the whole homelab.
@@ -673,7 +692,7 @@ See: [phase-1-preparation.md](phase-1-preparation.md)
 
 ---
 
-*Last updated: 2026-09-29*
+*Last updated: 2026-10-19*
 *Sources: [OPNsense — Initial Installation & Configuration](https://docs.opnsense.org/manual/install.html), [OPNsense — Hardware sizing & setup](https://docs.opnsense.org/manual/hardware.html), [OPNsense — Unbound DNS](https://docs.opnsense.org/manual/unbound.html), [OPNsense — Interface configuration](https://docs.opnsense.org/manual/interfaces.html), [Netgate — Assign Interfaces](https://docs.netgate.com/pfsense/en/latest/install/assign-interfaces.html), [OPNsense — Virtual Private Networking](https://docs.opnsense.org/manual/vpnet.html), [OPNsense — WebGUI access / console menu](https://docs.opnsense.org/troubleshooting/webgui.html), [Netgate — Console Menu Basics](https://docs.netgate.com/pfsense/en/latest/config/console-menu.html), [Tailscale — overlapping subnet routes](https://tailscale.com/docs/reference/troubleshooting/network-configuration/lan-traffic-overlapping-subnets), [OPNsense — DHCP](https://docs.opnsense.org/manual/dhcp.html), [OPNsense — Kea DHCP](https://docs.opnsense.org/manual/kea.html), [OPNsense forum — ISC DHCP deprecated](https://forum.opnsense.org/index.php?topic=51317.0), [OPNsense — Dnsmasq DNS & DHCP](https://docs.opnsense.org/manual/dnsmasq.html), [OPNsense — Firewall Rules](https://docs.opnsense.org/manual/firewall.html), [Netgate — Configuring an OPT interface as an additional LAN](https://docs.netgate.com/pfsense/en/latest/solutions/xg-1537/opt-lan.html), [opnsense/core — Kea DHCPv4 model source](https://github.com/opnsense/core/blob/master/src/opnsense/mvc/app/models/OPNsense/Kea/KeaDhcpv4.php), [opnsense/core — Unbound model source](https://github.com/opnsense/core/blob/master/src/opnsense/mvc/app/models/OPNsense/Unbound/Unbound.xml), [Hagezi dns-blocklists — list selection discussion](https://github.com/hagezi/dns-blocklists/discussions/8909), [Pi-hole forum — Chromium DoH bypass](https://discourse.pi-hole.net/t/chromium-bypasses-pi-hole-by-tunneling-via-doh-solution-is-to-block-dns-google/71330), [Tailscale — Using OPNsense with Tailscale](https://tailscale.com/docs/install/opnsense), [Tailscale — Set up high availability](https://tailscale.com/docs/how-to/set-up-high-availability), [OPNsense forum — Unbound DNSBL tester](https://forum.opnsense.org/index.php?topic=20580.0), [Apple Support — Safari Extensions settings](https://support.apple.com/guide/safari/extensions-sfri32153/mac), [hagezi/dns-blocklists — multi.txt (Normal tier) source](https://github.com/hagezi/dns-blocklists/blob/main/adblock/multi.txt), [Turtlecute33/adblocktest — README (DNS-only score expectations)](https://github.com/Turtlecute33/adblocktest/blob/master/README.md), [Tailscale — Using Tailscale with your firewall](https://tailscale.com/docs/integrations/firewalls), [hagezi/dns-blocklists — doh-vpn-proxy-bypass.txt source](https://github.com/hagezi/dns-blocklists/blob/main/adblock/doh-vpn-proxy-bypass.txt), [opnsense/core — dnsbl.py passlist matching logic](https://github.com/opnsense/core/blob/master/src/opnsense/scripts/unbound-dnsbl/lib/dnsbl.py), [opnsense/plugins — security/tailscale form source](https://github.com/opnsense/plugins/blob/master/security/tailscale/src/opnsense/mvc/app/controllers/OPNsense/Tailscale/forms/authentication.xml), [Tailscale — subnet routers (auto-accept on Android/iOS/macOS)](https://tailscale.com/docs/features/subnet-routers)*
 *Network: ONT/Huawei modem → OPNsense (192.168.5.1) → everything else*
 
@@ -685,3 +704,4 @@ See: [phase-1-preparation.md](phase-1-preparation.md)
 |---|---|
 | 2026-09-27 | Initial Phase 0 (OPNsense Installation) guide written. |
 | 2026-09-29 | Fixed the IoT VLAN cross-reference link to point directly at `homelab-setup-guide.md` §12 instead of the bare file. |
+| 2026-10-19 | Step 0.7.6: also advertise the OPT1/OPT2 subnets (`192.168.6.0/24`, `192.168.7.0/24`) when Step 0.6.3 was done, click Apply after adding routes, and approve each route separately. Added a cross-reference in Step 0.6.3, checklist items, and a Troubleshooting entry. |
