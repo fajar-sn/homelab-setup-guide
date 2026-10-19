@@ -25,8 +25,9 @@
 11. [Configure Traefik Routes](#step-610-configure-traefik-routes)
 12. [Test DNS & Access Services](#step-611-test-dns--access-services)
 13. [Backup Strategy](#step-612-backup-strategy)
-14. [Testing & Verification Checklist](#testing--verification-checklist)
-15. [Troubleshooting](#troubleshooting)
+14. [Updating the Services](#step-613-updating-the-services)
+15. [Testing & Verification Checklist](#testing--verification-checklist)
+16. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -83,21 +84,42 @@ SSH into container 101:
 ssh root@192.168.5.101
 ```
 
-Install Docker:
+> `nesting` and `keyctl` must already be enabled on CT101 ([Phase 5 Step 5.5.2](phase-5-network-services.md#552-enable-nesting-and-keyctl-docker-needs-both)); without them Docker will not run in this container.
+
+Install Docker from Docker's official apt repository:
 
 ```bash
-apt update && apt install -y docker.io docker-compose
-systemctl enable docker
-systemctl start docker
+apt update
+apt install -y ca-certificates curl
+install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+chmod a+r /etc/apt/keyrings/docker.asc
+
+tee /etc/apt/sources.list.d/docker.sources <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/debian
+Suites: $(. /etc/os-release && echo "$VERSION_CODENAME")
+Components: stable
+Architectures: $(dpkg --print-architecture)
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+
+apt update
+apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+systemctl enable --now docker
 ```
+
+> These are the commands from Docker's own page ([Install Docker Engine on Debian](https://docs.docker.com/engine/install/debian/), read 2026-10-19; `sudo` dropped because you are root in the container). It supports Debian 12 (bookworm) and 13. The Compose plugin gives you `docker compose` (Compose v2) — use that, not the old `docker-compose` command. Docker's page warns that ports published by Docker bypass `ufw`/`firewalld` rules, so do not rely on a container-level firewall to hide a published port.
 
 Verify:
 
 ```bash
 docker --version
+docker compose version
+docker run --rm hello-world
 ```
 
-**Expected:** `Docker version 24.x.x` or similar ✅
+**Expected:** a Docker version line, a Compose version line, and `Hello from Docker!` from the test container ✅
 
 ---
 
@@ -118,11 +140,10 @@ mkdir -p /opt/portainer
 cd /opt/portainer
 
 cat > docker-compose.yml << 'EOF'
-version: '3.8'
-
 services:
   portainer:
-    image: portainer/portainer-ce:latest
+    # Pinned. Latest release when written: 2.45.2 (checked 2026-10-19, github.com/portainer/portainer/releases)
+    image: portainer/portainer-ce:2.45.2
     container_name: portainer
     restart: always
     ports:
@@ -143,7 +164,7 @@ EOF
 Start Portainer:
 
 ```bash
-docker-compose up -d
+docker compose up -d
 ```
 
 Access from laptop:
@@ -235,11 +256,10 @@ echo "vw-data/" >> .gitignore
 
 ```bash
 cat > docker-compose.yml << 'EOF'
-version: '3.8'
-
 services:
   vaultwarden:
-    image: vaultwarden/server:latest
+    # Pinned. Latest release when written: 1.37.4 (checked 2026-10-19, github.com/dani-garcia/vaultwarden/releases)
+    image: vaultwarden/server:1.37.4
     container_name: vaultwarden
     restart: always
     ports:
@@ -269,7 +289,7 @@ EOF
 #### 6.3.2: Start Vaultwarden
 
 ```bash
-docker-compose up -d
+docker compose up -d
 ```
 
 Wait ~10 seconds for startup.
@@ -312,7 +332,7 @@ Edit `docker-compose.yml` and change `SIGNUPS_ALLOWED` from `"true"` to `"false"
 
 ```bash
 sed -i 's/SIGNUPS_ALLOWED: "true"/SIGNUPS_ALLOWED: "false"/' docker-compose.yml
-docker-compose up -d
+docker compose up -d
 ```
 
 Verify it took effect — the **Create account** link should no longer appear at `https://vault.yourdomain.com`.
@@ -536,82 +556,131 @@ rm -rf /tmp/vw-restore
 
 ### Step 6.5: Set Up Immich (Photo Library)
 
-> **Goal:** Self-hosted photo management (like Google Photos).
-> **Version note:** Immich v1.91+ — Typesense was removed; vector search now uses `pgvecto-rs` inside PostgreSQL.
-> **Limitation (NVMe-only):** ~100 GB storage max = 2–3 years of photos.
-> **Strategy:** Use for NEW photos only. Import full library when HDD arrives.
+> **Goal:** Self-hosted photo management (like Google Photos). Phones upload with the **official Immich mobile app** (owner decision D-09). This differs from FUTO's model (Syncthing plus a read-only external library) — see the README's Deviations table.
+> **Version note:** this step follows the **official Immich v3.3.3 `docker-compose.yml` and `example.env`** (released 2026-10-14, read 2026-10-19). Immich's own file warns to use the compose file of the release you install, because the one on `main` may not be compatible — so download it from the release, do not copy it from elsewhere. Source: [Immich — Docker Compose install](https://docs.immich.app/install/docker-compose).
+> **Storage:** the library stays on the NVMe (about 100 GB usable) until the ZFS pool exists; then `UPLOAD_LOCATION` moves to the pool ([design doc §14.10](homelab-setup-guide.md#14-hdd-migration-plan)). The **database always stays on local disk**: Immich's `example.env` says "Network shares are not supported for the database".
 
-#### 6.5.1: Create Docker Compose for Immich
+#### 6.5.1: Download the official compose file and create `.env`
 
 ```bash
 mkdir -p /opt/immich
 cd /opt/immich
+wget -O docker-compose.yml https://github.com/immich-app/immich/releases/download/v3.3.3/docker-compose.yml
+wget -O .env.example https://github.com/immich-app/immich/releases/download/v3.3.3/example.env
+cp .env.example .env
+chmod 600 .env
+echo ".env" >> .gitignore
+echo "library/" >> .gitignore
+echo "postgres/" >> .gitignore
 ```
 
-Create `docker-compose.yml`:
+Generate a database password. Immich asks for **only the characters `A-Za-z0-9`**; hexadecimal output qualifies:
 
 ```bash
-cat > docker-compose.yml << 'EOF'
-version: '3.8'
+openssl rand -hex 24
+```
+
+Edit `.env` so it contains (the password is a secret and lives **only** in `.env`):
+
+```bash
+nano .env
+```
+```
+UPLOAD_LOCATION=/opt/immich/library
+DB_DATA_LOCATION=/opt/immich/postgres
+TZ=Asia/Jakarta
+IMMICH_VERSION=v3.3.3
+DB_PASSWORD=<paste the generated password here>
+DB_USERNAME=postgres
+DB_DATABASE_NAME=immich
+```
+
+> `IMMICH_VERSION` pins the exact release (`v3.3.3`, checked 2026-10-19). Immich's `example.env` ships `IMMICH_VERSION=v3`, which follows the whole major version; this guide pins the exact version so nothing changes until you decide — see [Step 6.13](#step-613-updating-the-services). The other variables are the ones from `example.env` that the guide changes; `.env.example` keeps the upstream defaults.
+
+**Reference copy of the official v3.3.3 compose file** (four services: `immich-server`, `immich-machine-learning`, `redis`, `database`; the web port is `2283:2283`). If the file you downloaded differs, trust the downloaded one:
+
+```yaml
+name: immich
 
 services:
   immich-server:
-    image: ghcr.io/immich-app/immich-server:latest
-    container_name: immich-server
-    restart: always
-    ports:
-      - "2283:3001"
-    environment:
-      DB_HOSTNAME: immich-db
-      DB_USERNAME: immich
-      DB_PASSWORD: immich_secure_password_change_me
-      DB_NAME: immich
-      REDIS_HOSTNAME: immich-redis
-      LOG_LEVEL: log
+    container_name: immich_server
+    image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-release}
+    # extends:
+    #   file: hwaccel.transcoding.yml
+    #   service: cpu # set to one of [nvenc, quicksync, rkmpp, vaapi, vaapi-wsl] for accelerated transcoding
     volumes:
-      - ./library:/usr/src/app/upload
+      # Do not edit the next line. If you want to change the media storage location on your system, edit the value of UPLOAD_LOCATION in the .env file
+      - ${UPLOAD_LOCATION}:/data
       - /etc/localtime:/etc/localtime:ro
+    env_file:
+      - .env
+    ports:
+      - '2283:2283'
     depends_on:
-      - immich-db
-      - immich-redis
-    networks:
-      - immich-network
-
-  immich-db:
-    image: tensorchord/pgvecto-rs:pg16-v0.2.0
-    container_name: immich-db
+      - redis
+      - database
     restart: always
-    environment:
-      POSTGRES_USER: immich
-      POSTGRES_PASSWORD: immich_secure_password_change_me
-      POSTGRES_DB: immich
+    healthcheck:
+      disable: false
+
+  immich-machine-learning:
+    container_name: immich_machine_learning
+    # For hardware acceleration, add one of -[armnn, cuda, rocm, openvino, rknn] to the image tag.
+    # Example tag: ${IMMICH_VERSION:-release}-cuda
+    image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION:-release}
+    # extends: # uncomment this section for hardware acceleration - see https://docs.immich.app/features/ml-hardware-acceleration
+    #   file: hwaccel.ml.yml
+    #   service: cpu # set to one of [armnn, cuda, rocm, openvino, openvino-wsl, rknn] for accelerated inference - use the `-wsl` version for WSL2 where applicable
     volumes:
-      - ./db:/var/lib/postgresql/data
-    networks:
-      - immich-network
-
-  immich-redis:
-    image: redis:7-alpine
-    container_name: immich-redis
+      - model-cache:/cache
+    env_file:
+      - .env
     restart: always
-    networks:
-      - immich-network
+    healthcheck:
+      disable: false
 
-networks:
-  immich-network:
-    driver: bridge
-EOF
+  redis:
+    container_name: immich_redis
+    image: valkey/valkey:9@sha256:c123e3715db63d06d4ad6964884037aa0d5d4d703939b9929954112889708e1d
+    healthcheck:
+      test: redis-cli ping | grep -q PONG || exit 1
+    restart: always
+
+  database:
+    container_name: immich_postgres
+    image: ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0@sha256:bcf63357191b76a916ae5eb93464d65c07511da41e3bf7a8416db519b40b1c23
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_DB: ${DB_DATABASE_NAME}
+      POSTGRES_INITDB_ARGS: '--data-checksums'
+      # Uncomment the DB_STORAGE_TYPE: 'HDD' var if your database isn't stored on SSDs
+      # DB_STORAGE_TYPE: 'HDD'
+    volumes:
+      # Do not edit the next line. If you want to change the database storage location on your system, edit the value of DB_DATA_LOCATION in the .env file
+      - ${DB_DATA_LOCATION}:/var/lib/postgresql/data
+    shm_size: 128mb
+    restart: always
+    healthcheck:
+      disable: false
+
+volumes:
+  model-cache:
 ```
 
-**Change passwords:** Set `DB_PASSWORD` to the same strong password in both `immich-server` and `immich-db`.
+> One deliberate edit to the reference copy: the `redis` image line shows `valkey/valkey:9@sha256:…` without the Docker Hub registry prefix that the official file spells out (Docker Hub is the default registry; the digest is unchanged). Immich's `redis` service runs Valkey.
+
+> **RAM:** this compose adds a machine-learning container to the earlier design; CT101 has a 4 GB budget shared with every other service. The Immich page read for this step did not state RAM requirements (not confirmed) — watch `docker stats` after the first photo uploads. Hardware acceleration is **not configured** in this guide (the `extends:` lines in the compose stay commented out).
 
 #### 6.5.2: Start Immich
 
 ```bash
-docker-compose up -d
+cd /opt/immich
+docker compose up -d
 ```
 
-Wait ~30 seconds for all 3 containers to start.
+Wait about a minute for all four containers to start.
 
 #### 6.5.3: Verify Immich Running
 
@@ -619,7 +688,7 @@ Wait ~30 seconds for all 3 containers to start.
 docker ps | grep immich
 ```
 
-**Should show 3 containers: server, db, redis**
+**Should show 4 containers:** `immich_server`, `immich_machine_learning`, `immich_redis`, `immich_postgres` (the compose enables health checks, so `healthy` appears once they are ready).
 
 #### 6.5.4: Access Immich Web UI
 
@@ -636,9 +705,13 @@ http://192.168.5.101:2283
 
 You're now in Immich ✅
 
-#### 6.5.5: ⚠️ Storage Limitation Warning
+#### 6.5.5: Upload from your phone (Immich app)
 
-**On NVMe-only setup:**
+1. Install the **Immich** app on your phone and enter the server URL: `https://immich.yourdomain.com` (available after Step 6.10; remotely, connect Tailscale first).
+2. Log in with the account from 6.5.4 and turn on the app's automatic backup for the albums you choose.
+3. Photos are therefore stored by Immich under `UPLOAD_LOCATION`. **Back up the database and `library/` together** — see [Step 6.12.1](#6121-automated-backups-to-backblaze-b2-restic).
+
+#### 6.5.6: ⚠️ Storage Limitation Warning (until the ZFS pool exists)
 
 | Upload rate | Duration on 100 GB |
 |---|---|
@@ -646,7 +719,7 @@ You're now in Immich ✅
 | 5 GB/month | ~20 months |
 | 10 GB/month | ~10 months |
 
-**Action:** DO NOT import your full photo library yet. Use Immich only for NEW photos until HDD arrives.
+**Action:** do not import your full photo library until the pool exists and `UPLOAD_LOCATION` has moved to it.
 
 ---
 
@@ -666,20 +739,25 @@ Create `docker-compose.yml`:
 
 ```bash
 cat > docker-compose.yml << 'EOF'
-version: '3.8'
-
 services:
   stirling-pdf:
-    image: frooodle/s-pdf:latest
+    # Pinned. Latest release when written: v3.2.0 (checked 2026-10-19, github.com/Stirling-Tools/Stirling-PDF/releases).
+    # The current docs use the image name stirlingtools/stirling-pdf (older guides show frooodle/s-pdf).
+    image: stirlingtools/stirling-pdf:3.2.0
     container_name: stirling-pdf
     restart: always
     ports:
       - "8081:8080"
     environment:
-      DOCKER_ENABLE_SECURITY: "true"
+      DOCKER_ENABLE_SECURITY: "true"            # not re-verified against v3 — see Stirling-PDF's Configuration docs
       ALLOWED_HOSTS: "192.168.5.101,pdf.yourdomain.com"
     volumes:
-      - ./uploads:/home/stirlingpdf/upload
+      - ./stirling-data/configs:/configs
+      - ./stirling-data/logs:/logs
+      - ./stirling-data/customFiles:/customFiles
+      - ./stirling-data/pipeline:/pipeline
+      - ./stirling-data/storage:/storage
+      - ./stirling-data/tessdata:/usr/share/tessdata
     networks:
       - pdf-network
 
@@ -689,10 +767,12 @@ networks:
 EOF
 ```
 
+> The volumes and port follow [Stirling-PDF's Docker install page](https://docs.stirlingpdf.com/Server/Install/Docker/) (read 2026-10-19). That page recommends **4 GB of memory** for the standard image — as much as CT101's whole budget. The environment variables above were not on that page, and whether a lighter image exists for v3 is **not confirmed**. Watch memory (`docker stats`) and raise CT101's RAM, or run this service on demand, if it competes with Immich.
+
 #### 6.6.2: Start Stirling-PDF
 
 ```bash
-docker-compose up -d
+docker compose up -d
 ```
 
 #### 6.6.3: Access Stirling-PDF Web UI
@@ -722,11 +802,10 @@ Create `docker-compose.yml`:
 
 ```bash
 cat > docker-compose.yml << 'EOF'
-version: '3.8'
-
 services:
   uptime-kuma:
-    image: louislam/uptime-kuma:latest
+    # Pinned. Latest release when written: 2.5.6 (checked 2026-10-19, github.com/louislam/uptime-kuma/releases)
+    image: louislam/uptime-kuma:2.5.6
     container_name: uptime-kuma
     restart: always
     ports:
@@ -745,7 +824,7 @@ EOF
 #### 6.7.2: Start Uptime Kuma
 
 ```bash
-docker-compose up -d
+docker compose up -d
 ```
 
 #### 6.7.3: Access Uptime Kuma Web UI
@@ -827,11 +906,10 @@ mkdir -p /opt/syncthing
 cd /opt/syncthing
 
 cat > docker-compose.yml << 'EOF'
-version: '3.8'
-
 services:
   syncthing:
-    image: lscr.io/linuxserver/syncthing:latest
+    # Pinned. Upstream Syncthing v2.1.6; linuxserver build v2.1.6-ls232 (checked 2026-10-19, github.com/linuxserver/docker-syncthing/releases)
+    image: lscr.io/linuxserver/syncthing:v2.1.6-ls232
     container_name: syncthing
     restart: always
     environment:
@@ -860,7 +938,7 @@ EOF
 #### 6.8.2: Start Syncthing
 
 ```bash
-docker-compose up -d
+docker compose up -d
 ```
 
 Wait ~10 seconds for startup.
@@ -900,7 +978,9 @@ You will see the Syncthing dashboard. The first time you open it, it may prompt 
 
 The two devices are now paired.
 
-#### 6.8.6: Create a Shared Folder (e.g. Phone Camera Roll)
+#### 6.8.6: Create a Shared Folder (e.g. Documents, or a Phone Camera Copy)
+
+> **Photos go to Immich with the Immich app** (Step 6.5.5), not through Syncthing. Syncthing here carries documents, notes and other files. If you *also* want a plain copy of your camera roll on the server, sync it as below with the folder type **Send Only** — it does not become an Immich library.
 
 On the Syncthing web UI (`http://192.168.5.101:8384`):
 
@@ -908,13 +988,23 @@ On the Syncthing web UI (`http://192.168.5.101:8384`):
 2. **Folder Label:** `Phone Camera` (or any name you like)
 3. **Folder Path:** `/data/phone-camera` (this maps to `./data/phone-camera` inside the container)
 4. Under the **Sharing** tab: tick your phone's device name
-5. Click **Save**
+5. Under the **Advanced** tab set **Folder Type** to **Send Only** on the **phone** side for a camera folder (the folder type's `sendonly` description in Syncthing's docs: "it will not be modified by Syncthing on this device"). FUTO's guide chooses Send Only for photos and videos it records, and Send & Receive for documents it wants both ways.
+6. Click **Save**
 
 On your phone, a notification appears to accept the shared folder → tap **Accept** and choose a local folder (e.g. your DCIM folder).
 
-Files will now sync automatically whenever phone and server are on the same network.
+Files will now sync automatically whenever phone and server can reach each other (see the hardening in Step 6.8.7 first).
 
-#### 6.8.7: Add OPNsense DNS Override for Syncthing
+#### 6.8.7: Harden Syncthing: no global discovery, fixed server address
+
+FUTO's guide (Syncthing chapter, "Don't trust local or global discovery") explains why; the option names are from [Syncthing's configuration docs](https://docs.syncthing.net/users/config.html).
+
+1. **Turn off global discovery.** Web UI → **Actions** → **Settings** → **Connections** → uncheck **Global Discovery** (the option `globalAnnounceEnabled`: "announce this device to the global announce (discovery) server, and also use it to look up other devices"). FUTO: unchecking it removes the information shared with external servers (your IP address, that you use Syncthing, when you are online) and an unnecessary point of failure. FUTO keeps **Local Discovery** checked.
+2. **Use a fixed address, not `dynamic`, for the server on your phone.** In the Android app, edit the server device → **Addresses** → replace `dynamic` with `tcp://192.168.5.101:22000`. In Syncthing's docs `dynamic` means "to use local and global discovery to find the device"; a fixed address is written as `tcp://host:port`. FUTO's rule: do not leave Addresses on dynamic — enter the server's IP, and test it three separate times under three conditions (on the home network, on mobile data with Tailscale connected, and after reconnecting). Over Tailscale the LAN address works because OPNsense advertises the subnet.
+3. **Camera folder: Send Only** — see Step 6.8.6.
+4. Not changed here: NAT traversal and relays (`natEnabled`, `relaysEnabled`) — FUTO does not cover them and what disabling them does to Android connectivity is **not confirmed**.
+
+#### 6.8.8: Add OPNsense DNS Override for Syncthing
 
 1. Open OPNsense web UI → **Services** → **DNS Resolver** → **Host Overrides**
 2. Click **+ Add**:
@@ -951,11 +1041,10 @@ mkdir -p /opt/memos
 cd /opt/memos
 
 cat > docker-compose.yml << 'EOF'
-version: '3.8'
-
 services:
   memos:
-    image: neosmemo/memos:stable
+    # Pinned (the old 'stable' tag moves). Latest release when written: v0.31.0, image tag 0.31.0 (checked 2026-10-19, github.com/usememos/memos/releases)
+    image: neosmemo/memos:0.31.0
     container_name: memos
     restart: always
     ports:
@@ -974,7 +1063,7 @@ EOF
 #### 6.9.2: Start Memos
 
 ```bash
-docker-compose up -d
+docker compose up -d
 ```
 
 Wait ~10 seconds for startup.
@@ -1351,6 +1440,32 @@ crontab -e     # on the Proxmox host; % must be escaped in cron
 
 ---
 
+### Step 6.13: Updating the Services
+
+Every image in this phase is pinned to an exact tag, so nothing changes until you change it. The tags below were the latest releases on 2026-10-19:
+
+| Service | Tag in this guide | Look up the newest release |
+|---|---|---|
+| Portainer | `portainer/portainer-ce:2.45.2` | github.com/portainer/portainer/releases |
+| Vaultwarden | `vaultwarden/server:1.37.4` | github.com/dani-garcia/vaultwarden/releases |
+| Immich | `IMMICH_VERSION=v3.3.3` in `/opt/immich/.env` | github.com/immich-app/immich/releases |
+| Stirling-PDF | `stirlingtools/stirling-pdf:3.2.0` | github.com/Stirling-Tools/Stirling-PDF/releases |
+| Uptime Kuma | `louislam/uptime-kuma:2.5.6` | github.com/louislam/uptime-kuma/releases |
+| Syncthing | `lscr.io/linuxserver/syncthing:v2.1.6-ls232` | github.com/linuxserver/docker-syncthing/releases |
+| Memos | `neosmemo/memos:0.31.0` | github.com/usememos/memos/releases |
+| Traefik (CT100) | `traefik:v3.7.15` | github.com/traefik/traefik/releases |
+
+**To update one service:**
+1. **Read the release notes** for every version between yours and the new one and account for breaking changes (Immich's upgrade page: "you should read the release notes and account for any breaking changes").
+2. **Back up first** ([Step 6.12](#step-612-backup-strategy); for Immich, the database dump).
+3. **Change the tag** (the `image:` line, or `IMMICH_VERSION` in `.env`).
+4. **Apply it:** `docker compose pull && docker compose up -d` — the commands Immich's [upgrade page](https://docs.immich.app/install/upgrading) gives.
+5. **Check** the service and its logs.
+
+> ⚠️ **Immich does not support downgrades:** "Downgrading to an earlier version, even within the same minor version, is not supported." If an update goes wrong, restore from the backup you took in step 2 instead of pinning an older tag.
+
+---
+
 ## Testing & Verification Checklist
 
 ```
@@ -1384,7 +1499,7 @@ Phase 6 — Core Services
 [ ] https://adguard.yourdomain.com resolves to 192.168.5.100 (OPNsense override from Phase 5)
 
 --- Immich ---
-[ ] Immich running: http://192.168.5.101:2283 (3 containers: server, db, redis)
+[ ] Immich running: http://192.168.5.101:2283 (4 containers: server, machine-learning, redis, database)
 [ ] Immich admin account created
 [ ] Storage warning understood: new photos only until HDD arrives
 
@@ -1438,10 +1553,10 @@ Phase 6 — Core Services
 **Solutions:**
 ```bash
 cd /opt/immich
-docker-compose logs immich-db
-docker-compose logs immich-redis
+docker compose logs database
+docker compose logs redis
 # Fix the error shown, then:
-docker-compose restart
+docker compose restart
 ```
 
 If DB crashed: check disk space on CT101:
@@ -1565,14 +1680,14 @@ ss -tulnp | grep -E "8384|22000|21027"
 cd /opt/memos
 
 # Check container logs for errors
-docker-compose logs memos
+docker compose logs memos
 
 # Check if port 5230 is already used by something else
 ss -tulnp | grep 5230
 
 # If there is a permissions error on ./data, fix it:
 chown -R 1000:1000 ./data
-docker-compose restart
+docker compose restart
 ```
 
 ---
@@ -1614,3 +1729,4 @@ docker-compose restart
 | 2026-10-19 | Renumbered from Phase 4 to Phase 6 (file renamed `phase-4-core-services.md` → `phase-6-core-services.md`) to make room for the new Phase 1 (Hardware Selection); step numbers, cross-references and anchors updated, no other content changes. |
 | 2026-10-19 | Fixed cross-references to Steps 6.8/6.9 (Syncthing, Memos) and to Phase 5 Step 5.6 (AdGuard Home install). |
 | 2026-10-19 | Moved the backup key off the server (paper + a non-self-hosted password manager, with the circular-dependency reason and an off-box recovery test); replaced the realistic master-password example with a placeholder; Vaultwarden is now backed up from a `sqlite3 .backup` copy; Step 6.12 rewritten: Immich database dump plus files, Memos and Syncthing guidance, a scheduled weekly `vzdump` job to `tank-backups` with 8 weeks kept, and a host-config backup. |
+| 2026-10-19 | Docker is installed from Docker's official apt repository with the Compose plugin (`docker compose` everywhere; the `version:` key removed from compose files); every image pinned to an exact tag checked on 2026-10-19; Immich rewritten on the official v3.3.3 compose (four containers, port 2283, `.env` with the database password, database on local disk, phone upload through the Immich app); Stirling-PDF compose updated to the current image and volumes; Syncthing hardened (global discovery off, fixed server address, Send Only camera folder); new Step 6.13 (updating, no Immich downgrades). |

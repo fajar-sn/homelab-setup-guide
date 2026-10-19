@@ -554,7 +554,7 @@ Which slot and bays are used, and how the drives are powered: Phase 1 Step 1.5
 | Component | Spec | Note |
 |---|---|---|
 | CPU | Intel Core i5-8500, 6C/6T, 3.0GHz | ✅ |
-| iGPU | Intel UHD 630 | QuickSync for Immich ✅ |
+| iGPU | Intel UHD 630 | QuickSync is available; Immich hardware acceleration is not configured in this guide |
 | RAM | 16GB DDR4-2666 UDIMM | Sufficient (D-27) |
 | RAM (later) | Stay at 16GB; plan 32GB only if the HAOS VM runs alongside heavier services | Optional (D-27) |
 | Virtualization | VT-x + VT-d | ✅ |
@@ -786,7 +786,7 @@ Traefik (code-first):
 # /opt/traefik/docker-compose.yml
 services:
   traefik:
-    image: traefik:v3
+    image: traefik:v3.7.15   # pinned; checked 2026-10-19
     container_name: traefik
     restart: unless-stopped
     command:
@@ -822,7 +822,7 @@ networks:
 # in Vaultwarden's docker-compose.yml — add labels block:
 services:
   vaultwarden:
-    image: vaultwarden/server:latest
+    image: vaultwarden/server:1.37.4   # pinned; checked 2026-10-19
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.vault.rule=Host(`vault.lan`)"
@@ -937,7 +937,7 @@ Total:                ~50–100MB RAM
 ├─────────────────────────────────────────────────────────────────┤
 │  Layer 3 — File sync backbone (Google Drive replacement)        │
 │  Syncthing :8384 (admin UI, LAN only)                          │
-│  Syncs: DCIM/ (photos for Immich) + ObsidianVault/ + Documents/│
+│  Syncs: ObsidianVault/ + Documents/ (photos use the Immich app)│
 │  E2E encrypted, no central server, works offline               │
 └─────────────────────────────────────────────────────────────────┘
 ```
@@ -946,7 +946,7 @@ Total:                ~50–100MB RAM
 ```bash
 # docker-compose.yml for Core Services LXC
 syncthing:
-  image: lscr.io/linuxserver/syncthing:latest
+  image: lscr.io/linuxserver/syncthing:v2.1.6-ls232   # pinned; checked 2026-10-19
   container_name: syncthing
   environment:
     - PUID=1000
@@ -1485,8 +1485,8 @@ Post-install:
 [ ] Deploy Syncthing (file sync from phone/devices to server)
     Port: 8384 (admin UI — restrict to LAN only in Traefik/firewall)
     Install Syncthing on Android: F-Droid or Play Store
-    Add your server as a device → share DCIM/ folder
-    → Immich can ingest from /data/syncthing/DCIM/ automatically
+    Add your server as a device → share the folders you want synced
+    → Photos are uploaded with the Immich mobile app, not through Syncthing
     Also sync: ObsidianVault/ folder for note-taking
 
 [ ] Deploy Memos (quick notes — Google Keep replacement)
@@ -2106,3 +2106,4 @@ VPS:            Hetzner Singapore (~€3.29/month) — Phase 12
 | 2026-10-19 | Storage plan moved to host-side ZFS (owner decisions D-13, D-27, D-03, D-25): §14 rewritten as a runbook (pre-flight, burn-in, pool creation, NFS/Samba, alerts, scrub, replacement, retirement wipe); TrueNAS VM, Stage A/B and the 32 GB RAM requirement removed from the compromises section, §§4–8, §§12–15 and the cheat sheet; §15 Priorities 2–4 now say the drives, HBA and cable are already bought. |
 | 2026-10-19 | Backup priorities: the vzdump line now points at the scheduled `tank-backups` job; the restic quickstart notes that the database must be backed up from a `sqlite3 .backup` copy. |
 | 2026-10-19 | IoT VLAN firewall rewritten as the owner-chosen "middle option" (DNS/NTP and Home Assistant ports, block the RFC1918 alias, then allow the internet) with build steps and an explicit note that it is not FUTO-style default deny; Home Assistant now uses a DHCP reservation and its IP address (not the `.local` name), no Tailscale add-on, and the "FUTO-aligned" label was replaced by an accurate comparison. |
+| 2026-10-19 | Compose snippets pinned to exact image tags (Traefik, Vaultwarden, Syncthing); photos now go to Immich through its mobile app, so Syncthing no longer carries DCIM; the iGPU row no longer implies Immich acceleration is configured. |

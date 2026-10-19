@@ -95,7 +95,7 @@ Traefik reads services.yml → forwards to CT101 Docker service
 | Service | Technology | Purpose |
 |---|---|---|
 | Password manager | **Vaultwarden** | Self-hosted Bitwarden-compatible server |
-| Photo management | **Immich** | Google Photos replacement; Intel QuickSync ML |
+| Photo management | **Immich** | Google Photos replacement; phones upload with the Immich app (hardware acceleration not configured) |
 | PDF tools | **Stirling-PDF** | Merge, split, convert PDFs |
 | Uptime monitor | **Uptime Kuma** | Service health checks with Telegram alerts |
 | File sync | **Syncthing** | P2P encrypted sync: phone/laptop → server (Google Drive replacement) |
@@ -282,7 +282,7 @@ ssh root@192.168.5.101
 docker ps
 ```
 
-All containers (`portainer`, `vaultwarden`, `immich_server`, `immich_postgres`, `immich_redis`, `stirling-pdf`, `uptime-kuma`, `syncthing`, `memos`) should show `Up`. If Docker itself failed to start:
+All containers (`portainer`, `vaultwarden`, `immich_server`, `immich_machine_learning`, `immich_postgres`, `immich_redis`, `stirling-pdf`, `uptime-kuma`, `syncthing`, `memos`) should show `Up`. If Docker itself failed to start:
 
 ```bash
 systemctl start docker
@@ -359,6 +359,7 @@ All secrets are stored in `.env` files on the server, never in committed files. 
 |---|---|---|---|
 | `/opt/traefik/.env` | `/opt/traefik/.env.example` | Phase 5 | `CLOUDFLARE_API_TOKEN` |
 | `/opt/vaultwarden/.env` | `/opt/vaultwarden/.env.example` | Phase 6 | `ADMIN_TOKEN` (argon2id hash) |
+| `/opt/immich/.env` | `/opt/immich/.env.example` | Phase 6 | `IMMICH_VERSION`, `DB_PASSWORD`, `UPLOAD_LOCATION`, `DB_DATA_LOCATION` (plus `TZ`, `DB_USERNAME`, `DB_DATABASE_NAME`) |
 | `/etc/restic-b2.env` | `/opt/vaultwarden/restic-b2.env.example` | Phase 6 | `B2_ACCOUNT_ID`, `B2_ACCOUNT_KEY`, `RESTIC_PASSWORD` — keep an off-box copy (paper + a password manager that is not self-hosted), see Phase 6 Step 6.4.5 |
 
 **Rules that apply to all `.env` files:**
@@ -464,3 +465,4 @@ _To be filled in after the FUTO audit — each row will list the topic, what FUT
 | 2026-10-19 | Phase 1 (Hardware Selection) written from decided choices; its status is now Draft (some facts TBD). |
 | 2026-10-19 | Storage plan moved to host-side ZFS: replaced the TrueNAS Scale VM row, the Stage A/B table, the 32 GB RAM requirement and the WD Red/SATA-card hardware list with the installed hardware and a status table; linked the new §14 runbook. |
 | 2026-10-19 | Updated the `vzdump` row (scheduled weekly job to the ZFS pool) and the restic `.env` row (off-box key copy). |
+| 2026-10-19 | Immich now described as four containers with phone upload through the Immich app (no hardware acceleration claim); added the Immich `.env` row to the conventions table. |

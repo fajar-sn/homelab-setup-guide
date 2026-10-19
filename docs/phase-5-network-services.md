@@ -364,7 +364,21 @@ pct status 100
 
 Everything else stays the same.
 
-#### 5.5.2: Start Container 101
+#### 5.5.2: Enable Nesting and keyctl (Docker needs both)
+
+Docker runs inside this unprivileged container, which needs two container features turned on. From the Proxmox host shell (the `pct set` option is from [pct(1)](https://pve.proxmox.com/pve-docs/pct.1.html); the GUI route is container → **Options** → **Features**, an UI path not confirmed in the pages read):
+
+```bash
+pct set 101 --features keyctl=1,nesting=1
+pct reboot 101        # restart so the features apply (whether a running container picks them up is not confirmed)
+```
+
+- **`nesting`** exposes `procfs` and `sysfs` so nested containers (Docker) work; **`keyctl`** enables the keyctl syscalls and is for unprivileged containers (pct(1)).
+- **Security note:** unprivileged is Proxmox's default and the safer choice, and Proxmox supports unprivileged + nesting. pct(1) warns that nesting "should be carefully considered" because it exposes kernel interfaces normally hidden from containers. For maximum isolation, Proxmox's own container documentation recommends running Docker inside a VM instead.
+- **CT100 needs the same** (Traefik runs in Docker there, Step 5.8): `pct set 100 --features keyctl=1,nesting=1` before you install Docker in it.
+- The check that it works is in Phase 6 Step 6.1: `docker run --rm hello-world` must succeed inside the container.
+
+#### 5.5.3: Start Container 101
 
 ```bash
 pct status 101
@@ -595,19 +609,39 @@ SSH into container 100:
 ssh root@192.168.5.100
 ```
 
-Install Docker:
+> Enable `nesting` and `keyctl` on CT100 first — see [Step 5.5.2](#552-enable-nesting-and-keyctl-docker-needs-both).
+
+Install Docker from Docker's official apt repository:
 
 ```bash
-apt update && apt install -y docker.io docker-compose
-systemctl enable docker
-systemctl start docker
+apt update
+apt install -y ca-certificates curl
+install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+chmod a+r /etc/apt/keyrings/docker.asc
+
+tee /etc/apt/sources.list.d/docker.sources <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/debian
+Suites: $(. /etc/os-release && echo "$VERSION_CODENAME")
+Components: stable
+Architectures: $(dpkg --print-architecture)
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+
+apt update
+apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+systemctl enable --now docker
 ```
+
+> These are the commands from Docker's own page ([Install Docker Engine on Debian](https://docs.docker.com/engine/install/debian/), read 2026-10-19; `sudo` dropped because you are root in the container). It supports Debian 12 (bookworm) and 13. The Compose plugin gives you `docker compose` (Compose v2) — use that, not the old `docker-compose` command. Docker's page warns that ports published by Docker bypass `ufw`/`firewalld` rules, so do not rely on a container-level firewall to hide a published port.
 
 #### 5.8.2: Verify Docker Works
 
 ```bash
 docker --version
-docker run hello-world
+docker compose version
+docker run --rm hello-world
 ```
 
 **Expected:** Container runs and prints "Hello from Docker!"
@@ -668,7 +702,8 @@ Create `/opt/traefik/docker-compose.yml`:
 cat > docker-compose.yml << 'EOF'
 services:
   traefik:
-    image: traefik:v3
+    # Pinned to an exact release. Latest release when written: v3.7.15 (checked 2026-10-19, github.com/traefik/traefik/releases)
+    image: traefik:v3.7.15
     container_name: traefik
     restart: unless-stopped
     command:
@@ -734,7 +769,7 @@ EOF
 #### 5.8.6: Start Traefik
 
 ```bash
-docker-compose up -d
+docker compose up -d
 docker logs traefik
 ```
 
@@ -906,3 +941,4 @@ See: [phase-6-core-services.md](phase-6-core-services.md)
 | 2026-10-19 | Renumbered from Phase 3 to Phase 5 (file renamed `phase-3-network-services.md` → `phase-5-network-services.md`) to make room for the new Phase 1 (Hardware Selection); step numbers, cross-references and anchors updated, no other content changes. |
 | 2026-10-19 | Fixed two cross-references: "Skip to Step 5.1.3" (there is no 5.1.4) and the `services.yml` pointer (now Phase 6 Step 6.10). |
 | 2026-10-19 | Containers inherit the host's DNS (OPNsense) instead of Google Public DNS; removed the IoT subnet from the Traefik `lan-only` allowlist and warned against adding it. |
+| 2026-10-19 | Added Step 5.5.2 (enable `nesting` and `keyctl` for the Docker containers, with a security note; old 5.5.2 is now 5.5.3); Docker is installed from Docker's official apt repository with the Compose plugin; `docker compose` replaces `docker-compose`; Traefik image pinned to an exact tag. |
