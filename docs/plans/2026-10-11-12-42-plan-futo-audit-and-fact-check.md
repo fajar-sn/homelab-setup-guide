@@ -388,7 +388,7 @@ Internal inconsistencies found along the way. These do not need a FUTO conflict 
 
 ## 12. Decision Register
 
-Every FUTO conflict needs the owner's decision (fix / accept / defer). **All items are Open.** "Recommendation" is the author's opinion with reasoning; "Updated by fact-check" notes changes since first presented.
+Every FUTO conflict needs the owner's decision (fix / accept / defer). **Statuses as of 2026-10-19 are in the table below the register** (the register itself is the original text). "Recommendation" is the author's opinion with reasoning; "Updated by fact-check" notes changes since first presented.
 
 | ID | Decision | FUTO / evidence | Options | Recommendation | Updated by fact-check |
 |---|---|---|---|---|---|
@@ -422,6 +422,23 @@ Every FUTO conflict needs the owner's decision (fix / accept / defer). **All ite
 | D-28 | Server network = OPT1 (`192.168.6.0/24`), not LAN (§16.2) | LAN is used by the TP-Link mesh (owner) | — | **Decided by owner (2026-10-11):** make the host's move to OPT1 permanent, static IP. Proposed address `192.168.6.10/24`, gateway `192.168.6.1` (outside the DHCP pool `.150–.254`); exact address awaiting owner confirmation | New finding; implications in §16.2 |
 | D-29 | OPT1 firewall rule shape | FUTO: trusted/untrusted, default deny + allow-list | Keep "allow OPT1 net → any" (`phase-0:343-354`) / restrict OPT1→LAN (mesh) | Open — the doc's rule lets servers reach the mesh LAN; consider blocking OPT1→LAN except what's needed | New |
 | D-30 | Docs rewrite scope for the new subnet | ~360 references to `192.168.5.x` across 8 files (§16.2) | Case-by-case rewrite / leave and add an override note | Case-by-case: only server-side hosts move; OPNsense LAN (`192.168.5.1`) and mesh clients stay | Proposed; owner has not approved the rewrite |
+
+
+### Status after the docs fixes (2026-10-19)
+
+The work order [`2026-10-19-17-20-plan-docs-fixes-work-order.md`](2026-10-19-17-20-plan-docs-fixes-work-order.md) was executed on `main` (not pushed). Commits: Task 1 `a367a4a`/`7be6c18`, Task 2 `ba942bd`, Task 3 `f4a44ee`, Task 4 `ad9f900`, Task 5 `5e6eced`, Task 6 `de679b5`, Task 7 `74a82f2`.
+
+| Status | IDs | Where |
+|---|---|---|
+| **Done** | D-13, D-27, D-14, D-03 (option A), D-25, D-04, D-06 | Task 1 (host-side ZFS, 16 GB, no encryption + wipe procedure, alerts and NFS scope in design doc §14) |
+| **Done** | D-01, D-22, D-23 | Task 2 (off-box key, scheduled vzdump, consistent DB backups) |
+| **Done** | D-12, D-15, D-05, D-11 | Task 3 (DNS via OPNsense, Tailscale ACL baseline, IoT middle option, HA addressing) |
+| **Done** | D-10, D-07, D-08, D-21, D-09 | Task 4 (Docker, pinned images, Immich on the release compose with app upload, Syncthing) |
+| **Done** | D-28, D-30, D-29 | Task 5 (server subnet `192.168.6.x`; owner kept "allow OPT1 net → any", recorded as a deviation) |
+| **Done** | D-17, D-16, D-02 | Task 6 (OpenVPN removed; Cloudflare Tunnel relabelled optional; Vaultwarden kept alongside a hosted manager) |
+| **Open** | D-18, D-19, D-20, D-24, D-26 | Owner's decision or test still pending (D-20 DHCP service, D-24 restic/Object Lock test, D-26 scope and mail relay) |
+
+Deviations accepted from these decisions are recorded in README's "Deviations from FUTO" table (`74a82f2` and the follow-up row).
 
 ---
 

@@ -453,6 +453,7 @@ Each row: the topic, what FUTO does, what this guide does instead, and why. The 
 | Reverse proxy | nginx as a reverse proxy where a service needs one (its Frigate example) | Traefik, with routes in a file on CT100 | Product swap: one proxy for every service, with Let's Encrypt certificates through the Cloudflare DNS challenge. |
 | Password manager | Says self-hosting a password manager "is a bad idea" and walks through the official Bitwarden server | Self-hosted Vaultwarden **and** a hosted password manager (D-02) | Vaultwarden is lighter and works with the Bitwarden clients. The hosted manager holds the restic password, the B2 key and the vault master password off the server, which removes the circular dependency FUTO warns about. |
 | IoT firewall | Default deny with an allow-list (*audit* A21/A22) | Allow DNS/NTP and the Home Assistant ports, block every private range, allow the internet (D-05) | Simpler to run. **Accepted cost:** a compromised IoT device can still send data out to the internet. |
+| Server network firewall | Trusted/untrusted networks, default deny with an allow-list (*audit* D-29) | Rule "allow OPT1 net → any" on the server network (Q-G), so the servers can reach the mesh LAN | Fewer rules to maintain. **Accepted cost:** a compromised server can reach LAN clients; restricting OPT1 → LAN is the next step. |
 | Immich photo model | Syncthing (send-only) into a read-only Immich external library — not the Immich app (*audit* C8) | The Immich mobile app uploads photos; Syncthing carries other files (D-09) | One moving part instead of Syncthing on every phone plus a library mount; albums and edits on external-library photos live only in Immich anyway; the database and files must be backed up together either way. |
 
 
@@ -477,3 +478,4 @@ Each row: the topic, what FUTO does, what this guide does instead, and why. The 
 | 2026-10-19 | Moved the Proxmox host and both containers to the OPT1 subnet (`192.168.6.10`, `.100`, `.101`); OPNsense's LAN address and the mesh stay on `192.168.5.x`; Tailscale routes now list both subnets. |
 | 2026-10-19 | The Backblaze B2 row now says Object Lock is planned and untested with restic. |
 | 2026-10-19 | Filled in the "Deviations from FUTO" table: host OS, Docker placement, encryption at rest, router and VPN, reverse proxy, password manager, IoT firewall and Immich photo model. |
+| 2026-10-19 | Added the "Server network firewall" row to the Deviations table (owner kept "allow OPT1 net → any"). |
