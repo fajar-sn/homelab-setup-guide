@@ -1,7 +1,7 @@
 # Home Server & Remote Access Setup Guide
 **Based on your situation: IndiHome CGNAT + HP EliteDesk 800 G4 SFF + OPNsense**
 **Stack: DevOps-grade homelab with CI/CD, monitoring, and cloud staging**
-**Current phase: NVMe-only (no HDD) — starter configuration**
+**Current phase: drives and HBA installed; the ZFS pool on the Proxmox host is not created yet (see §14)**
 
 **Created:** 2026-04-26 · **Last updated:** 2026-10-19 (see [Changelog](#changelog))
 
@@ -28,7 +28,9 @@
 
 ## ⚠️ NVMe-Only Compromises
 
-> Read this section first. These are the trade-offs you accept by running without HDD.
+> Read this section first. These are the trade-offs you accept until the ZFS pool exists.
+>
+> **Status 2026-10-19:** the two SAS drives and the HBA are installed, but no pool has been created. ZFS will run on the Proxmox host (no TrueNAS VM); the runbook is [§14](#14-hdd-migration-plan).
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
@@ -46,8 +48,8 @@
 │ No ZFS mirror           │ No automatic drive failure protection     │
 │                         │ No ZFS snapshots (Proxmox snapshots only) │
 ├─────────────────────────┼───────────────────────────────────────────┤
-│ No TrueNAS VM           │ No SMB/NFS shares to Windows/Mac natively │
-│                         │ Mitigation: skip for now, add with HDD    │
+│ No NAS shares yet       │ No SMB/NFS shares to Windows/Mac natively │
+│                         │ Mitigation: Samba/NFS on the host (§14.5) │
 ├─────────────────────────┼───────────────────────────────────────────┤
 │ No NAS file sharing     │ Cannot browse files from Windows Explorer │
 │                         │ or Mac Finder over the network            │
@@ -73,8 +75,8 @@
 ┌─────────────────────────────────────────────────────────────────┐
 │ Benefit                │ Detail                                  │
 ├────────────────────────┼─────────────────────────────────────────┤
-│ Save ~Rp 2,000,000+    │ Skip 2x 4TB HDD + enclosure + SATA card │
-│ No TrueNAS VM needed   │ Saves 8GB RAM → 16GB may be enough now  │
+│ (superseded)           │ The drives and HBA are already bought   │
+│ No NAS VM needed       │ No VM RAM cost → 16GB is enough (D-27)  │
 │ Simpler architecture   │ No PCIe passthrough, no ZFS pool setup  │
 │ Faster to start        │ Day 1 ready — no waiting for hardware   │
 │ Learn the stack first  │ Master Proxmox + services before adding │
@@ -82,14 +84,14 @@
 └────────────────────────┴─────────────────────────────────────────┘
 ```
 
-### RAM Situation Without TrueNAS
+### RAM Situation (no NAS VM)
 
 ```
 ┌─────────────────────────────────────────┬──────────┐
 │  Component                              │  RAM     │
 ├─────────────────────────────────────────┼──────────┤
 │  Proxmox OS                             │   2 GB   │
-│  ~~VM: TrueNAS Scale~~ (skipped)        │   0 GB   │
+│  NAS VM: none (ZFS runs on the host)    │   0 GB   │
 │  LXC: Core Services                     │   4 GB   │
 │  LXC: Dev & CI/CD  (SonarQube = 4GB)   │   6 GB   │
 │  LXC: Monitoring                        │   2 GB   │
@@ -100,12 +102,12 @@
 │  TOTAL                                  │  16 GB ✅ │
 └─────────────────────────────────────────┴──────────┘
 
-✅ 16GB is now workable — no TrueNAS VM frees 8GB.
+✅ 16GB is enough — there is no NAS VM (ZFS runs on the host).
 ⚠️ You CANNOT run all LXCs simultaneously at full load.
    Run Dev LXC and Monitoring LXC on-demand, not 24/7.
-   When HDD arrives and TrueNAS is added → upgrade to 32GB.
+   ZFS on the host also uses RAM for its ARC (see §14.3) — stay at 16GB until a need appears (D-27).
 ⚠️ Syncthing + Memos add ~100MB to Core LXC — negligible, 4GB budget unchanged.
-⚠️ Home Assistant HaOS VM needs 2–4GB → DO NOT add HA until RAM upgraded to 32GB.
+⚠️ Home Assistant HaOS VM needs 2–4GB → plan 32GB if it runs alongside the Dev/CI and Monitoring LXCs; 16GB is enough without them.
 ```
 
 ---
@@ -385,7 +387,7 @@ The Exploit — 3 steps:
 │  │  │  │ Total:            ~432 GB  ← fits in 500GB NVMe    │    │ │  │
 │  │  │  └────────────────────────────────────────────────────┘    │ │  │
 │  │  │                                                             │ │  │
-│  │  │  ~~TrueNAS VM~~ → SKIPPED (no HDD = no ZFS pool)          │ │  │
+│  │  │  NAS VM → none; ZFS runs on the Proxmox host (§14)        │ │  │
 │  │  └─────────────────────────────────────────────────────────────┘ │  │
 │  │                                                                   │  │
 │  │  ┌───────────────────────┐  ┌────────────────────────────────┐   │  │
@@ -461,11 +463,11 @@ The Exploit — 3 steps:
 │  TOTAL                            │  500 GB ✅          │
 └───────────────────────────────────┴─────────────────────┘
 
-⚠️  Immich limited to ~100GB without HDD
+⚠️  Immich limited to ~100GB until the ZFS pool exists
     = roughly 2–3 years of casual photos for 2 people
     = NOT enough for a full photo library migration
-    → Use Immich in NVMe phase for NEW photos only
-    → Migrate old library when HDD arrives
+    → Until the pool exists, use Immich for NEW photos only
+    → Migrate the old library once the pool is up (§14.10)
 ```
 
 ---
@@ -535,25 +537,17 @@ PHASE 12 (Sovereign VPS — WireGuard + Caddy)
 │  ┌─────────────┐  ┌──────────────┐  ┌────────────┐  │
 │  │ CPU         │  │ RAM Slots    │  │ M.2 2280   │  │
 │  │ i5-8500     │  │ 2x UDIMM     │  │ NVMe SSD   │  │
-│  │ 6C/6T       │  │ 16GB now     │  │ ← ALL data │  │
-│  │ UHD 630     │  │ 32GB later   │  │   goes here│  │
+│  │ 6C/6T       │  │ 16GB (stay)  │  │ ← OS and   │  │
+│  │ UHD 630     │  │              │  │   guests   │  │
 │  └─────────────┘  └──────────────┘  └────────────┘  │
 │                                                      │
-│  ┌─────────────────────┐  ┌────────────────────────┐ │
-│  │ PCIe x16 slot       │  │ 3.5" Drive Bay         │ │
-│  │ (unused)            │  │ ← EMPTY for now        │ │
-│  └─────────────────────┘  └────────────────────────┘ │
-│  ┌─────────────────────┐  ┌────────────────────────┐ │
-│  │ PCIe x1 slot        │  │ 2.5" Drive Cage        │ │
-│  │ ← EMPTY for now     │  │ ← EMPTY for now        │ │
-│  │ (SATA card later)   │  └────────────────────────┘ │
-│  └─────────────────────┘                             │
+│  PCIe slot : LSI SAS2008 HBA (low-profile cards only)│
+│  Drive bays: two 3.5" and one 2.5"                   │
+│  Data      : 2 x used 4 TB SAS drives on the HBA     │
 └──────────────────────────────────────────────────────┘
 
-When HDD arrives (future):
-PCIe x1 ← SATA card → External 2-Bay Enclosure
-                         ├── WD Red Plus 4TB
-                         └── WD Red Plus 4TB
+Data path: HBA → SFF-8087 to 2 x SFF-8482 breakout cable → 2 x 4 TB SAS → ZFS mirror "tank" on the Proxmox host (§14)
+Which slot and bays are used, and how the drives are powered: Phase 1 Step 1.5
 ```
 
 ### Confirmed Specs
@@ -561,8 +555,8 @@ PCIe x1 ← SATA card → External 2-Bay Enclosure
 |---|---|---|
 | CPU | Intel Core i5-8500, 6C/6T, 3.0GHz | ✅ |
 | iGPU | Intel UHD 630 | QuickSync for Immich ✅ |
-| RAM | 16GB DDR4-2666 UDIMM | Sufficient for NVMe phase |
-| RAM (future) | Upgrade to 32GB when HDD/TrueNAS added | Mandatory then |
+| RAM | 16GB DDR4-2666 UDIMM | Sufficient (D-27) |
+| RAM (later) | Stay at 16GB; plan 32GB only if the HAOS VM runs alongside heavier services | Optional (D-27) |
 | Virtualization | VT-x + VT-d | ✅ |
 | PSU | 250W | ✅ |
 
@@ -571,12 +565,16 @@ PCIe x1 ← SATA card → External 2-Bay Enclosure
 Power on → F10 → Advanced → Device Options
 → Enable Intel Virtualization Technology (VT-x)
 → Save and exit
-(VT-d not needed yet — no PCIe passthrough without HDD)
+(VT-d is not needed for the storage plan: no HBA passthrough — ZFS runs on the host, D-13)
 ```
 
 ---
 
 ## 6. Storage Planning
+
+> **Status 2026-10-19:** two used SAS drives and an HBA are installed. The plan is **one ZFS 2-way mirror named `tank`, created on the Proxmox host** — no TrueNAS VM, no HBA passthrough, no encryption. The step-by-step runbook (pre-flight, burn-in, pool creation, NFS/Samba, alerts, scrub, replacement, wipe) is [§14](#14-hdd-migration-plan).
+>
+> **Why not a TrueNAS VM:** TrueNAS's own hardware guide says virtualizing it "is not safe for regular deployment… when storing production or critical data" and is "intended only for use as a development environment" (as recorded in the audit §6.3). Host-side ZFS needs no VM.
 
 ### NVMe-Only Storage Rules
 
@@ -592,7 +590,7 @@ Power on → F10 → Advanced → Device Options
   │                                                    │
   │  3. Immich: new photos only                       │
   │     Don't import your full historical library yet │
-  │     Wait for HDD                                  │
+  │     Wait for the ZFS pool (§14)                   │
   │                                                    │
   │  4. Docker image cleanup: weekly                  │
   │     docker system prune -af --volumes             │
@@ -606,7 +604,7 @@ Power on → F10 → Advanced → Device Options
 ### Backup Strategy (Non-Negotiable on NVMe)
 
 ```
-No ZFS = no snapshots = offsite backup is your ONLY safety net.
+Until the ZFS pool exists there are no ZFS snapshots, and even with the mirror the offsite backup stays mandatory (a mirror does not protect against deletion, ransomware or fire).
 
 Tool:    restic  (NOT rclone — critical difference explained below)
 Backend: Backblaze B2 with Object Lock enabled
@@ -682,17 +680,17 @@ Cron (crontab -e):
 | | Ubuntu Server | TrueNAS Scale | Proxmox VE |
 |---|---|---|---|
 | Virtualization | ❌ Limited | ⚠️ Basic | ✅ Full hypervisor |
-| NAS capability | ❌ Manual | ✅ Excellent | ✅ Via TrueNAS VM (later) |
+| NAS capability | ❌ Manual | ✅ Excellent | ✅ ZFS + Samba/NFS on the host |
 | Dev/CI isolation | ⚠️ Docker only | ❌ Poor | ✅ Separate LXC per role |
 | Snapshot/rollback | ❌ | ✅ | ✅ |
-| Expandable later | ⚠️ | ⚠️ | ✅ Add TrueNAS VM when HDD arrives |
+| Expandable later | ⚠️ | ⚠️ | ✅ ZFS pool on the host (§14) |
 
 ### Full Software Stack
 
 | Layer | Software | Status |
 |---|---|---|
 | Hypervisor | Proxmox VE | ✅ Install now |
-| Storage VM | ~~TrueNAS Scale~~ | ⏳ Add when HDD arrives |
+| Storage | ZFS on the Proxmox host (no storage VM) | ⏳ After pre-flight and burn-in (§14) |
 | Container UI | Portainer | ✅ Install now |
 | Photos | Immich | ✅ Install now (new photos only) |
 | Password manager | Vaultwarden | ✅ Install now + backup immediately |
@@ -712,13 +710,13 @@ Cron (crontab -e):
 | Remote (Phase 2) | Tailscale | ✅ Install now |
 | Public URLs | Cloudflare Tunnel | ✅ Install now |
 | Remote (Phase 12) | WireGuard on VPS | ⏳ Month 3–6 |
-| SMB/NFS shares | ~~TrueNAS~~ | ⏳ Add when HDD arrives |
+| SMB/NFS shares | Samba + NFS on the Proxmox host | ⏳ After the pool exists (§14.5) |
 | File sync | Syncthing | ✅ Install now — phone/device → server sync, replaces Google Drive |
 | Quick notes | Memos | ✅ Install now — Google Keep replacement (~50MB RAM) |
 | Knowledge mgmt | Obsidian (client) + Syncthing | ✅ Zero server RAM — sync Obsidian vault via Syncthing |
-| Home automation | Home Assistant (HaOS VM) | ⏳ After RAM upgrade to 32GB + IoT VLAN setup |
-| Office suite | OnlyOffice | ⏳ After RAM upgrade — run on-demand, not 24/7 |
-| File sharing (LAN) | Samba | ⏳ Add when HDD arrives — serve files from ZFS pool |
+| Home automation | Home Assistant (HaOS VM) | ⏳ After the IoT VLAN setup (16GB is enough alone; plan 32GB if it runs with heavier services) |
+| Office suite | OnlyOffice | ⏳ Run on-demand, not 24/7 — plan 32GB if it runs alongside the HAOS VM and heavier services |
+| File sharing (LAN) | Samba | ⏳ After the pool exists — serve files from the ZFS pool (§14.5) |
 | IoT network isolation | OPNsense VLAN + managed switch | ⏳ Before Home Assistant — mandatory security step |
 | System alerts | Grafana → Telegram bot + Email | ✅ Set up in Phase 9 monitoring |
 
@@ -751,9 +749,9 @@ Cron (crontab -e):
 | **Syncthing** | ✅ Add | ~50MB RAM idle. P2P encrypted file sync (phone → server). Replaces Google Drive/iCloud for files. BSD-licensed, no central server |
 | **Memos** | ✅ Add | ~50MB RAM. Google Keep replacement. Docker-native, clean UI, active development. No heavy stack |
 | **Obsidian** | ✅ Client-only | PKM/markdown notes on your devices. Sync vault folder via Syncthing — zero server RAM cost |
-| **Home Assistant** | ⏳ After 32GB RAM | HaOS VM (2–4GB). Home automation standard. IoT VLAN + managed switch required first |
-| **OnlyOffice** | ⏳ After 32GB RAM | Run on-demand. 2–4GB RAM. Google Docs/Sheets replacement. Not urgent |
-| **Samba** | ⏳ With HDD Stage A | SMB file sharing from ZFS pool. Not useful without significant storage capacity |
+| **Home Assistant** | ⏳ After the IoT VLAN | HaOS VM (2–4GB; plan 32GB RAM if it runs with heavier services). Home automation standard. IoT VLAN + managed switch required first |
+| **OnlyOffice** | ⏳ On-demand | Run on-demand (plan 32GB RAM if it runs alongside the HAOS VM). 2–4GB RAM. Google Docs/Sheets replacement. Not urgent |
+| **Samba** | ⏳ After the pool exists | SMB file sharing from the ZFS pool, served from the Proxmox host (§14.5) |
 | **Nextcloud (full)** | ❌ Skip | Too heavy (~1.5GB RAM) for notes-only use. Use Memos + Obsidian instead |
 | **Bitwarden (official)** | ❌ Skip | Vaultwarden IS the Bitwarden server — all official Bitwarden clients connect to it natively |
 
@@ -1347,11 +1345,11 @@ WiFi SSIDs:
   New Omada EAP225/EAP610 (dedicated AP)  → VLAN 10 (IoT)     — smart devices only
 ```
 
-### Home Assistant Setup (after 32GB RAM + IoT VLAN done)
+### Home Assistant Setup (after the IoT VLAN is done)
 
 ```
 Verification before installing HA:
-  [ ] RAM = 32GB installed
+  [ ] RAM headroom checked (16GB is enough alone; plan 32GB if the VM runs with heavier services)
   [ ] Managed switch in place, VLAN tagging working
   [ ] IoT SSID exists and IoT devices cannot ping 192.168.5.10
   [ ] OPNsense VLAN 10 firewall rules verified
@@ -1593,8 +1591,8 @@ Post-install:
    If you have no IoT devices, skip entirely — there is nothing to isolate.
 
    Prerequisite order:
-     RAM upgrade (32GB) → buy IoT hardware + switch/AP → configure VLAN → install Home Assistant
-   All three steps are blocked by the RAM upgrade anyway, so they arrive together.
+     buy IoT hardware + switch/AP → configure VLAN → install Home Assistant
+   RAM: 16GB is enough alone; plan 32GB if the HAOS VM runs with heavier services.
 
 --- Optional now: Pre-configure OPNsense (no hardware required) ---
 [ ] Configure VLANs in OPNsense (do anytime, costs nothing):
@@ -1634,7 +1632,7 @@ Post-install:
     From your laptop: ping 192.168.50.x IoT device → should work
     From IoT device: ping 8.8.8.8 → should work (internet access)
 
---- Then install Home Assistant (RAM must be 32GB) ---
+--- Then install Home Assistant (16GB is enough alone; plan 32GB with heavier services) ---
 [ ] Download HaOS QCOW2 → create Proxmox VM (see Section 12 for full steps)
 [ ] Access http://homeassistant.local:8123
 [ ] Install integrations for your smart devices
@@ -1644,438 +1642,277 @@ Post-install:
 
 ## 14. HDD Migration Plan
 
-> You can buy HDDs one at a time. All paths lead to the same final state.
-> Follow Stage A when the 1st HDD arrives, Stage B when the 2nd arrives.
+> **Status (2026-10-19):** the two used SAS drives and the HBA are installed (see [Phase 1 Step 1.5](phase-1-hardware-selection.md#step-15-your-actual-build)). **No pool exists yet and nothing below has been run.** ZFS runs on the **Proxmox host** — there is no TrueNAS VM and no HBA passthrough. Anything marked ⚠️ **DESTRUCTIVE** erases data and comes only after the pre-flight and burn-in sections.
+>
+> **Sources** used for this section: OpenZFS man pages `zpoolprops(7)`, `zpool-create(8)`, `zfsprops(7)`, `zed(8)`, `zpool-scrub(8)`, `zpool-replace(8)`; the [Proxmox ZFS on Linux wiki](https://pve.proxmox.com/wiki/ZFS_on_Linux); `smartd.conf(5)`; `sg_format(8)` and `sg_sanitize(8)` (sg3_utils); `exports(5)`; the [Proxmox Linux Container wiki](https://pve.proxmox.com/wiki/Linux_Container) (bind mounts). Where a flag or value was not on those pages, the text says **not confirmed**.
 
-### Migration Path Overview
+### Decisions this runbook follows
 
-```
-Stage 0 (current)    Stage A (1st HDD)         Stage B (2nd HDD)
-NVMe only        →   Single-disk ZFS        →   ZFS mirror (full protection)
-No TrueNAS           TrueNAS VM added           Mirror completed
-16GB RAM OK          32GB RAM REQUIRED          32GB RAM (no change)
-B2 backup MUST       B2 backup still MUST       B2 backup still recommended
-Immich: new only     Full library now           Full library confirmed
-Prometheus: 30d      Prometheus: 90d            Prometheus: 1 year
-```
+| Topic | Decision |
+|---|---|
+| Where ZFS runs | On the Proxmox host; Samba and NFS are served from the host. No storage VM. |
+| Pool layout | One 2-way **mirror** of both installed drives, created from the start (no single-disk stage). |
+| Encryption | **None.** A drive-retirement wipe procedure replaces it (§14.9). A failed drive cannot be wiped — that is the accepted cost. |
+| RAM | Stay at 16 GB. See the ARC note in §14.3. |
+| Offsite backup | Still mandatory (restic → Backblaze B2). A mirror protects against one failed drive, not against deletion, ransomware or fire. |
 
-### What Changes at Each Stage
-
-```
-┌─────────────────────────────┬──────────────────────────────┬──────────────────────────────┐
-│  Stage 0 (NVMe only)        │  Stage A (1st HDD)           │  Stage B (2nd HDD)           │
-├─────────────────────────────┼──────────────────────────────┼──────────────────────────────┤
-│  No TrueNAS VM              │  TrueNAS Scale VM added      │  No VM change                │
-│  Data on NVMe               │  Data migrated to ZFS        │  Data already on ZFS         │
-│  No SMB shares              │  SMB shares available        │  SMB shares working          │
-│  No ZFS snapshots           │  ZFS checksums only ⚠️        │  ZFS mirror + snapshots ✅   │
-│  No redundancy              │  No redundancy yet ⚠️         │  Full redundancy ✅           │
-│  B2 backup CRITICAL         │  B2 backup still MUST        │  B2 backup: relax frequency  │
-│  16GB RAM OK                │  32GB RAM REQUIRED           │  32GB RAM (no change)        │
-│  Immich: new photos only    │  Import full library now     │  Full library confirmed      │
-│  Prometheus: 30d max        │  Prometheus: 90d             │  Prometheus: 1 year          │
-└─────────────────────────────┴──────────────────────────────┴──────────────────────────────┘
-```
+**Why not a TrueNAS VM** (TrueNAS hardware guide, as recorded in the audit §6.3): virtualizing TrueNAS "is not safe for regular deployment… when storing production or critical data" and is "intended only for use as a development environment". It also lists 8 GB as the minimum RAM. Host-side ZFS needs no VM and, with a mirror on both drives, nothing is passed through.
 
 ---
 
-### Stage A — 1st HDD Added (Single-Disk ZFS)
+### 14.1 Pre-flight (read-only)
 
-> ⚠️ ZFS gives you data integrity checksums but NO redundancy yet.
-> B2 offsite backup remains mandatory through all of Stage A.
-
-#### Hardware to Buy (Stage A)
-```
-[ ] 32GB DDR4-2666 UDIMM kit     — MANDATORY before TrueNAS VM
-[ ] 1x WD Red Plus 4TB CMR       — note the EXACT SKU (e.g., WD40EFPX)
-    Ask seller: "Apakah ini CMR atau SMR?"
-    If they don't know, don't buy.
-[ ] PCIe SATA card (x1)          — Rp 100,000–200,000
-[ ] External 2-bay HDD enclosure — SATA data+power (not USB), Rp 300,000–600,000
-    Buy 2-bay now even though only 1 drive — Bay 2 reserved for Stage B
-```
-
-#### Step 1: Hardware Installation
-```
-[ ] Power off HP EliteDesk
-[ ] Remove existing RAM, install 32GB kit (2x 16GB DDR4-2666 UDIMM)
-[ ] Install PCIe SATA card in PCIe x1 slot
-[ ] Connect 2-bay enclosure via SATA data + power cables from SATA card
-[ ] Install 1st WD Red Plus 4TB in Bay 1 — leave Bay 2 empty
-[ ] Power on → verify Proxmox boots normally
-[ ] Proxmox: Node → Disks — new 4TB drive should appear (e.g., /dev/sdb)
-```
-
-#### Step 2: Drive Health Check & Burn-In
-
-> Run before creating the ZFS pool.
-> **Do not skip on used drives** — `badblocks` surfaces latent sector failures that SMART alone misses.
-
-> ⚠️ `badblocks -w` is **destructive** — it erases all data on the drive.
-> The drive must be empty. This is intentional: burn-in runs before the ZFS pool exists.
+Run on the Proxmox host. The host needs internet access to install the tools: `apt install -y smartmontools sg3-utils tmux fio`.
 
 ```bash
-# Install required tools on the Proxmox host
-apt install smartmontools tmux fio
-# badblocks is part of e2fsprogs — already present on Proxmox
+lspci -nn | grep -i -E 'sas|lsi|broadcom'      # HBA present
+dmesg | grep -i mpt2sas                        # firmware / capabilities line (IT vs IR, see Phase 1 Step 1.4)
+lsblk -d -o NAME,SIZE,MODEL,TRAN,ROTA          # both drives visible individually
+lsblk -f                                       # existing signatures
+wipefs -n /dev/sda; wipefs -n /dev/sdb         # -n = dry run, erases nothing
+sg_readcap -l /dev/sda; sg_readcap -l /dev/sdb # PROT_EN and block length
+smartctl -x /dev/sda; smartctl -x /dev/sdb     # SMART baseline — save the output
 ```
 
-**2a — Re-run Extended SMART Self-Test**
+**Gates — all must be true before anything below:**
+- The HBA is in **IT mode** (Phase 1 Step 1.4 explains how to tell and what is only community-documented).
+- `sg_readcap -l` shows **`prot_en=0`** and a **512-byte** logical block length for both drives. *(Recorded on 2026-10-19: both drives passed.)* If a drive ever shows `prot_en=1`, **stop**: `sg_format` re-formats the whole drive and destroys its data. The Seagate manual records about 7.6 h for the format without verify and 15.3 h with verify — *for the ST4000NM0023; these drives identify as `DKS2E-H4R0SS`, so the figure may not apply.* Per `sg_format(8)`, interrupting a format can leave the drive "format corrupt".
+- Both drives currently show four partitions each with no recognised signature. **Decide that nothing on them is wanted** before §14.2 or §14.3 overwrites them.
+- The SMART baseline is saved: health status, **grown defect list**, **uncorrected errors**, **power-on hours**. Recorded owner-reported on 2026-10-19: about 55,540 hours each; one drive with 2 grown defects, the other 0.
 
-> Re-run now that the drive is seated and has been powered on for several hours.
-> Temperature-dependent defects sometimes only appear during actual operation.
+---
+
+### 14.2 Burn-in plan (the owner agrees before running)
+
+> Run only after §14.1 and only on drives whose contents you have decided to lose.
+> ⚠️ `badblocks -w` is **DESTRUCTIVE**: it overwrites every sector. The original guide's time estimate is 8–16 hours for a 4 TB drive (**not verified** for these SAS drives). Plan overnight, one tmux window per drive.
+
+Use `/dev/disk/by-id/` names, not `/dev/sdX`, so a reboot cannot swap the drives under you. The two identifiers below are derived from `smartctl -i`'s "Logical Unit id" and are **not confirmed** — check them with `ls -l /dev/disk/by-id/`.
 
 ```bash
-# Confirm drive path
-lsblk -d -o NAME,TYPE,SIZE,ROTA,TRAN
-smartctl -t long /dev/sdb        # replace with your actual drive path
-
-# Wait 60–90 minutes, then check:
-smartctl -l selftest /dev/sdb
-# Must show: Completed without error
+DRIVE_A=/dev/disk/by-id/wwn-0x5000c500589d18df    # sda at the time of writing
+DRIVE_B=/dev/disk/by-id/wwn-0x5000c50058c33eff    # sdb at the time of writing
 ```
 
-**2b — Full Surface Scan (badblocks)**
-
-> Writes 4 byte patterns to every sector, verifies each pass.
-> Takes **8–16 hours** for a 4TB HDD. Plan overnight.
+**2a — Extended SMART self-test** (re-run now that the drives are seated and warm)
 
 ```bash
-# Run inside tmux so it survives SSH disconnection
-tmux new -s burnin
-
-# -w = write mode (4 passes, destructive)  -s = show progress  -v = verbose
-# Replace /dev/sdb with your actual drive path
-badblocks -wsv /dev/sdb 2>&1 | tee /root/badblocks-sdb-$(date +%Y%m%d).log
-
-# Detach from tmux (keeps running):  Ctrl-B then D
-# Reattach later:                    tmux attach -t burnin
+smartctl -t long "$DRIVE_A"; smartctl -t long "$DRIVE_B"
+# later:
+smartctl -l selftest "$DRIVE_A"      # expect: Completed without error
 ```
 
-Expected final line when complete:
-```
-Pass completed, 0 bad blocks found.
-```
-
-If badblocks reports **any** bad blocks → **do not use this drive**. Return it to the seller.
-
-**2c — Monitor Temperature During Burn-In**
+**2b — Full surface scan** ⚠️ DESTRUCTIVE
 
 ```bash
-# Run in a separate terminal while burn-in is in progress
-watch -n 60 "smartctl -A /dev/sdb | grep -i temp"
-# Safe range: 30–55°C under sustained write load
-# If ≥ 58°C → pause burn-in, improve enclosure ventilation, then retry
+tmux new -s burnin-a
+badblocks -wsv "$DRIVE_A" 2>&1 | tee /root/badblocks-a-$(date +%Y%m%d).log
+# detach: Ctrl-B then D   |   reattach: tmux attach -t burnin-a
 ```
 
-**2d — Throughput Sanity Check (fio)**
+Expected final line: `Pass completed, 0 bad blocks found.` Any bad block → do not use that drive. Block-size options for `badblocks` are **not confirmed** here — read `badblocks(8)` before relying on the default.
+
+**2c — Temperature while it runs** (thresholds are the original guide's, **not verified** against the drive manual)
 
 ```bash
-# Sequential read — confirms drive performs within expected range
+watch -n 60 "smartctl -A $DRIVE_A | grep -i temp"     # original guide: 30–55 °C normal; pause at ≥ 58 °C
+```
+
+**2d — Throughput check (read-only)**
+
+```bash
 fio --name=seqread --rw=read --direct=1 --ioengine=libaio \
     --bs=1M --numjobs=1 --size=10G --runtime=60 \
-    --group_reporting --filename=/dev/sdb
-# Expected 7200rpm SAS/SATA HDD: 150–250 MB/s
-# If < 80 MB/s → suspect bad cable, enclosure issue, or drive problem
+    --group_reporting --filename="$DRIVE_A"
+# original guide: 150–250 MB/s expected for a 7200 rpm drive, investigate below 80 MB/s (not verified)
 ```
 
-**2e — Post-Burn-In SMART Check**
+**2e — Post-burn-in SMART**
 
 ```bash
-smartctl --all /dev/sdb | grep -E "Health Status|grown defect|uncorrected"
-# Must still show:
-#   SMART Health Status: OK
-#   Elements in grown defect list: (same or minimally higher than before)
-#   uncorrected errors:             0
+smartctl -x "$DRIVE_A" | grep -i -E 'health status|grown defect|uncorrected'
 ```
 
-**Burn-In Gate — all 5 must pass before Step 3:**
+**Burn-in gate — all must pass before §14.3, for both drives:**
 ```
-[ ] Extended SMART self-test:    Completed without error
-[ ] badblocks:                   0 bad blocks found
-[ ] Temperature:                 stayed ≤ 55°C throughout sustained write
-[ ] Throughput:                  ≥ 80 MB/s sequential read
-[ ] Post-burn-in SMART:          Health OK, uncorrected errors = 0
-
-If badblocks finds bad blocks → return the drive. Do not build a ZFS pool on it.
-```
-
-#### Step 3: Enable VT-d in BIOS
-```
-[ ] Reboot → F10 → Advanced → Device Options
-[ ] Enable VT-d (Intel Virtualization Technology for Directed I/O)
-[ ] Save and exit
-    Needed for: PCIe passthrough of SATA card → TrueNAS VM
-```
-
-#### Step 4: Create TrueNAS Scale VM in Proxmox
-```
-[ ] Download TrueNAS Scale ISO → upload to Proxmox local storage
-[ ] Proxmox UI → Create VM:
-    Name:    truenas
-    CPU:     2 cores
-    RAM:     8192 MB
-    Disk:    32 GB on NVMe (TrueNAS OS boot disk only)
-    Network: vmbr0 (same bridge as LXCs)
-[ ] VM → Hardware → Add → PCI Device
-    Select the SATA controller card (NOT the onboard SATA)
-    Enable: All Functions, ROM-Bar, Primary GPU: No
-[ ] Boot TrueNAS VM → complete installer → set admin password
-[ ] Set static IP: 192.168.5.11 (or next available)
-[ ] Access TrueNAS UI: http://192.168.5.11
-```
-
-#### Step 5: Create Single-Disk ZFS Pool
-```
-[ ] TrueNAS UI → Storage → Create Pool
-    Name:   tank
-    Layout: Stripe (single disk — intentional, mirror added in Stage B)
-    Disk:   select the 4TB WD Red Plus
-    ⚠️ Stripe = no redundancy. This is expected at Stage A.
-
-[ ] Create datasets inside tank:
-    tank/immich
-    tank/vaultwarden
-    tank/sonarqube
-    tank/jenkins
-    tank/prometheus
-    tank/backups
-```
-
-#### Step 6: NFS Shares for LXC Access
-```
-[ ] TrueNAS UI → Sharing → NFS → Add (one share per dataset):
-    /mnt/tank/immich      → Networks: 192.168.5.0/24
-    /mnt/tank/vaultwarden → Networks: 192.168.5.0/24
-    /mnt/tank/sonarqube   → Networks: 192.168.5.0/24
-    /mnt/tank/jenkins     → Networks: 192.168.5.0/24
-    /mnt/tank/prometheus  → Networks: 192.168.5.0/24
-    /mnt/tank/backups     → Networks: 192.168.5.0/24
-[ ] Services → NFS → Start + Enable on boot
-```
-
-#### Step 7: Mount NFS Shares in Each LXC
-```
-In each LXC, add mounts to /etc/fstab:
-  192.168.5.11:/mnt/tank/immich      /opt/immich/library   nfs  defaults,_netdev  0  0
-  192.168.5.11:/mnt/tank/vaultwarden /opt/vaultwarden/data nfs  defaults,_netdev  0  0
-  (etc. for each service)
-
-Test before migrating data: mount -a && df -h
-Verify each mount appears before proceeding.
-```
-
-#### Step 8: Migrate Data (Service by Service)
-```
-⚠️ Verify B2 backup ran today BEFORE touching any service.
-
-[ ] Vaultwarden (Priority 1 — do first)
-    docker stop vaultwarden
-    rsync -av /opt/vaultwarden/data/ /mnt/tank/vaultwarden/
-    Edit docker-compose.yml: volume path → /mnt/tank/vaultwarden
-    docker start vaultwarden → verify login works ✅
-
-[ ] Immich
-    docker stop immich
-    rsync -av /opt/immich/library/ /mnt/tank/immich/
-    Edit docker-compose.yml: volume path → /mnt/tank/immich
-    docker start immich → verify photos visible ✅
-    Now: import full historical photo library (no longer limited)
-
-[ ] SonarQube + PostgreSQL
-    docker stop sonarqube postgresql
-    rsync -av /opt/sonarqube/ /mnt/tank/sonarqube/
-    Update volume paths → docker start postgresql sonarqube ✅
-
-[ ] Jenkins
-    docker stop jenkins
-    rsync -av /opt/jenkins/home/ /mnt/tank/jenkins/
-    Update volume path → docker start jenkins → verify pipelines ✅
-
-[ ] Prometheus
-    docker stop prometheus
-    rsync -av /opt/prometheus/data/ /mnt/tank/prometheus/
-    Update volume path
-    Update retention flag: --storage.tsdb.retention.time=90d
-    docker start prometheus → verify metrics flowing ✅
-```
-
-#### Step 9: Post-Migration Cleanup
-```
-[ ] Wait 24 hours — verify ALL services stable before cleanup
-[ ] Remove old data dirs from NVMe to reclaim space
-    (only after confirming NFS data is intact and services working)
-[ ] Update Proxmox backup target:
-    Datacenter → Storage → Add → NFS
-    Server: 192.168.5.11, Export: /mnt/tank/backups
-[ ] Run vzdump backup → verify it lands in tank/backups ✅
-[ ] Stage A complete ✅
-```
-
-#### Step 10: Set Up Samba File Sharing (from ZFS pool)
-```
-[ ] TrueNAS UI → Sharing → SMB → Add share:
-    Path: /mnt/tank/archive
-    Name: archive
-[ ] TrueNAS → Services → SMB → Start + Enable on boot
-[ ] Windows access:  \\192.168.5.11\archive
-[ ] macOS access:    smb://192.168.5.11/archive
-[ ] Remote access:   via Tailscale VPN only — NEVER expose SMB (port 445) to internet
-[ ] Add Syncthing on TrueNAS:
-    TrueNAS → Apps → Syncthing (or run in a jail)
-    Point to /mnt/tank/media for large file sync from devices
-```
-
-#### Step 11: Add Home Assistant VM (once RAM = 32GB + IoT VLAN done)
-```
-⚠️  Prerequisites — ALL must be true before continuing:
-    [ ] RAM upgraded to 32GB ✅
-    [ ] Managed switch (802.1Q VLAN) in place ✅
-    [ ] IoT VLAN (192.168.50.x) configured in OPNsense ✅
-    [ ] IoT devices cannot ping 192.168.5.10 ✅
-    [ ] EAP225/EAP610 AP with HomeIoT SSID mapped to VLAN 10 ✅
-
-[ ] Download HaOS QCOW2 image:
-    https://github.com/home-assistant/operating-system/releases
-    Choose: haos_ova-*.qcow2.xz → extract
-
-[ ] Proxmox → Create VM:
-    Name: homeassistant
-    CPU:  2 cores
-    RAM:  4096 MB
-    Disk: Import QCOW2 via:
-          qm importdisk <vmid> haos_ova-*.qcow2 local-zfs
-    Net:  vmbr0 (trusted VLAN 1 — so HA can control IoT devices)
-
-[ ] Boot VM → access http://homeassistant.local:8123 or http://[HA IP]:8123
-[ ] Complete onboarding wizard
-[ ] HA discovers devices on IoT VLAN via mDNS (OPNsense firewall allows 192.168.5.x → IoT)
-[ ] Install integrations: Xiaomi, TP-Link Kasa, Tuya, etc. (whatever smart devices you buy)
-[ ] Enable Tailscale add-on in HA for remote access to automations
+[ ] Extended SMART self-test:  Completed without error
+[ ] badblocks:                 0 bad blocks
+[ ] Temperature:               stayed within the limits you accepted
+[ ] Throughput:                sequential read in the range you accepted
+[ ] Post-burn-in SMART:        Health OK, uncorrected errors 0,
+                               grown defect list not higher than the baseline you saved
 ```
 
 ---
 
-### Stage B — 2nd HDD Added (Complete the ZFS Mirror)
+### 14.3 Pool creation ⚠️ DESTRUCTIVE
 
-> This is the step that delivers real data protection.
-> ZFS adds the mirror online — no downtime, no data loss.
-
-#### Hardware to Buy (Stage B)
-```
-[ ] 1x WD Red Plus 4TB CMR — MUST match Stage A drive exactly
-    Check the SKU you noted when buying the 1st drive
-    Example: if 1st is WD40EFPX → buy another WD40EFPX
-    ⚠️ Different models technically work but increase resilver risk
-    ⚠️ Smaller capacity = usable size is capped to the smaller drive
-```
-
-#### Step 1: Install 2nd Drive
-```
-[ ] Power off HP EliteDesk
-[ ] Install 2nd WD Red Plus 4TB in Bay 2 of the enclosure
-[ ] Power on → verify Proxmox + TrueNAS VM boot normally
-[ ] TrueNAS UI → Storage → Disks — new drive should appear
-```
+Create the pool only after the gates in §14.1 and §14.2 pass. This makes one 2-way mirror named `tank` from both drives, with no encryption (D-03):
 
 ```bash
-# Quick SMART health check on the new drive from the Proxmox host before mirroring
-smartctl --all /dev/sdc        # replace with actual new drive path
-# Verify: SMART Health Status: OK, Elements in grown defect list: ≤ 50
-# For used drives with high power-on hours, run the extended test first:
-#   smartctl -t long /dev/sdc
-#   smartctl -l selftest /dev/sdc   (check after ~90 min)
+zpool create -o ashift=12 \
+  -O compression=lz4 -O atime=off \
+  tank mirror \
+  /dev/disk/by-id/wwn-0x5000c500589d18df \
+  /dev/disk/by-id/wwn-0x5000c50058c33eff
+zpool status tank
+zfs get compression,atime tank
 ```
 
-#### Step 2: Attach Mirror Online (No Downtime)
-```
-TrueNAS UI method:
-  Storage → tank pool → Manage Devices
-  Click the existing VDev → Extend → select new disk → Confirm
+Why each part (sources in the box at the top of this section):
+- **`mirror`** with both drives: the `zpool-create(8)` example form is `zpool create tank mirror sda sdb …`; `/dev/disk/by-id/` paths are used so the pool survives device renaming (the Proxmox wiki's example uses device names; the by-id choice is this guide's, **not confirmed** against a source).
+- **`-o ashift=12`:** `zpoolprops(7)` says `ashift` is the pool sector-size exponent (valid 9–16, default 0 = auto-detect) and that changing it later "will not modify any existing vdev, not even on disk replacement". The Proxmox wiki says the ashift should be "the same sector-size … or larger" than the disk. Your drives report **512-byte** physical sectors (`sg_readcap`: exponent 0), so 9 is the minimum; 12 (4096) is chosen so a future 4K-sector replacement disk can join the same vdev. Costing some space on small files is the usual trade-off (**not confirmed** here).
+- **`-O compression=lz4`:** `zfsprops(7)`: `compression=on` selects the default algorithm, which is lz4 when the `lz4_compress` feature is enabled; naming it explicitly avoids depending on that default.
+- **`-O atime=off`:** `zfsprops(7)`: turning `atime` off "avoids producing write traffic when reading files". The alternative is `relatime` (applies when `atime=on`).
+- **No `-f`:** if `zpool create` refuses because the disks still contain partitions, that is the moment to confirm you want them erased. `-f` overrides the check (the Proxmox wiki's example uses it); do not add it by reflex.
+- **No encryption option:** the pool cannot be encrypted later (the audit §6.3 records `zfsprops(7)`: encryption "must be specified at dataset creation time"). Reason for none: the Proxmox wiki calls native ZFS encryption "experimental" with "checksum errors when using Snapshots or ZVOLs".
+- **Mount point:** `zpool-create(8)`: the default mount point is `/pool`, so the pool mounts at `/tank`.
 
-CLI method (SSH into TrueNAS VM):
-  zpool status tank            ← verify current state (should show stripe)
-  zpool attach tank sdb sdc    ← replace with actual disk names
-  zpool status tank            ← shows "resilvering" in progress
+**ARC note.** The Proxmox wiki says ZFS uses 10 % of host memory for the ARC by default, capped at 16 GiB (about 1.6 GiB on this 16 GB host), and recommends "2 GiB Base + 1 GiB/TiB-Storage" — about 5.6 GiB for ~3.6 TiB. Limit it with `options zfs zfs_arc_max=<bytes>` in `/etc/modprobe.d/zfs.conf`. This guide picks no number: measure first.
 
-Resilvering time: 4–8 hours for 4TB
-All services stay online during resilvering — no downtime.
-Do NOT power off until zpool status shows: mirror  ONLINE
-```
+**Proxmox backup target.** Create the datasets in §14.4, then add a directory storage so `vzdump` writes to the pool:
 
-#### Step 3: Enable ZFS Snapshots
-```
-After resilvering completes (zpool status → mirror ONLINE):
-
-[ ] TrueNAS UI → Data Protection → Periodic Snapshot Tasks:
-    tank/vaultwarden → every 1 hour,  keep 7 days  ← most critical
-    tank/immich      → every 6 hours, keep 7 days
-    tank/sonarqube   → daily,         keep 14 days
-    tank/jenkins     → daily,         keep 7 days
-    tank/prometheus  → daily,         keep 7 days
-
-[ ] Data Protection → Scrub Tasks:
-    Add scrub for tank → run monthly
-    Scrub detects + auto-repairs silent bit rot
+```bash
+pvesm add dir tank-backups --path /tank/backups --content backup
 ```
 
-#### Step 4: Expand Retention Limits
-```
-[ ] Prometheus: update --storage.tsdb.retention.time=365d
-[ ] Jenkins: update artifact retention → keep last 30 builds
-[ ] Grafana: update dashboard retention labels (30d → 1yr)
-[ ] Immich: full historical library already imported in Stage A ✅
+The name `tank-backups` is this guide's choice (storage IDs are arbitrary — [Proxmox Storage wiki](https://pve.proxmox.com/wiki/Storage)). The `pvesm add dir` syntax and a mount-point guard option were **not confirmed** on the pages read; use the GUI (Datacenter → Storage → Add → Directory) if the command rejects the flags. If `/tank` is not mounted when a backup runs, a backup can be written onto the boot disk instead — check `zfs get mounted tank` before relying on it.
+
+---
+
+### 14.4 Datasets
+
+Names are kept from the original plan.
+
+```bash
+for d in immich vaultwarden sonarqube jenkins prometheus backups archive media; do
+  zfs create tank/$d
+done
+chmod 700 /tank/backups        # backups: root only
+zfs list -r tank
 ```
 
-#### Step 5: Final Verification
+`zfsprops(7)` also provides `quota` and `refquota`; set them if one dataset must not be able to fill the pool (no sizes are chosen here).
+
+---
+
+### 14.5 NFS and Samba on the host
+
+**NFS — restrict each export to the specific container that mounts it.** Install `nfs-kernel-server` on the host (package name **not confirmed**). `exports(5)` allows a client to be a single IP address, so list single container addresses, not the whole subnet:
+
 ```
-[ ] zpool status tank → confirm:
-    NAME    STATE: ONLINE
-      mirror  ONLINE
-        sdb   ONLINE
-        sdc   ONLINE
-[ ] Trigger manual snapshot on tank/vaultwarden → verify it appears
-[ ] Vaultwarden: login test ✅
-[ ] Immich: photo library intact ✅
-[ ] B2 backup: keep running
-    Mirror protects against drive failure.
-    B2 protects against accidental deletion, ransomware, fire, flood.
-    Both are complementary — do not remove B2.
-[ ] Stage B complete ✅ — full homelab storage protection achieved
+# /etc/exports  — on the Proxmox host (192.168.6.10); core-svc is CT101
+/tank/immich       192.168.6.101(rw,sync,no_subtree_check)
+/tank/vaultwarden  192.168.6.101(rw,sync,no_subtree_check)
+# add sonarqube / jenkins / prometheus later, one line each, to the address of the CT that uses it
+```
+
+- **`tank/backups` is not exported at all.** `vzdump` writes to it locally on the host through `tank-backups`.
+- `exports(5)` makes root squashing the default; do not add `no_root_squash`.
+- Apply and check: `exportfs -ra && exportfs -v`.
+- Restrict the NFS port on the host firewall to the same container addresses as defence in depth (exact ports **not confirmed**).
+- **Container side:** mount with `192.168.6.10:/tank/vaultwarden /opt/vaultwarden/data nfs defaults,_netdev 0 0`. Whether an **unprivileged** LXC may mount NFS is **not confirmed**. The alternative is a bind mount, `pct set 101 -mp0 /tank/vaultwarden,mp=/opt/vaultwarden/data` ([Proxmox Linux Container wiki](https://pve.proxmox.com/wiki/Linux_Container)); that page warns of permission problems from user mapping in unprivileged containers, no ACLs, and that bind-mount contents are **not included in `vzdump` backups** — they need their own backup (restic).
+
+**Samba — on the host** (FUTO also serves Samba from the host OS). Keep it authenticated: no guest access, limited to your LAN. Configure a share `archive` for `/tank/archive` with a system user and `smbpasswd`. The exact `smb.conf` parameters (`valid users`, `guest ok`, `read only`, `hosts allow`) were **not confirmed** against `smb.conf(5)` in this edit — verify each before use. Samba in a container with a bind mount instead of on the host is **not confirmed**. Never expose SMB (port 445) to the internet; reach it remotely only through Tailscale.
+
+---
+
+### 14.6 Alerts (D-04)
+
+**ZFS events (ZED).** Edit `/etc/zfs/zed.d/zed.rc` and set `ZED_EMAIL_ADDR="root"`. The Proxmox wiki says ZED "can also send emails on ZFS events like pool errors" and that Proxmox VE forwards mail for root to the address configured for the root user. (`ZED_EMAIL_ADDR` is not described in `zed(8)`; it comes from the Proxmox wiki.) Then restart `zfs-zed`.
+
+**Drive health (smartd).** In `/etc/smartd.conf`, one line per drive, before any `DEVICESCAN` line (`smartd.conf(5)`: after `DEVICESCAN` the rest of the file is ignored):
+
+```
+/dev/disk/by-id/wwn-0x5000c500589d18df -d scsi -a -m root -M test -s S/../.././02
+/dev/disk/by-id/wwn-0x5000c50058c33eff -d scsi -a -m root -M test -s S/../.././02
+```
+
+- `-a` turns on health, error-log and self-test-log checks; `-m` mails on failure; `-s S/../.././02` runs a short self-test at 02:00 daily (the man page's own example). A weekly long test: read the `-s` examples in `smartd.conf(5)` — not confirmed here.
+- `-M test` sends **one test email at every smartd start**. That is the test: restart `smartd` and confirm the mail arrives, then change `-M test` to `-M daily`.
+- Whether `smartd` accepts `by-id` paths is **not confirmed**; if it refuses, use `/dev/sdX` and re-check after each reboot.
+
+**Mail relay — open item.** Both tools hand mail to the host's mail system. **No relay is configured in this guide yet** (audit D-26); until one is, alerts stay on the box. How to test ZED itself is **not confirmed**: a sound check is that `systemctl status zfs-zed` is active, and that the first completed scrub produces mail (not confirmed that scrub-finish events mail by default).
+
+---
+
+### 14.7 Scrub
+
+`zpool-scrub(8)`: `zpool scrub` does not run by itself; on Debian "a periodic scrub is additionally run for all online pools on the second Sunday of each month", and systemd timers can be enabled instead. Do not assume the Proxmox host does this — verify:
+
+```bash
+systemctl list-timers | grep -i zfs
+cat /etc/cron.d/zfsutils-linux 2>/dev/null
+zpool scrub tank        # run one by hand to prove it works
+zpool status -v tank    # progress and result; `zpool scrub -w tank` waits for completion
 ```
 
 ---
 
-### Emergency: Drive Failure During Resilvering
+### 14.8 Replace a failed drive
+
+```bash
+zpool status tank                                  # which device is FAULTED/UNAVAIL
+zpool replace tank <old-device> <new-device>       # new-device by /dev/disk/by-id/
+zpool status -v tank                               # watch the resilver
 ```
-If the new drive shows errors during resilvering:
-  zpool detach tank sdc    ← detach the failing drive
-  zpool status tank        ← pool returns to stripe (Stage A state)
-  All existing data intact ← resilvering was partial, 1st disk untouched
-  Return drive to seller → buy same model replacement → repeat Step 2
-```
+
+`zpool-replace(8)`: equivalent to attaching the new device, waiting for it to resilver, then detaching the old one. The Proxmox wiki's example is `zpool replace -f <pool> <old-device> <new-device>`; add `-f` only if the new device appears "in use" (`zpool-replace(8)`). Run §14.1 on the replacement drive first. Power-off before swapping: hot-plug on this HBA/bay is **not confirmed**. No resilver time is estimated here.
 
 ---
 
-### Storage Capacity at Each Stage
-```
-┌────────────────────────┬──────────────┬──────────────┬──────────────┐
-│  Dataset               │  Stage 0     │  Stage A     │  Stage B     │
-│                        │  (NVMe only) │  (1x 4TB)    │  (2x 4TB)    │
-├────────────────────────┼──────────────┼──────────────┼──────────────┤
-│  Immich library        │  ~100 GB     │  ~2 TB       │  ~2 TB       │
-│  Vaultwarden           │  2 GB        │  2 GB        │  2 GB        │
-│  SonarQube             │  30 GB       │  200 GB      │  200 GB      │
-│  Jenkins               │  30 GB       │  200 GB      │  200 GB      │
-│  Prometheus retention  │  30 days     │  90 days     │  365 days    │
-│  Backups               │  80 GB       │  ~1 TB       │  ~1 TB       │
-├────────────────────────┼──────────────┼──────────────┼──────────────┤
-│  Total usable          │  ~342 GB     │  ~3.6 TB     │  ~3.6 TB     │
-│  Redundancy            │  ❌ None     │  ❌ None     │  ✅ Mirror   │
-└────────────────────────┴──────────────┴──────────────┴──────────────┘
+### 14.9 Drive-retirement wipe (D-03) ⚠️ DESTRUCTIVE
 
-Note: ZFS mirror uses 2nd drive entirely for redundancy, not extra space.
-      2x 4TB mirror = 4TB usable (same as single disk).
+Because the pool is not encrypted, a drive that leaves your hands (sale, RMA, disposal) must be wiped first.
+
+- **Working drives only.** A dead drive cannot be wiped — **this is the accepted cost of having no encryption.** Physically destroy dead drives rather than binning them (opinion).
+- **Steps:** remove the drive from the pool first (`zpool replace`, or `zpool destroy` for the whole pool), then run one `sg_sanitize` operation from `sg3_utils` (per `sg_sanitize(8)`): `--crypto` (overwrites an internal key; "could potentially be very quick"), `--block` (block erase; takes about as long as a format), or `--overwrite` with `--zero`. Per the man page, once the command starts "user data from that disk is no longer available" and it continues after a power cycle until complete.
+- **Not confirmed:** whether this drive supports SANITIZE and which of the three modes. Check before relying on it. The fallback is `sg_format --format` (`sg_format(8)`: destroys all data, 15-second countdown, and an interrupted format can leave the drive "format corrupt").
+- **Verification of a wipe:** not confirmed; do not skip the step of writing down what you ran and its exit status.
+
+---
+
+### 14.10 Move data from the NVMe onto the pool
+
+> ⚠️ Verify the offsite backup ran **today** before touching any service. Do this only after §14.3–§14.7.
+
+For each service, in this order (most critical first): stop the container's service → `rsync -av` its data directory to the matching `tank/<dataset>` mount → point the compose volume at the mounted path → start it → check it works. The datasets and the containers that use them:
+
+```
+Vaultwarden  → tank/vaultwarden     check: log in
+Immich       → tank/immich          check: photos visible (the Immich compose itself is rewritten in Phase 6)
+SonarQube    → tank/sonarqube       (Phase 8)
+Jenkins      → tank/jenkins         (Phase 8)
+Prometheus   → tank/prometheus      (Phase 9)
+```
+
+Wait 24 hours with everything stable before deleting the old copies on the NVMe. Once the mirror exists, the NVMe-only retention limits can be raised (Prometheus to 365 days, Jenkins to the last 30 builds) — decide the numbers when you get there.
+
+**Snapshots — open item.** Proxmox does not provide a UI for periodic *dataset* snapshots on a host-side pool (**not confirmed**). Candidates are the `zfs-auto-snapshot` package or `sanoid` (**not confirmed** — pick one in a later pass). Manual snapshots work now: `zfs snapshot tank/vaultwarden@$(date +%F)` and `zfs list -t snapshot`.
+
+**Home Assistant:** the HAOS VM steps that used to sit in this section are in [§12 IoT VLAN & Home Automation](#12-iot-vlan--home-automation).
+
+---
+
+### Capacity
+
+```
+2 x 4 TB (4,000,787,030,016 bytes each = about 3.64 TiB), mirrored → about 3.6 TiB usable before ZFS overhead.
+A mirror uses the second drive entirely for redundancy, not extra space.
+
+┌────────────────────────┬──────────────┬──────────────────┐
+│  Dataset               │  NVMe only   │  Pool (mirror)   │
+├────────────────────────┼──────────────┼──────────────────┤
+│  Immich library        │  ~100 GB     │  ~2 TB           │
+│  Vaultwarden           │  2 GB        │  2 GB            │
+│  SonarQube             │  30 GB       │  200 GB          │
+│  Jenkins               │  30 GB       │  200 GB          │
+│  Prometheus retention  │  30 days     │  365 days        │
+│  Backups               │  80 GB       │  ~1 TB           │
+├────────────────────────┼──────────────┼──────────────────┤
+│  Redundancy            │  ❌ None     │  ✅ Mirror       │
+└────────────────────────┴──────────────┴──────────────────┘
+(allocation targets carried over from the original guide)
 ```
 
 ---
@@ -2115,40 +1952,24 @@ Note: ZFS mirror uses 2nd drive entirely for redundancy, not extra space.
 
 ---
 
-### Priority 2 (When HDD Phase Begins): RAM Upgrade
+### Priority 2 (Optional): RAM
 
-> Not needed now. Required when TrueNAS VM is added.
+> Not needed for the storage plan. 16GB stays (D-27); plan 32GB only if the Home Assistant OS VM runs alongside heavier services.
 
-| Product | Capacity | Est. Price (Rp) | Notes |
-|---|---|---|---|
-| DDR4-2666 UDIMM 2x16GB kit | 32GB | 400,000–700,000 (used) | Best value |
-| DDR4-2666 UDIMM 1x16GB | 16GB (add-on) | 200,000–350,000 (used) | If current is 2x8GB |
-
-**Spec:** DDR4, UDIMM (desktop), non-ECC, 2666MHz (PC4-21300)
+**Spec if you do buy:** DDR4, UDIMM (desktop), non-ECC, 2666MHz (PC4-21300), 2 x 16GB kit.
 **Search:** `RAM DDR4 2666 16GB UDIMM desktop`, `memori DDR4 PC4-2666`
 
 ---
 
-### Priority 3 (When HDD Phase Begins): NAS HDD
+### Priority 3 (Already bought): Data drives
 
-> You can buy one at a time. **You MUST buy the same model (same SKU) both times.** Note the exact model number (e.g., WD40EFPX) when buying the first drive — you'll need it when buying the second.
-
-| Product | Capacity | Est. Price/drive (Rp) | Notes |
-|---|---|---|---|
-| **WD Red Plus (CMR)** | 4TB | 800,000–1,000,000 | ⭐ Best choice |
-| **Seagate IronWolf** | 4TB | 850,000–1,100,000 | ⭐ Also excellent |
-
-**❌ Avoid:** WD Red non-Plus, WD Purple, Seagate SkyHawk, SMR drives
-**Ask:** *"Apakah ini CMR atau SMR?"* — if they don't know, don't buy.
+> Two used 4 TB SAS drives are installed (see [Phase 1 Step 1.5](phase-1-hardware-selection.md#step-15-your-actual-build)). Nothing to buy. For a replacement later: same capacity or larger, CMR (not shingled), rated for 24/7 use — run the pre-flight in [§14.1](#141-pre-flight-read-only) on it first.
 
 ---
 
-### Priority 4 (When HDD Phase Begins): PCIe SATA Card + Enclosure
+### Priority 4 (Already bought): HBA and cable
 
-| Product | Est. Price (Rp) | Notes |
-|---|---|---|
-| PCIe SATA card 4-port | 100,000–200,000 | PCIe x1 slot on EliteDesk |
-| External 2-bay HDD enclosure | 300,000–600,000 | SATA data+power (not USB) |
+> An LSI SAS2008 HBA and an SFF-8087 → 2 x SFF-8482 breakout cable are installed (see [Phase 1 Step 1.5](phase-1-hardware-selection.md#step-15-your-actual-build)). No PCIe SATA card or external enclosure is needed.
 
 ---
 
@@ -2180,14 +2001,14 @@ Note: ZFS mirror uses 2nd drive entirely for redundancy, not extra space.
 │  Phase                                 │  Est. Cost (Rp)          │
 ├────────────────────────────────────────┼──────────────────────────┤
 │  NOW: M.2 NVMe 500GB                   │  380,000–650,000         │
-│  LATER: 32GB RAM kit (used)            │  400,000–700,000         │
-│  LATER: 2x WD Red Plus 4TB            │  1,600,000–2,000,000     │
-│  LATER: PCIe SATA card + enclosure     │  400,000–800,000         │
+│  OPTIONAL: 32GB RAM kit (used)         │  400,000–700,000         │
+│  DONE: 2 SAS drives (already bought)   │  —                       │
+│  DONE: HBA + cable (already bought)    │  —                       │
 │  LATER: IoT VLAN hardware (switch+AP)  │  750,000–1,050,000       │
 │  ONGOING: Hetzner VPS (Phase 12)       │  ~57,000/month           │
 ├────────────────────────────────────────┼──────────────────────────┤
 │  Start today (NVMe only)               │  Rp 380,000–650,000 ✅   │
-│  Full setup (NVMe + HDD + RAM + IoT)   │  Rp 3,530,000–5,200,000  │
+│  Remaining optional: RAM kit + IoT     │  see the lines above     │
 └────────────────────────────────────────┴──────────────────────────┘
 ```
 
@@ -2197,14 +2018,12 @@ Note: ZFS mirror uses 2nd drive entirely for redundancy, not extra space.
 
 ```
 Network:        IndiHome CGNAT → Huawei HG8145V5 → OPNsense → LAN
-Server:         HP EliteDesk 800 G4 SFF (i5-8500, 16GB RAM now → 32GB later)
+Server:         HP EliteDesk 800 G4 SFF (i5-8500, 16GB RAM — stay, D-27)
 Hypervisor:     Proxmox VE (bare metal)
 
-Storage NOW:    500GB M.2 NVMe only — no redundancy
+Storage:        500GB M.2 NVMe (OS + guests) + 2x 4TB SAS (installed) → ZFS mirror "tank" on the Proxmox host
+                Until the pool exists: no redundancy. Runbook in Section 14.
                 Offsite backup via restic → Backblaze B2 (Object Lock) is MANDATORY
-
-Storage LATER:  2x 4TB WD Red Plus → ZFS mirror → TrueNAS Scale VM
-                Add when budget allows — migrate data with steps in Section 14
 
 Services:
   Core:         Immich (new photos only), Vaultwarden, Stirling-PDF, Uptime Kuma
@@ -2219,9 +2038,9 @@ Services:
   DNS/Blocking: Unbound Blocklist on OPNsense (primary) + AdGuard Home LXC (backup)
   Proxy:        Traefik (Docker-native auto-discovery, CNCF-listed)
 
-Deferred (need 32GB RAM + IoT VLAN setup first):
+Deferred (IoT VLAN setup first; plan 32GB RAM if the HAOS VM runs with heavier services):
   Home Automation: Home Assistant HaOS VM (4GB RAM) — add the IoT VLAN first (Phase 13)
-  File sharing:    Samba (serve ZFS pool) — add with HDD Stage A
+  File sharing:    Samba on the Proxmox host (serves the ZFS pool) — after the pool exists
   Office suite:    OnlyOffice (on-demand only) — not urgent
 
 Remote (now):   Tailscale (private) + Cloudflare Tunnel (public URLs)
@@ -2236,7 +2055,7 @@ VPS:            Hetzner Singapore (~€3.29/month) — Phase 12
 ⚠️  NVMe-only rules:
     → Prometheus max 30-day retention
     → Jenkins keep last 10 builds only
-    → Immich: new photos only until HDD arrives
+    → Immich: new photos only until the ZFS pool exists
     → Uptime Kuma disk alert at 70%
     → Vaultwarden backed up to B2 daily — non-negotiable
 ```
@@ -2246,7 +2065,7 @@ VPS:            Hetzner Singapore (~€3.29/month) — Phase 12
 *Guide compiled based on your specific setup: IndiHome CGNAT + HP EliteDesk 800 G4 SFF + OPNsense LAN*
 *HP hardware specs sourced from official HP Maintenance and Service Guide (Document: c06472102)*
 *Stack profile: Solo developer, DevOps-grade homelab, CI/CD + cloud staging, family photo/password management*
-*Current phase: NVMe-only starter — TrueNAS + ZFS added in HDD migration phase*
+*Current phase: drives and HBA installed; ZFS pool on the Proxmox host created after pre-flight and burn-in (§14)*
 
 ---
 
@@ -2261,3 +2080,4 @@ VPS:            Hetzner Singapore (~€3.29/month) — Phase 12
 | 2026-09-29 | Migrated router references from pfSense to OPNsense and renumbered phases (new Phase 0 for OPNsense install); fixed stale "Phase 2"/"Phase 3" labels for Tailscale, Cloudflare Tunnel, and VPS WireGuard to match current numbering; fixed the Recommended Architecture diagram (Kea DHCP hands out OPNsense's own IP for DNS, not AdGuard's); added a "Where Does the VLAN Config Actually Live?" subsection with a researched, cited explanation of why a TP-Link Deco E4 mesh can't do per-SSID VLAN tagging. |
 | 2026-10-19 | Renumbered setup-phase references (+2) to make room for the new Phase 1 (Hardware Selection): the roadmap section now runs Phase 3–13 (Phases 1–2 have their own docs). |
 | 2026-10-19 | Replaced the legacy remote-access labels (`Phase 1/2/3`, `Ph.2`, `Ph.10`, `Phase 4.5`) with the real phase numbers they refer to (Cloudflare Tunnel → Phase 7, OpenVPN alternative → Phase 7, VPS/WireGuard → Phase 12, IoT VLAN → Phase 13); renamed the traffic-flow heading. |
+| 2026-10-19 | Storage plan moved to host-side ZFS (owner decisions D-13, D-27, D-03, D-25): §14 rewritten as a runbook (pre-flight, burn-in, pool creation, NFS/Samba, alerts, scrub, replacement, retirement wipe); TrueNAS VM, Stage A/B and the 32 GB RAM requirement removed from the compromises section, §§4–8, §§12–15 and the cheat sheet; §15 Priorities 2–4 now say the drives, HBA and cable are already bought. |

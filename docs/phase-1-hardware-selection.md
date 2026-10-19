@@ -124,7 +124,9 @@ Choose by role. What matters for each:
 - **The Seagate datasheet figures below may not apply to these drives.** They are for the ST4000NM0023 (datasheet DS1769.3, Product Manual 100671510 Rev F, as recorded in the audit): 7200 rpm, SAS 6 Gb/s, 128 MB cache; sector sizes 512/520/528; Protection Information supported (PI Types 1 and 2); MTBF 2.0 million hours and AFR 0.44% (**vendor ratings, not field data**); idle 7.8 W and about 11.9 W in typical operation (SAS model). The manual does not say "shingled"; CMR is *inferred* from the drive's age and "perpendicular recording" wording.
 - **Protection format: none.** `sg_readcap -l` on both drives (2026-10-19) reports `prot_en=0`, `p_type=0`, 512-byte logical blocks, "Logical blocks per physical block exponent=0" (physical = logical = 512 bytes), 7,814,037,168 blocks. So neither drive is PI-formatted and no `sg_format` is needed.
 
-**Do not (yet):** run `badblocks -w`, `sg_format`, or create the ZFS pool until the protection-format check in Step 1.6 is done and a burn-in plan is agreed. All of those destroy data or fix the pool's properties permanently.
+**Runbook:** the full storage procedure (pre-flight, burn-in, pool creation, NFS/Samba, alerts, scrub, drive replacement, retirement wipe) is [design doc §14](homelab-setup-guide.md#14-hdd-migration-plan).
+
+**Do not (yet):** run `badblocks -w`, `sg_format`, or create the ZFS pool until the owner has agreed the burn-in plan (§14.2) and decided that nothing on the drives' existing partitions is wanted. The protection-format check is done (see "Protection format" above). Those commands destroy data or fix the pool's properties permanently.
 
 ---
 
@@ -239,3 +241,4 @@ See: [phase-2-opnsense-installation.md](phase-2-opnsense-installation.md)
 | 2026-10-19 | Wrote Steps 1.1–1.6 from decided choices (ZFS on the Proxmox host, 16 GB RAM, no encryption plus a wipe procedure, no prices) and cited sources; unknown facts marked TBD. |
 | 2026-10-19 | Filled in owner-supplied facts: router CPU/RAM/SSD, HBA chip and listing, breakout cable, internal drive mounting, `smartctl -i` output. Flagged that the drives identify as `DKS2E-H4R0SS`, not ST4000NM0023, and that they carry existing partitions. |
 | 2026-10-19 | Recorded `sg_readcap -l` results: both drives are not protection-formatted (`prot_en=0`) with 512-byte logical and physical blocks. |
+| 2026-10-19 | Step 1.4 now links the host-side ZFS runbook (design doc §14) and states which gate is still open. |

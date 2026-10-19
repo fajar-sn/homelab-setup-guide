@@ -119,8 +119,8 @@ Traefik reads services.yml → forwards to CT101 Docker service
 | Terraform | Phase 8 | IaC for cloud staging environments |
 | Ansible | Phase 8 | Configuration management |
 | Prometheus + Grafana | Phase 9 | Metrics, dashboards, Telegram alerts (30-day retention) |
-| TrueNAS Scale VM | After HDD | ZFS pool, SMB/NFS shares — blocked until HDD added |
-| Home Assistant (HaOS VM) | After 32 GB RAM | Home automation — blocked until RAM upgrade |
+| ZFS pool on the Proxmox host | After pre-flight checks and burn-in | 2 used SAS drives behind an HBA; Samba/NFS served from the host; no storage VM |
+| Home Assistant (HaOS VM) | After the IoT VLAN is set up | Home automation — 16 GB is enough alone; plan 32 GB if it runs with heavier services |
 
 ---
 
@@ -378,8 +378,8 @@ chmod 600 /opt/traefik/.env
 ## Important Notes
 
 - **Backups are non-negotiable.** Vaultwarden data lives on a single NVMe with no redundancy. Backblaze B2 daily backup must be running at all times. Verify it in Portainer after any restart.
-- **NVMe-only risks.** There is no ZFS mirror, no RAID, no HDD fallback. A drive failure means total data loss. Plan HDD migration when budget allows.
-- **Prometheus retention** is capped at 30 days to prevent the NVMe from filling up. Do not raise this limit without adding storage first.
+- **No redundancy until the ZFS pool exists.** The two SAS drives and the HBA are installed, but until the mirror is created (after pre-flight checks and burn-in) a NVMe failure means total data loss. Runbook: [design doc §14](docs/homelab-setup-guide.md#14-hdd-migration-plan).
+- **Prometheus retention** is capped at 30 days to prevent the NVMe from filling up. Do not raise this limit until the ZFS pool exists.
 - **Tailscale key expiry** must be disabled for the OPNsense subnet router node (Tailscale runs on OPNsense, not Proxmox — see Phase 2 Step 2.7). If the key expires, remote access drops. Check Tailscale admin → machine settings → disable key expiry.
 
 ---
@@ -390,27 +390,23 @@ For the full roadmap checklist, see [docs/homelab-setup-guide.md § Full Roadmap
 
 ### HDD Migration Plan
 
-Currently running **NVMe-only** — single point of failure, no redundancy, limited storage. Full migration plan: [docs/homelab-setup-guide.md § HDD Migration Plan](docs/homelab-setup-guide.md#14-hdd-migration-plan).
+The two used SAS drives and the HBA are installed (see [Phase 1 Step 1.5](docs/phase-1-hardware-selection.md#step-15-your-actual-build)). The pool is **one ZFS 2-way mirror created on the Proxmox host** — no TrueNAS VM, no HBA passthrough, no encryption (a drive-retirement wipe procedure replaces it). Full runbook: [docs/homelab-setup-guide.md § HDD Migration Plan](docs/homelab-setup-guide.md#14-hdd-migration-plan).
 
-**What is blocked until HDD arrives:**
+**What is blocked until the pool exists:**
 - Full Immich photo library import (new photos only for now)
 - Prometheus retention beyond 30 days
-- TrueNAS Scale VM (ZFS, SMB/NFS shares)
-- RAM upgrade to 32 GB (required before TrueNAS VM)
+- Samba/NFS shares served from the host
 
-**Migration stages:**
+**Status:**
 
-| Stage | Trigger | What it unlocks |
-|---|---|---|
-| **Stage 0** ← current | NVMe only | B2 backup mandatory; constrained storage |
-| **Stage A** | 1st 4TB HDD + 32 GB RAM | TrueNAS VM, single-disk ZFS, data off NVMe, full Immich library |
-| **Stage B** | 2nd identical 4TB HDD | ZFS mirror (real redundancy), ZFS snapshots, relax B2 frequency |
+| Step | Status |
+|---|---|
+| Drives and HBA installed | ✅ done |
+| Pre-flight (read-only) and burn-in | ⏳ not run yet |
+| Pool `tank` (2-way mirror) | ⏳ after the gates above |
+| NFS/Samba, alerts, scrub, data migration | ⏳ after the pool exists |
 
-**Hardware to buy (in order, when budget allows):**
-1. 32 GB DDR4-2666 UDIMM kit — mandatory before TrueNAS VM
-2. WD Red Plus 4TB CMR — note the exact SKU; Stage B requires an identical drive
-3. PCIe SATA x1 card
-4. External 2-bay SATA enclosure — buy 2-bay now even with one drive
+**Hardware:** already bought (HBA, breakout cable, 2 drives). RAM stays at 16 GB; consider 32 GB only if the Home Assistant OS VM runs alongside heavier services. The offsite backup (restic → Backblaze B2) stays mandatory — a mirror protects against one failed drive, not against deletion or fire.
 
 ---
 
@@ -466,3 +462,4 @@ _To be filled in after the FUTO audit — each row will list the topic, what FUT
 | 2026-10-19 | Renumbered the phase table (+2) and updated all phase/step cross-references to make room for the new Phase 1 (Hardware Selection); planned phases are now 8–12. |
 | 2026-10-19 | Fixed broken links to the design doc's Full Roadmap (§13) and HDD Migration Plan (§14) sections, and the SSH-key cross-reference (now Phase 5 Step 5.2.5). |
 | 2026-10-19 | Phase 1 (Hardware Selection) written from decided choices; its status is now Draft (some facts TBD). |
+| 2026-10-19 | Storage plan moved to host-side ZFS: replaced the TrueNAS Scale VM row, the Stage A/B table, the 32 GB RAM requirement and the WD Red/SATA-card hardware list with the installed hardware and a status table; linked the new §14 runbook. |
