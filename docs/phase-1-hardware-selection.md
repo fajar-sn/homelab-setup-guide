@@ -62,7 +62,7 @@ Choose by role. What matters for each:
 - NICs: the FUTO Self-Managed Guide names Intel I350 and X540 as good choices and says *"Avoid Realtek at all costs... Don't ever mix Realtek chipsets with FreeBSD based firewalls."* (quoted in [Phase 2 Step 2.3](phase-2-opnsense-installation.md#step-23-assign-interfaces-wan--lan)).
 - Hardware RAID and ZFS: OpenZFS's hardware page says hardware RAID controllers should not be used with ZFS; the TrueNAS hardware guide and the Proxmox ZFS wiki both point to an HBA in IT mode (audit fact-check, 2026-10-11; the pages are cited by name, not re-read for this draft).
 - ECC: TrueNAS's hardware guide "strongly" recommends ECC memory; the i5-8500 in this build does **not** support ECC (Intel ARK). **Known limitation** — offsite backups are the mitigation; whether to accept it is still the owner's call.
-- ZFS memory: Proxmox's ZFS cache (ARC) defaults to 10% of host RAM, clamped to 16 GiB ([Proxmox VE — ZFS on Linux](https://pve.proxmox.com/wiki/ZFS_on_Linux)). It is tunable, so 16 GB total is workable without a NAS VM.
+- ZFS memory: Proxmox's installer writes a 10%-of-RAM ARC limit (clamped to 16 GiB) to `/etc/modprobe.d/zfs.conf`; without that file ZFS's own default is about 50–62.5% of RAM ([Proxmox VE — ZFS on Linux](https://pve.proxmox.com/wiki/ZFS_on_Linux)). This host was installed on ext4, so check the limit and set it when you create the pool (design doc §14.3). It is tunable, so 16 GB total is workable without a NAS VM.
 
 **Opinion:** buy the *power budget and quiet* you can live with first, because the router box runs 24/7; CPU speed matters far less than NIC quality for a home router.
 
@@ -242,3 +242,4 @@ See: [phase-2-opnsense-installation.md](phase-2-opnsense-installation.md)
 | 2026-10-19 | Filled in owner-supplied facts: router CPU/RAM/SSD, HBA chip and listing, breakout cable, internal drive mounting, `smartctl -i` output. Flagged that the drives identify as `DKS2E-H4R0SS`, not ST4000NM0023, and that they carry existing partitions. |
 | 2026-10-19 | Recorded `sg_readcap -l` results: both drives are not protection-formatted (`prot_en=0`) with 512-byte logical and physical blocks. |
 | 2026-10-19 | Step 1.4 now links the host-side ZFS runbook (design doc §14) and states which gate is still open. |
+| 2026-10-19 | Corrected the ZFS ARC default (10% limit only if the installer wrote it; ZFS's own default is about 50–62.5% of RAM). |

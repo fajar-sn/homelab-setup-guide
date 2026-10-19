@@ -668,13 +668,13 @@ B2 Object Lock:    enable per-bucket in B2 console — Governance or Compliance 
 
 restic quickstart:
   restic -r b2:your-bucket init                       ← create repo (one-time)
-  restic -r b2:your-bucket backup /opt/vaultwarden/data  ← backup (in practice back up a sqlite3 .backup copy, not the live file — Phase 6 Step 6.4.7)
+  restic -r b2:your-bucket backup /opt/vaultwarden/vw-data  ← backup (in practice back up a sqlite3 .backup copy, not the live file — Phase 6 Step 6.4.7)
   restic -r b2:your-bucket snapshots                  ← verify snapshots exist
   restic -r b2:your-bucket check                      ← integrity check
   restic -r b2:your-bucket restore latest --target /tmp/restore  ← test restore
 
 Cron (crontab -e):
-  0 2 * * *  restic -r b2:your-bucket backup /opt/vaultwarden/data  ← daily 2AM
+  0 2 * * *  restic -r b2:your-bucket backup /opt/vaultwarden/vw-data  ← daily 2AM
   0 3 * * 0  restic -r b2:your-bucket backup /opt/immich/library    ← weekly Sunday
   0 4 * * 0  restic -r b2:your-bucket forget --keep-daily 30 --keep-monthly 12 --prune
 ```
@@ -1381,7 +1381,7 @@ Install Home Assistant OS (HaOS) as Proxmox VM:
   CPU:  2 cores
   RAM:  4096 MB
   Disk: Import HaOS QCOW2 from github.com/home-assistant/operating-system
-  Net:  vmbr0 (VLAN 1 — trusted) so HA can reach IoT devices
+  Net:  vmbr0 (the server network, OPT1 — 192.168.6.0/24); the firewall rules in §12 let HA reach the IoT devices
 
 Post-install:
   Address:  give the HAOS VM a DHCP reservation in OPNsense (Services → Kea DHCP → Reservations,
@@ -1484,7 +1484,7 @@ Post-install:
 [ ] Deploy Vaultwarden
 [ ] ⚠️ IMMEDIATELY set up restic → Backblaze B2 (Object Lock) backup for Vaultwarden
     restic -r b2:vault-bucket init
-    restic -r b2:vault-bucket backup /opt/vaultwarden/data
+    restic -r b2:vault-bucket backup /opt/vaultwarden/vw-data
     restic -r b2:vault-bucket snapshots   ← verify it worked
 [ ] ⚠️ Set up monthly offline backup for Vaultwarden:
     Vaultwarden Admin Panel → Export Vault → Encrypted JSON
@@ -1647,8 +1647,8 @@ Post-install:
 [ ] Buy managed switch (TP-Link TL-SG108E ~Rp 400,000)
     Must support 802.1Q VLAN tagging
     Connect: ONT → OPNsense WAN port
-              OPNsense LAN port → managed switch
-              Server + EAP225 AP → managed switch
+              OPNsense LAN port → managed switch (LAN clients and the EAP225 AP)
+              The server stays on OPNsense OPT1 (igb2), not on this switch — Phase 2 Step 2.6.3
 
 [ ] Buy a dedicated VLAN-capable WiFi AP (TP-Link EAP225 or EAP610 ~Rp 500,000 used)
     This is IN ADDITION to your existing Deco E4 mesh, not a replacement —
@@ -1804,7 +1804,7 @@ Why each part (sources in the box at the top of this section):
 - **No encryption option:** the pool cannot be encrypted later (the audit §6.3 records `zfsprops(7)`: encryption "must be specified at dataset creation time"). Reason for none: the Proxmox wiki calls native ZFS encryption "experimental" with "checksum errors when using Snapshots or ZVOLs".
 - **Mount point:** `zpool-create(8)`: the default mount point is `/pool`, so the pool mounts at `/tank`.
 
-**ARC note.** The Proxmox wiki says ZFS uses 10 % of host memory for the ARC by default, capped at 16 GiB (about 1.6 GiB on this 16 GB host), and recommends "2 GiB Base + 1 GiB/TiB-Storage" — about 5.6 GiB for ~3.6 TiB. Limit it with `options zfs zfs_arc_max=<bytes>` in `/etc/modprobe.d/zfs.conf`. This guide picks no number: measure first.
+**ARC note.** The Proxmox wiki says ZFS uses 10 % of host memory, clamped to 16 GiB, for the ARC by default (about 1.6 GiB on this 16 GB host) and that this value "is written to /etc/modprobe.d/zfs.conf during installation"; before Proxmox VE 8.1 the limit was not set and ZFS's own default applied, "62.5% starting on ZFS 2.3.0 or 50% for older versions". This host was installed on ext4 (Phase 4), so I am **guessing** the installer wrote no `zfs.conf` — **check before creating the pool:** `cat /etc/modprobe.d/zfs.conf; cat /sys/module/zfs/parameters/zfs_arc_max` (a value of `0` means ZFS's own default, up to about half of RAM — 8–10 GB here, which the RAM table in §3 does not budget). The wiki recommends "2 GiB Base + 1 GiB/TiB-Storage" — about 5.6 GiB for ~3.6 TiB. If the limit is `0`, set one: `options zfs zfs_arc_max=<bytes>` in `/etc/modprobe.d/zfs.conf`, then `update-initramfs -u -k all` and reboot (the initramfs step is **not confirmed** — follow the wiki's "Limit ZFS Memory Usage" steps). This guide picks no number: measure first, but do not leave it unset.
 
 **Proxmox backup target.** Create the datasets in §14.4, then add a directory storage so `vzdump` writes to the pool:
 
@@ -1839,7 +1839,7 @@ zfs list -r tank
 ```
 # /etc/exports  — on the Proxmox host (192.168.6.10); core-svc is CT101
 /tank/immich       192.168.6.101(rw,sync,no_subtree_check)
-/tank/vaultwarden  192.168.6.101(rw,sync,no_subtree_check)
+# Vaultwarden is bind-mounted, not exported (see the container-side note below)
 # add sonarqube / jenkins / prometheus later, one line each, to the address of the CT that uses it
 ```
 
@@ -1847,7 +1847,8 @@ zfs list -r tank
 - `exports(5)` makes root squashing the default; do not add `no_root_squash`.
 - Apply and check: `exportfs -ra && exportfs -v`.
 - Restrict the NFS port on the host firewall to the same container addresses as defence in depth (exact ports **not confirmed**).
-- **Container side:** mount with `192.168.6.10:/tank/vaultwarden /opt/vaultwarden/data nfs defaults,_netdev 0 0`. Whether an **unprivileged** LXC may mount NFS is **not confirmed**. The alternative is a bind mount, `pct set 101 -mp0 /tank/vaultwarden,mp=/opt/vaultwarden/data` ([Proxmox Linux Container wiki](https://pve.proxmox.com/wiki/Linux_Container)); that page warns of permission problems from user mapping in unprivileged containers, no ACLs, and that bind-mount contents are **not included in `vzdump` backups** — they need their own backup (restic).
+- **Container side — Vaultwarden (an SQLite database): use a bind mount, not NFS.** `pct set 101 -mp0 /tank/vaultwarden,mp=/opt/vaultwarden/vw-data` ([Proxmox Linux Container wiki](https://pve.proxmox.com/wiki/Linux_Container)). The mount point must be `/opt/vaultwarden/vw-data`: Phase 6 keeps the data there and the backup script reads that path, so a different path would leave the script backing up a stale copy. The wiki warns of permission problems from user mapping in unprivileged containers (check ownership after mounting), no ACLs, and that bind-mount contents are **not included in `vzdump` backups** — they need their own backup (restic). SQLite on NFS is a locking and corruption risk (general knowledge — sqlite.org "How To Corrupt An SQLite Database File"; not re-read this session), which is why the vault does not use the NFS export.
+- **Container side — Immich photo library (files, not a database): NFS.** Mount with `192.168.6.10:/tank/immich /opt/immich/library nfs defaults,_netdev 0 0`. Whether an **unprivileged** LXC may mount NFS is **not confirmed**; the bind-mount form above works for this dataset too. The Immich database stays on local disk (`/opt/immich/postgres`).
 
 **Samba — on the host** (FUTO also serves Samba from the host OS). Keep it authenticated: no guest access, limited to your LAN. Configure a share `archive` for `/tank/archive` with a system user and `smbpasswd`. The exact `smb.conf` parameters (`valid users`, `guest ok`, `read only`, `hosts allow`) were **not confirmed** against `smb.conf(5)` in this edit — verify each before use. Samba in a container with a bind mount instead of on the host is **not confirmed**. Never expose SMB (port 445) to the internet; reach it remotely only through Tailscale.
 
@@ -2122,3 +2123,4 @@ VPS:            Hetzner Singapore (~€3.29/month) — Phase 12
 | 2026-10-19 | Compose snippets pinned to exact image tags (Traefik, Vaultwarden, Syncthing); photos now go to Immich through its mobile app, so Syncthing no longer carries DCIM; the iGPU row no longer implies Immich acceleration is configured. |
 | 2026-10-19 | Server-side addresses moved to the OPT1 subnet (`192.168.6.x`): the network diagrams, the VLAN architecture box, the roadmap and the Tailscale route line now show LAN `192.168.5.x` (clients) and OPT1 `192.168.6.x` (servers). |
 | 2026-10-19 | Documentation-drift fixes: the Ubuntu comparison is fair (KVM is a full hypervisor); Object Lock wording matches Phase 6 and says untested with restic; the DNS section matches Phase 5 (CT100, systemd, DoH upstreams, real domain instead of `.lan`); Cloudflare Tunnel is marked optional and not part of this build; the OpenVPN comparison row, diagram entries and roadmap line were removed (D-17). |
+| 2026-10-19 | Final review fixes: Vaultwarden is bind-mounted at `/opt/vaultwarden/vw-data` (matches Phase 6) instead of NFS, NFS kept for the Immich library only; ARC note corrected (check `zfs_arc_max`, the 10% default applies only if the installer wrote it); HA VM and switch wiring now match the server being on OPT1. |
