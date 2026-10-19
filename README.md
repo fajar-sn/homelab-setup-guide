@@ -128,7 +128,7 @@ Traefik reads services.yml → forwards to CT101 Docker service
 
 | Phase | Description | Guide | Status |
 |---|---|---|---|
-| **Phase 1** | Hardware Selection — how to choose the router box, server and storage (general criteria), plus the actual build and why it was chosen | [phase-1-hardware-selection.md](docs/phase-1-hardware-selection.md) | 🚧 Draft (skeleton) |
+| **Phase 1** | Hardware Selection — how to choose the router box, server and storage (general criteria), plus the actual build and why it was chosen | [phase-1-hardware-selection.md](docs/phase-1-hardware-selection.md) | 🚧 Draft (some facts TBD) |
 | **Phase 2** | OPNsense Installation — router/firewall setup, the first install step once the hardware is on hand; optional early Tailscale remote access + family invites + ad-blocking extended to Tailscale clients | [phase-2-opnsense-installation.md](docs/phase-2-opnsense-installation.md) | ✅ Written |
 | **Phase 3** | Preparation — domain → Cloudflare, BIOS VT-x, download ISO, flash USB | [phase-3-preparation.md](docs/phase-3-preparation.md) | ✅ Written |
 | **Phase 4** | Proxmox Installation — install, network bridge, updates, storage | [phase-4-proxmox-installation.md](docs/phase-4-proxmox-installation.md) | ✅ Written |
@@ -465,3 +465,4 @@ _To be filled in after the FUTO audit — each row will list the topic, what FUT
 | 2026-10-11 | Linked the FUTO audit, fact-check and decision-register plan from the Sources & Acknowledgements section. |
 | 2026-10-19 | Renumbered the phase table (+2) and updated all phase/step cross-references to make room for the new Phase 1 (Hardware Selection); planned phases are now 8–12. |
 | 2026-10-19 | Fixed broken links to the design doc's Full Roadmap (§13) and HDD Migration Plan (§14) sections, and the SSH-key cross-reference (now Phase 5 Step 5.2.5). |
+| 2026-10-19 | Phase 1 (Hardware Selection) written from decided choices; its status is now Draft (some facts TBD). |
