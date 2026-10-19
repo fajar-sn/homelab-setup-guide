@@ -22,7 +22,6 @@
 8. [Security Hardening](#step-77-security-hardening)
 9. [Testing & Verification Checklist](#testing--verification-checklist)
 10. [Troubleshooting](#troubleshooting)
-11. [Alternative: Self-Hosted OpenVPN Server](#alternative-self-hosted-openvpn-server-optional)
 
 ---
 
@@ -65,7 +64,7 @@ OPNsense (192.168.5.1) → routes to the LAN and the server subnet (OPT1, 192.16
        │
        ▼  OPNsense split-DNS: vault.yourdomain.com → 192.168.6.100
        ▼
-Nginx PM / Traefik (192.168.6.100) → Vaultwarden (CT101:8080)
+Traefik (192.168.6.100) → Vaultwarden (CT101:8080)
 ```
 
 The same `vault.yourdomain.com` URL that works at home works over Tailscale — no URL changes, no separate "remote" addresses.
@@ -153,7 +152,7 @@ Client queries: vault.yourdomain.com   OR   ads.example-ad-network.com
     ▼  Unbound: internal domain → host override (e.g. vault.yourdomain.com → 192.168.6.100)
     ▼           ad/tracker domain → DNSBL blocklist match → NXDOMAIN/0.0.0.0
     │
-    ▼  Client connects to 192.168.6.100 (Nginx PM / Traefik) — or the ad request never resolves
+    ▼  Client connects to 192.168.6.100 (Traefik) — or the ad request never resolves
 ```
 
 If you skipped Step 2.7.9 back in Phase 2, go do it now — full instructions (including the domain-restricted alternative and its trade-offs) are there, not repeated here.
@@ -255,7 +254,7 @@ Expected: replies from `192.168.5.1` (OPNsense)
 ```powershell
 ping 192.168.6.100
 ```
-Expected: replies from `192.168.6.100` (CT100, Nginx PM / Traefik)
+Expected: replies from `192.168.6.100` (CT100, Traefik)
 
 If pings fail → go to Troubleshooting. Don't proceed until pings work.
 
@@ -500,97 +499,6 @@ If it's stuck on `NeedsLogin` or `Stopped` after a reboot, re-check **VPN → Ta
 
 ---
 
-## Alternative: Self-Hosted OpenVPN Server (Optional)
-
-> **This section contradicts this guide's own architecture unless you check one thing first.** The rest of this document — and the [README](../README.md:3) and the note earlier in [Phase 2](phase-2-opnsense-installation.md) — all state that IndiHome puts you behind **CGNAT**, and that a self-hosted VPN server "can't receive inbound" traffic from the internet as a direct result (see the diagram at the top of this file). A CGNAT WAN IP is not attached to a real public IP at all; the ISP's own carrier-grade NAT box, somewhere upstream, is what actually faces the internet, and no amount of port-forwarding/DMZ/port-triggering on your own ONT changes that, because the packets never reach your ONT to begin with — that ISP shares one public IP across many customers. **If that's still true for your line, none of the steps below will let anyone connect to you from outside your LAN**, no matter how correctly you configure them, and you should stick to Tailscale (or Cloudflare Tunnel) instead.
->
-> Do this section anyway, and configure it correctly, if either:
-> - You've confirmed (Step 7.8 below) that you now have a real routable public IP on this line, or
-> - You're using OpenVPN for something that doesn't need unsolicited inbound from the public internet — e.g. a **site-to-site tunnel initiated outbound** from OPNsense to a VPS with a real public IP (not covered here, but the same OPNsense-side OpenVPN config applies to a client role, not a server role)
->
-> The Huawei ONT screenshots you shared (DMZ enabled → `192.168.100.106` = OPNsense's WAN IP, plus an unused/disabled port-trigger rule for `1194/UDP`) are exactly the kind of config that looks correct but is silently useless under CGNAT. Step 7.8 is not optional — do it first.
-
-### Step 7.8: Confirm You Have a Real Public IP
-
-1. On the Huawei HG8145V5: **WAN** page → note the WAN IPv4 address for `2_INTERNET_R_VID_200` (the internet-facing WAN, not the `192.168.100.x` LAN side facing OPNsense)
-2. From a laptop on your LAN, open **https://ifconfig.me** (or any "what's my IP" site) in a browser
-3. Compare:
-   - If the ONT's WAN IP is in **`100.64.0.0/10`** (i.e. `100.64.0.0`–`100.127.255.255`) — that block is IANA-reserved specifically for carrier-grade NAT ([RFC 6598](https://datatracker.ietf.org/doc/html/rfc6598)) — you are **definitely behind CGNAT**. Stop here; use Tailscale/Cloudflare Tunnel instead.
-   - If the ONT's WAN IP does **not** match what ifconfig.me reports at all, you're behind NAT somewhere upstream (CGNAT or otherwise) even if it's not in that specific block — same conclusion, stop here.
-   - If the ONT's WAN IP **matches** what ifconfig.me reports exactly — you have a real public IP. Continue below.
-
-Source: [OneUptime — How to Detect CGNAT](https://oneuptime.com/blog/post/2026-03-20-detect-cgnat/view), [IPv4 shared address space (Wikipedia)](https://en.wikipedia.org/wiki/IPv4_shared_address_space).
-
----
-
-### Step 7.9: Forward the OpenVPN Port on the Huawei ONT
-
-Based on the pages you already have open:
-
-1. **Forward Rules → DMZ Function** — you already have this enabled, `WAN Name: 2_INTERNET_R_VID_200` → `Host Address: 192.168.100.106` (OPNsense's WAN IP). Per the page's own description, this means: *any inbound WAN request not otherwise listed in the port mapping table gets forwarded to OPNsense*. **Keep this as-is** — it already covers `1194/UDP`, so you do not need a separate entry for it.
-2. **Forward Rules → IPv4 Port Mapping** — leave this table empty for OpenVPN. An explicit mapping here would work too, but it's redundant: anything not listed here already falls through to the DMZ host in step 1.
-3. **Forward Rules → Port Trigger** — the `1194–1194 UDP` row you have here is for a different mechanism (it only opens the port *after* a LAN client sends outbound traffic on that port first — meant for things like games/torrent clients, not a "someone connects to me first" server). It's currently **Disabled**, and it isn't what makes an inbound VPN server reachable. **Leave it disabled or delete it** — the DMZ rule in step 1 is what actually matters here.
-
-> **Why DMZ instead of a specific port map:** with DMZ pointed at OPNsense, the ONT stops doing any real filtering — it just hands everything through to OPNsense's WAN interface. That's fine, because OPNsense's own WAN firewall defaults to **deny all inbound** already. You'll add exactly one narrow allow rule for `1194/UDP` in Step 7.11 — OPNsense, not the ONT, ends up being the actual gatekeeper, which is the more capable firewall of the two anyway.
-
----
-
-### Step 7.10: Create the OpenVPN Server in OPNsense
-
-1. **System → Trust → Authorities** → **+ Add** → create a CA (e.g. Descriptive name: `homelab-vpn-ca`, Key length 2048+, Lifetime 3650 days) — OpenVPN needs its own CA to issue the server and client certificates
-2. **VPN → OpenVPN → Servers** (or **Instances**, depending on your OPNsense version — 23.7+ introduced the newer Instances UI alongside the legacy Servers page; either works) → click the **wizard/wand icon** to use the setup wizard rather than building it field-by-field
-3. Walk through the wizard:
-   - **Type of Server:** Local User Access (simplest for a personal remote-access VPN — authenticates against OPNsense's local user database plus certificates)
-   - **CA:** the one created in step 1
-   - **Server Certificate:** create new, e.g. `homelab-vpn-server`
-   - **General OpenVPN Server settings:**
-     - **Protocol:** UDP
-     - **Port:** `1194` (matches the DMZ forward already in place)
-     - **Tunnel Network:** e.g. `10.8.0.0/24` (OpenVPN's own commonly-used example range — pick anything that doesn't overlap `192.168.5.0/24`, `192.168.50.0/24` (IoT), `192.168.100.0/24` (ONT-side), or Tailscale's `100.x.x.x`)
-     - **Local Network(s):** `192.168.5.0/24` — this is what tells connecting clients which LAN routes to accept, same role as Tailscale's advertised subnet from OPNsense
-4. Finish the wizard, then create at least one **VPN user**: **System → Access → Users → + Add** — check **Effective Privileges** includes VPN access, or add the user to a group with the OpenVPN privilege
-
-Sources: [OPNsense — Setup SSL VPN Road Warrior](https://docs.opnsense.org/manual/how-tos/sslvpn_client.html), [Thomas-Krenn Wiki — OPNsense OpenVPN instances](https://www.thomas-krenn.com/en/wiki/Installation_of_OPNsense_OpenVPN_instances_site-to-site).
-
----
-
-### Step 7.11: Open the WAN Firewall Rule
-
-OPNsense's default-deny WAN policy blocks the OpenVPN port just like everything else, even with the ONT's DMZ forwarding it through.
-
-1. **Firewall → Rules → WAN** → **+ Add**
-2. Action: **Pass**, Protocol: **UDP**, Source: **any**, Destination: **WAN address**, Destination port: **1194**
-3. Description: `Allow inbound OpenVPN`
-4. **Save** → **Apply**
-
-> This is the one deliberate exception to "no open ports" in this guide's architecture. Scope it exactly to `1194/UDP` — don't widen the source or destination beyond what's needed.
-
----
-
-### Step 7.12: Export Client Configs
-
-1. **System → Firmware → Plugins** → search `openvpn-client-export` → install **os-openvpn-client-export**
-2. **VPN → OpenVPN → Client Export**
-3. Under **Client Install Packages**, find the user created in Step 7.10, item 4 → **Export** dropdown → pick the format for your device (e.g. plain `.ovpn`, or a bundled installer for Windows/Mac)
-4. Transfer the exported file to the client device and open it with the OpenVPN client app (or Viscosity, Tunnelblick, etc.)
-
-Source: [Netgate — OpenVPN Client Export Package docs](https://docs.netgate.com/pfsense/en/latest/packages/openvpn-client-export.html) (same plugin/workflow on OPNsense).
-
----
-
-### Step 7.13: Test the OpenVPN Connection
-
-From **outside your home LAN** (same rule as Step 7.6 — mobile data or a different network):
-
-1. Connect using the exported client config
-2. Confirm you get a `10.8.0.x` tunnel IP
-3. `ping 192.168.5.1` (OPNsense) — should succeed if the Local Network(s) setting in Step 7.10, item 3 and the LAN-side firewall rule (below) are both correct
-4. If LAN ping fails: **Firewall → Rules → OpenVPN** → confirm an allow rule exists for the OpenVPN tunnel network → `192.168.5.0/24` (a fresh OpenVPN instance does not create this automatically — add it if missing)
-
-If this all works, you now have two independent remote-access paths (Tailscale + OpenVPN) into the same LAN — that's redundant on purpose only if you actually confirmed Step 7.8; otherwise this whole section is dead weight sitting on top of an open UDP/1194 hole in your firewall for no benefit, and is worth removing (delete the WAN firewall rule from Step 7.11 and disable the OpenVPN server) until/unless your IP situation changes.
-
----
-
 *Hostname: homelab.yourdomain.com (short: homelab)*
 *LAN: 192.168.5.0/24, servers (OPT1): 192.168.6.0/24 | Subnet router: OPNsense (192.168.5.1) — configured in Phase 2*
 *Tailscale: free/personal tier — https://login.tailscale.com/admin*
@@ -608,3 +516,4 @@ If this all works, you now have two independent remote-access paths (Tailscale +
 | 2026-10-19 | Fixed the **Next** pointer (Phase 8 is Dev & CI/CD), the DNS re-add pointer (Phase 2 Step 2.7.9), and two OpenVPN item references (Step 7.10, items 3 and 4). |
 | 2026-10-19 | Step 7.7.3 (ACLs) promoted from optional to baseline: a copy-ready group-based policy adapted from Tailscale's samples (owner full access; family DNS + Traefik only) with a test; updated the access-control note. |
 | 2026-10-19 | Server-side addresses moved to the OPT1 subnet (Traefik `192.168.6.100`, Proxmox `192.168.6.10`); the Tailscale subnet-route text, checks and diagrams now list both `192.168.5.0/24` and `192.168.6.0/24`; the OPNsense LAN address and the global nameserver stay on `192.168.5.1`. |
+| 2026-10-19 | Removed the optional self-hosted OpenVPN section (former Steps 7.8–7.13): it needs a public IP, which contradicts this guide's CGNAT/zero-open-ports design (owner decision D-17). Replaced the stale "Nginx PM" wording with Traefik. |

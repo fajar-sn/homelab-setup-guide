@@ -66,7 +66,7 @@
 2. Wait for **Status: Active** (usually ~5 min)
 3. You now control DNS for your domain ✅
 
-**Why this matters:** You'll use Cloudflare Tunnel in Phase 7 to expose dev services publicly without a real public IP.
+**Why this matters:** Cloudflare now hosts your domain's DNS, which Traefik uses for Let's Encrypt certificates (Phase 5). A Cloudflare Tunnel for public dev/staging URLs is **optional and not part of this build** — no phase sets it up (design doc §3).
 
 ---
 
@@ -230,3 +230,4 @@ See: [phase-4-proxmox-installation.md](phase-4-proxmox-installation.md)
 | 2026-09-29 | Renumbered from Phase 0 to Phase 1 (file renamed `phase-0-preparation.md` → `phase-1-preparation.md`) to make room for the new OPNsense installation phase; no content changes. |
 | 2026-10-19 | Renumbered from Phase 1 to Phase 3 (file renamed `phase-1-preparation.md` → `phase-3-preparation.md`) to make room for the new Phase 1 (Hardware Selection); step numbers, cross-references and anchors updated, no other content changes. |
 | 2026-10-19 | Server-side address updated to the OPT1 subnet (`192.168.6.10`); footer now shows both subnets. |
+| 2026-10-19 | Cloudflare Tunnel is now described as optional and not part of this build (it is not set up in Phase 7). |

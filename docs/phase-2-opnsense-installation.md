@@ -194,7 +194,7 @@ After reboot, the console presents an interface-assignment prompt.
 > 6. When asked for an IPv4 upstream gateway address, press **Enter** for none (the LAN interface doesn't need one — OPNsense/the router *is* the gateway)
 > 7. When asked to configure IPv6 via DHCP6, answer **y** or **n** — doesn't matter, this guide doesn't use IPv6
 > 8. Back at the DHCP prompt: answer **y** to enable the DHCP server on LAN, then enter the start/end of your DHCP range — `192.168.5.150` to `192.168.5.254` (same range this guide uses in Step 2.6.2; `.2`–`.149` stays free for static reservations like Proxmox at `.10`)
->    - **Confirmed:** this console step enables **Dnsmasq DNS & DHCP**, not Kea — OPNsense removed the legacy ISC `dhcpd` in the 25.x line and Dnsmasq is what the console-level DHCP toggle now configures. That's the wrong service for this guide (see Step 2.6.2 for why — it also takes over DNS, which conflicts with Unbound). Before Step 2.6.3's Unbound setup, go to **Services → Dnsmasq DNS & DHCP → General** and uncheck **Enable** to fully turn it off, then set up **Kea** per Step 2.6.2 instead. Don't run both — they'll fight over the same lease pool.
+>    - **Confirmed:** this console step enables **Dnsmasq DNS & DHCP**, not Kea — since OPNsense 25.7 Dnsmasq is the default DHCP service (it replaced the legacy ISC `dhcpd`), and Dnsmasq is what the console-level DHCP toggle now configures. That's the wrong service for this guide (see Step 2.6.2 for why — it also takes over DNS, which conflicts with Unbound). Before Step 2.6.3's Unbound setup, go to **Services → Dnsmasq DNS & DHCP → General** and uncheck **Enable** to fully turn it off, then set up **Kea** per Step 2.6.2 instead. Don't run both — they'll fight over the same lease pool.
 > 9. When asked "Do you want to revert to HTTP as the webConfigurator protocol?" answer **n** (keep HTTPS)
 >
 > That's a working LAN with DHCP, entirely from the console. FUTO's own closing advice for this stage: once this is done, *"unplug the monitor, keyboard, and mouse from your [box]... you shouldn't need to directly connect to the [router] with a monitor and keyboard again unless something breaks."* Everything after this (Step 2.4.2's wizard screens for hostname/domain/DNS/timezone, and later phases' package installs, blocklists, etc.) genuinely needs the web GUI, so you do need a laptop/device on the LAN at some point — this just lets you defer that until the network layer itself is already up and the console is put away.
@@ -217,8 +217,10 @@ Login:
 
 ```
 username: root
-password: opnsense
+password: <the root password you set in Step 2.2.3>
 ```
+
+> OPNsense's documented factory default is `root` / `opnsense` ([OPNsense — Initial Installation](https://docs.opnsense.org/manual/install.html)); it applies only if you did not change the root password during the installer. This guide has you set one at installer step 7 (Step 2.2.3), so use that. If you skipped it, log in with the default and change it immediately.
 
 #### 2.4.2: Run the Setup Wizard
 
@@ -278,9 +280,9 @@ Also on this last screen: **Root password** — set again if you want to change 
 2. Confirm **IPv4 Configuration Type: DHCP**
 3. Under **Status → Interfaces**, confirm WAN shows an IP in the `192.168.100.x` range (or whatever range your ONT hands out)
 
-> If the ONT is in router mode (not bridge mode) you'll get a private/CGNAT address here — that's expected and matches this guide's architecture (IndiHome CGNAT, no public IP). No port-forwarding will work from this WAN IP; that's why later phases use Tailscale and Cloudflare Tunnel instead of inbound port-forwards.
+> If the ONT is in router mode (not bridge mode) you'll get a private/CGNAT address here — that's expected and matches this guide's architecture (IndiHome CGNAT, no public IP). No port-forwarding will work from this WAN IP; that's why this guide uses Tailscale (an outbound-only mesh) instead of inbound port-forwards. A Cloudflare Tunnel is another outbound-only option, but it is optional and not part of this build.
 
-> **VPN alternative to Tailscale/Cloudflare Tunnel:** OPNsense ships with OpenVPN, IPsec, and WireGuard built into core (no plugin required) under the **VPN** menu. A self-hosted OpenVPN/WireGuard server still needs an inbound-reachable endpoint, which the IndiHome CGNAT WAN above doesn't provide — that's the actual reason this guide uses Tailscale + Cloudflare Tunnel in [Phase 7 — Remote Access](phase-7-remote-access.md) instead of a self-hosted VPN, not a limitation of OPNsense itself. Source: [OPNsense — Virtual Private Networking](https://docs.opnsense.org/manual/vpnet.html).
+> **VPN alternative to Tailscale:** OPNsense ships with OpenVPN, IPsec, and WireGuard built into core (no plugin required) under the **VPN** menu. A self-hosted OpenVPN/WireGuard server still needs an inbound-reachable endpoint, which the IndiHome CGNAT WAN above doesn't provide — that's the actual reason this guide uses Tailscale in [Phase 7 — Remote Access](phase-7-remote-access.md) instead of a self-hosted VPN, not a limitation of OPNsense itself. Source: [OPNsense — Virtual Private Networking](https://docs.opnsense.org/manual/vpnet.html).
 
 ---
 
@@ -292,7 +294,7 @@ Also on this last screen: **Root password** — set again if you want to change 
 
 #### 2.6.2: Set DHCP Range
 
-> **No "Services → DHCPv4" menu?** Recent OPNsense (25.x) removed the legacy ISC `dhcpd` service entirely — it's end-of-life and no longer maintained upstream. You'll instead see **Kea DHCP** and **Dnsmasq DNS & DHCP** under **Services**. Source: [OPNsense — DHCP](https://docs.opnsense.org/manual/dhcp.html), [OPNsense forum — ISC DHCP deprecated](https://forum.opnsense.org/index.php?topic=51317.0).
+> **No "Services → DHCPv4" menu?** The legacy ISC DHCP service is deprecated: OPNsense's DHCP manual says "ISC DHCP is end-of-life and no longer receives updates or security patches". It is **still present through the 25.x series** — the release notes recorded in the audit say 25.1 expected ISC to stay until 25.7 and likely move to a plugin for 26.1; 25.7 made **Dnsmasq** the default DHCP service; 26.1 moves ISC DHCP into a plugin (installed automatically on upgrade). Depending on your version you will see **Kea DHCP** and **Dnsmasq DNS & DHCP** under **Services**, and possibly an ISC plugin entry. This guide uses Kea. The installed OPNsense version is not recorded in this guide — check **System → Firmware**. Source: [OPNsense — DHCP](https://docs.opnsense.org/manual/dhcp.html) (the version history comes from the release notes as recorded in the audit §6.5, not re-read for this edit), [OPNsense forum — ISC DHCP deprecated](https://forum.opnsense.org/index.php?topic=51317.0).
 >
 > **Use Kea, not Dnsmasq, for this guide.** Dnsmasq bundles DNS *and* DHCP into one process — using it would mean Dnsmasq becomes your LAN's DNS resolver, which conflicts with this guide's design: Step 2.6.3 below (and [Phase 5](phase-5-network-services.md) Step 5.6.11) deliberately makes **Unbound** the one DNS resolver everything relies on for `*.yourdomain.com` host overrides. Kea is DHCP-only and runs alongside Unbound without stepping on it — same relationship the old ISC `dhcpd` had. Source: [OPNsense — Kea DHCP](https://docs.opnsense.org/manual/kea.html).
 
@@ -711,3 +713,4 @@ See: [phase-3-preparation.md](phase-3-preparation.md)
 | 2026-10-19 | Renumbered from Phase 0 to Phase 2 (file renamed `phase-0-opnsense-installation.md` → `phase-2-opnsense-installation.md`) to make room for the new Phase 1 (Hardware Selection); step numbers, cross-references and anchors updated, no other content changes. |
 | 2026-10-19 | Access-control note now points at the Phase 7 Step 7.7.3 baseline ACL; noted that OPT1 keeps the allow-all rule and the IoT VLAN is the restricted segment. |
 | 2026-10-19 | OPT1 is now the required server subnet (`192.168.6.0/24`): the overview, diagram, gateway note and static-reservation note say where the Proxmox host and containers live; Step 2.6.3 is no longer optional for OPT1 (OPT2 stays optional); the OPNsense LAN address and LAN DHCP are unchanged. |
+| 2026-10-19 | Corrected the ISC DHCP claim (deprecated, not gone; Dnsmasq default since 25.7, ISC moves to a plugin in 26.1); made the first-login password agree with the installer step; the Tailscale/VPN notes no longer promise a Cloudflare Tunnel or compare against self-hosted OpenVPN. |

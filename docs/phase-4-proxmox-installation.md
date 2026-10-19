@@ -189,7 +189,7 @@ The installer loads Linux kernel + Proxmox installer (takes ~1 minute)
 - **Email:** Use a personal email (alerts will be sent here)
 - **Password:** Must be 8+ characters, mix of upper/lower/numbers/special chars
   
-**Example strong password:** `Proxmox@2026!HomeLabV1`
+**Strong password:** use your own, written here as `<your-strong-root-password>`
 
 **⚠️ Save this password immediately** (Vaultwarden will manage it later, but note it down now)
 
@@ -1066,3 +1066,4 @@ See: [phase-5-network-services.md](phase-5-network-services.md)
 | 2026-10-19 | Marked the NVMe backup directory and the manual `vzdump` example as interim (same disk as the guests) and pointed to the scheduled `tank-backups` job in Phase 6 Step 6.12. |
 | 2026-10-19 | Proxmox host DNS is now OPNsense (`192.168.6.1`) instead of Google Public DNS (installer fields, test output, `/etc/network/interfaces`); added a check that Unbound answers on the server's subnet. |
 | 2026-10-19 | Moved the Proxmox host to the OPT1 subnet: address `192.168.6.10/24`, gateway `192.168.6.1` (OPNsense's OPT1 address) in the installer, the test output, `/etc/hosts` and `/etc/network/interfaces`. |
+| 2026-10-19 | Replaced the realistic example root password with a placeholder. |

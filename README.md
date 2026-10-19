@@ -106,7 +106,7 @@ Traefik reads services.yml → forwards to CT101 Docker service
 | Tool | Role |
 |---|---|
 | **restic** | Encrypted, deduplicated backup snapshots |
-| **Backblaze B2** | Offsite object storage (Object Lock enabled — ransomware-safe) |
+| **Backblaze B2** | Offsite object storage (Object Lock planned — untested with restic) |
 | `vzdump` (Proxmox) | Scheduled weekly job (Sunday 01:00) for CT100 and CT101 to the ZFS pool (`tank-backups`), 8 weeks kept — set up in Phase 6 Step 6.12 once the pool exists; until then only manual dumps to the NVMe |
 
 ### Planned (future phases)
@@ -467,3 +467,4 @@ _To be filled in after the FUTO audit — each row will list the topic, what FUT
 | 2026-10-19 | Updated the `vzdump` row (scheduled weekly job to the ZFS pool) and the restic `.env` row (off-box key copy). |
 | 2026-10-19 | Immich now described as four containers with phone upload through the Immich app (no hardware acceleration claim); added the Immich `.env` row to the conventions table. |
 | 2026-10-19 | Moved the Proxmox host and both containers to the OPT1 subnet (`192.168.6.10`, `.100`, `.101`); OPNsense's LAN address and the mesh stay on `192.168.5.x`; Tailscale routes now list both subnets. |
+| 2026-10-19 | The Backblaze B2 row now says Object Lock is planned and untested with restic. |

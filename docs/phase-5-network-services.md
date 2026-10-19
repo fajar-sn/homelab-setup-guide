@@ -275,7 +275,7 @@ Before creating containers, download the Debian OS template in Proxmox:
 **Fill in:**
 - **Hostname:** `network-svc`
 - **CT ID:** `100`
-- **Password:** Set a strong root password (e.g., `NetworkSvc@2026!Labs`)
+- **Password:** Set a strong root password (written here as `<your-strong-root-password>` — choose your own)
 - **Root SSH Key:** Paste your public key from Step 5.1.3
 
 Click **Next**
@@ -490,7 +490,7 @@ http://192.168.6.100:3000
 
 **Set admin credentials:**
 - Username: `admin`
-- Password: `AdGuard@2026!Home` (or your own)
+- Password: `<your-strong-adguard-password>` (choose your own)
 
 Click **Next** → **Finish**
 
@@ -520,14 +520,14 @@ After the wizard, the **Upstream DNS servers** list may contain `0.0.0.0:53` —
 
 | | OPNsense ✅ (correct) | AdGuard ❌ (wrong) |
 |---|---|---|
-| **URL** | `http://192.168.5.1` | `http://192.168.6.100:3000` (or your AdGuard IP) |
+| **URL** | `https://192.168.5.1` | `http://192.168.6.100:3000` (or your AdGuard IP) |
 | **Page title** | OPNsense — Services / DNS Resolver | AdGuard Home — Filters / DNS rewrites |
 | **Navigation path** | Services → DNS Resolver → Host Overrides | Filters → DNS rewrites |
 | **Form fields** | Host, Domain, IP address, Description | Domain, Answer (IP or domain) |
 
-If you see **"DNS rewrites"** in the nav — you're in AdGuard, close that tab and go to `http://192.168.5.1` instead.
+If you see **"DNS rewrites"** in the nav — you're in AdGuard, close that tab and go to `https://192.168.5.1` instead.
 
-1. Log into OPNsense at `http://192.168.5.1`
+1. Log into OPNsense at `https://192.168.5.1` (accept the self-signed certificate warning, as in Phase 2)
 2. Go to **Services** → **DNS Resolver**
 3. Scroll to the bottom to **Host Overrides** section → click **+ Add**
 
@@ -577,11 +577,11 @@ nslookup vault.yourdomain.com 192.168.5.1
 
 #### 5.7.2: Verify OPNsense DHCP DNS Is Correct
 
-1. OPNsense web UI → **Services** → **DHCP Server** → **LAN** (and **OPT1**)
-2. Scroll to **Servers** section
-3. Verify **DNS Servers** is **empty** OR the interface's own address (`192.168.5.1` on LAN, `192.168.6.1` on OPT1)
-   - Empty = clients get OPNsense IP automatically ✅
-   - If it shows `192.168.6.100` → **change it back to empty or the interface's own address**
+1. OPNsense web UI → **Services** → **Kea DHCP** → **KEA DHCPv4** → **Subnets** tab (this guide uses Kea; there is no "DHCP Server → LAN" page — [OPNsense — Kea DHCP](https://docs.opnsense.org/manual/kea.html))
+2. Open the LAN subnet (`192.168.5.0/24`), then the OPT1 subnet (`192.168.6.0/24`)
+3. Verify **Auto collect option data** is checked (Phase 2 Step 2.6.2). Kea then offers the interface's own address as router **and** DNS server (`192.168.5.1` on LAN, `192.168.6.1` on OPT1) and the form hides those fields ✅
+   - If you ever unchecked it, the **DNS servers** field must hold the interface's own address
+   - If it shows `192.168.6.100` → **change it back to the interface's own address** (or re-check Auto collect option data)
 
 > ⚠️ **Do NOT set DNS to `192.168.6.100` (AdGuard) in DHCP.** That bypasses the Unbound Blocklist and breaks ad-blocking + internal `*.yourdomain.com` split-DNS resolution.
 
@@ -589,9 +589,9 @@ nslookup vault.yourdomain.com 192.168.5.1
 
 If you want one device to use AdGuard Home instead of OPNsense:
 
-1. OPNsense → **Services** → **DHCP Server** → **DHCP Static Mappings**
-2. Add static mapping for that device's MAC address
-3. Set **DNS Servers** to `192.168.6.100` for that specific device only
+1. OPNsense → **Services** → **Kea DHCP** → **KEA DHCPv4** → **Reservations** tab → **+ Add**
+2. Enter that device's MAC address and an IP address outside the pool (the pool is `.150`–`.254`)
+3. Set the **DNS servers** DHCP option on that reservation to `192.168.6.100`, for that specific device only (Kea's manual says a reservation can set additional DHCP options through the options dropdown; the exact option label is **not confirmed** here)
 
 All other devices remain on OPNsense DNS.
 
@@ -943,4 +943,5 @@ See: [phase-6-core-services.md](phase-6-core-services.md)
 | 2026-10-19 | Fixed two cross-references: "Skip to Step 5.1.3" (there is no 5.1.4) and the `services.yml` pointer (now Phase 6 Step 6.10). |
 | 2026-10-19 | Containers inherit the host's DNS (OPNsense) instead of Google Public DNS; removed the IoT subnet from the Traefik `lan-only` allowlist and warned against adding it. |
 | 2026-10-19 | Added Step 5.5.2 (enable `nesting` and `keyctl` for the Docker containers, with a security note; old 5.5.2 is now 5.5.3); Docker is installed from Docker's official apt repository with the Compose plugin; `docker compose` replaces `docker-compose`; Traefik image pinned to an exact tag. |
-| 2026-10-19 | Moved the containers to the OPT1 subnet (`192.168.6.100`, `.101`, gateway `192.168.6.1`); DNS role summary shows both OPNsense addresses; the Traefik `lan-only` allowlist is now `192.168.5.0/24,192.168.6.0/24` (the stray `192.168.15.x` is gone). |
+| 2026-10-19 | Moved the containers to the OPT1 subnet (`192.168.6.100`, `.101`, gateway `192.168.6.1`); DNS role summary shows both OPNsense addresses; the Traefik `lan-only` allowlist is now `192.168.5.0/24,192.168.6.0/24` (the stray subnet is gone). |
+| 2026-10-19 | OPNsense URLs now use HTTPS; the DHCP verification and per-device AdGuard steps use the Kea menus (Services → Kea DHCP → KEA DHCPv4); realistic example passwords replaced with placeholders. |

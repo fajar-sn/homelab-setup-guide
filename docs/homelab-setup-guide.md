@@ -248,6 +248,8 @@ The Exploit — 3 steps:
 
 ### Option B: Cloudflare Tunnel (Free, Public URLs)
 
+> **Status (owner decision, 2026-10-19): optional — not part of this build.** No phase sets it up and nothing in the core stack depends on it. FUTO's guide opens no public ports for anything; this option is kept only for a possible dev/staging use. If you ever add it, the tunnel agent would point at Traefik, and Vaultwarden and Immich stay private (Tailscale only).
+
 ```
   ┌───────────────┐        ┌──────────────────┐
   │ Anyone on     │        │ Cloudflare Edge  │
@@ -302,7 +304,6 @@ The Exploit — 3 steps:
 |---|---|---|---|
 | **Cost** | Free | Free | ~$5/month |
 | **Works behind CGNAT** | ✅ | ✅ | ✅ |
-| **OpenVPN support** | ❌ | ❌ | ✅ Restored |
 | **Custom domain** | ❌ | ✅ | ✅ |
 | **Traffic privacy** | ⚠️ | ⚠️ Cloudflare sees it | ✅ E2E |
 | **Long-term viability** | ⚠️ | ⚠️ | ✅ |
@@ -343,9 +344,9 @@ The Exploit — 3 steps:
 │   ┌────────────────────────▼─────────────────────────────┐  │
 │   │  OPNsense (LAN 192.168.5.1 / OPT1 192.168.6.1)        │  │
 │   │  ┌──────────────┐  ┌─────────────┐  ┌────────────┐  │  │
-│   │  │ Kea DHCP     │  │  OpenVPN    │  │ WireGuard  │  │  │
-│   │  │ → Unbound IP │  │  Server     │  │ Client     │  │  │
-│   │  └──────────────┘  │  (Ph. 7 ✅) │  │ → VPS      │  │  │
+│   │  │ Kea DHCP     │  │  Tailscale  │  │ WireGuard  │  │  │
+│   │  │ → Unbound IP │  │  subnet rtr │  │ Client     │  │  │
+│   │  └──────────────┘  │  (Ph. 2 ✅) │  │ → VPS      │  │  │
 │   │                     └─────────────┘  └────────────┘  │  │
 │   └─────────────────────────┬────────────────────────────┘  │
 │                             │ LAN 192.168.5.x (clients)      │
@@ -421,7 +422,7 @@ The Exploit — 3 steps:
 │  │  │  RAM: 1GB  [Mixed]            │  │  RAM: 0.5GB           │    │  │
 │  │  │  ┌───────────────────────┐    │  │  Tailscale router     │    │  │
 │  │  │  │ Traefik               │    │  │  → WireGuard (Ph.12)  │    │  │
-│  │  │  │ cloudflared (Phase 7) │    │  └───────────────────────┘    │  │
+│  │  │  │ cloudflared (optional)│    │  └───────────────────────┘    │  │
 │  │  │  └───────────────────────┘    │                               │  │
 │  │  │  DNS: Unbound Blocklist (OPNsense)   │                               │  │
 │  │  └───────────────────────────────┘                               │  │
@@ -490,10 +491,10 @@ Private access (Tailscale):
                         Immich               Vaultwarden  Proxmox
                         (photos)             (passwords)  :8006
 
-Public URL access (Cloudflare Tunnel):
+Public URL access (Cloudflare Tunnel — OPTIONAL, not part of this build):
 ┌────────────┐     ┌──────────────────┐     ┌──────────────────────┐
 │  Browser   │────►│ Cloudflare Edge  │────►│ cloudflared LXC      │
-│ (anyone)   │     │ dev.domain.com   │     │ → Nginx Proxy Mgr    │
+│ (anyone)   │     │ dev.domain.com   │     │ → Traefik            │
 └────────────┘     └──────────────────┘     │   → dev service      │
                                             │   → staging service  │
                                             └──────────────────────┘
@@ -516,7 +517,7 @@ PHASE 12 (Sovereign VPS — WireGuard + Caddy)
                                ▼
                    ┌───────────────────────┐
                    │ OPNsense               │
-                   │ OpenVPN server ✅     │
+                   │ Tailscale router ✅   │
                    └───────────┬───────────┘
                                ▼
                    Traefik → services
@@ -622,13 +623,20 @@ WHY restic, NOT rclone:
                snapshot-002 (corrupted, today)
     Restore: restic restore snapshot-001 → vault.db recovered ✅
 
-WHY B2 Object Lock (ransomware + accidental delete protection):
+WHY B2 Object Lock (ransomware + accidental delete protection) — PLANNED, UNTESTED with restic:
   Without Object Lock:
     Attacker steals B2 API key → deletes all snapshots → gone forever ❌
-  With Object Lock (WORM — Write Once Read Many):
-    B2 REFUSES delete — locked objects cannot be removed by anyone,
-    including the account owner. Same model used by healthcare/finance
-    for tamper-proof retention. ✅
+  With Object Lock (WORM — Write Once Read Many), per Backblaze's docs:
+    Governance mode: locked objects can be changed or overridden only by an
+      application key that has the bypassGovernance capability — the key this
+      guide gives restic does not have it.
+    Compliance mode: cannot be removed by any user (retention can only be extended).
+  ⚠️ restic does not document Object Lock support (a maintainer wrote in 2023:
+     "There's unfortunately no support for Object Locks in restic so far" — recheck
+     the current restic). `restic forget --prune` deletes data files, so with a lock
+     it will probably fail on locked data. This combination is UNTESTED here;
+     the test is the owner's (decision D-24). Do not rely on it until it has run.
+     Same wording as Phase 6 Step 6.4.2.
 
 ┌──────────────────────────────────────────────────────────────────┐
 │  What MUST be backed up offsite (B2 + Object Lock)               │
@@ -679,11 +687,14 @@ Cron (crontab -e):
 
 | | Ubuntu Server | TrueNAS Scale | Proxmox VE |
 |---|---|---|---|
-| Virtualization | ❌ Limited | ⚠️ Basic | ✅ Full hypervisor |
-| NAS capability | ❌ Manual | ✅ Excellent | ✅ ZFS + Samba/NFS on the host |
-| Dev/CI isolation | ⚠️ Docker only | ❌ Poor | ✅ Separate LXC per role |
-| Snapshot/rollback | ❌ | ✅ | ✅ |
+| Virtualization | ✅ KVM + libvirt — a full hypervisor, driven from the command line or virt-manager (what FUTO uses) | ⚠️ Basic | ✅ Full hypervisor with a web UI |
+| NAS capability | ⚠️ Samba/NFS configured by hand | ✅ Excellent | ✅ ZFS + Samba/NFS on the host |
+| Dev/CI isolation | ✅ KVM VMs and Docker | ❌ Poor | ✅ Separate LXC per role |
+| Snapshot/rollback | ⚠️ qcow2/libvirt snapshots, scripts you maintain | ✅ | ✅ Built in |
+| Backup jobs | ⚠️ Scripts you own (FUTO ships one) | ✅ | ✅ `vzdump` jobs with a scheduler and retention |
 | Expandable later | ⚠️ | ⚠️ | ✅ ZFS pool on the host (§14) |
+
+> **Why Proxmox here (opinion):** one web UI for guests, snapshots and scheduled backup jobs suits an admin with little time. Ubuntu + KVM is a fully capable alternative — it is what FUTO uses — so the choice is about management tooling, not capability. Owner decision D-14 (stay on Proxmox); recorded in the README's Deviations table.
 
 ### Full Software Stack
 
@@ -708,7 +719,7 @@ Cron (crontab -e):
 | DNS Backup | AdGuard Home (LXC) | ✅ Install as fallback |
 | Reverse proxy | Traefik | ✅ Install now |
 | Remote (Phase 2) | Tailscale | ✅ Install now |
-| Public URLs | Cloudflare Tunnel | ✅ Install now |
+| Public URLs | Cloudflare Tunnel | ⏸ Optional — not part of this build |
 | Remote (Phase 12) | WireGuard on VPS | ⏳ Month 3–6 |
 | SMB/NFS shares | Samba + NFS on the Proxmox host | ⏳ After the pool exists (§14.5) |
 | File sync | Syncthing | ✅ Install now — phone/device → server sync, replaces Google Drive |
@@ -736,7 +747,7 @@ Cron (crontab -e):
 | **Stirling-PDF** | ✅ Keep | Lightweight, Docker-native |
 | **Tailscale** | ✅ Phase 2 | Replace with WireGuard in Phase 12 |
 | **Vaultwarden** | ✅ Keep | 50MB RAM. **Backup daily — non-negotiable** |
-| **Cloudflare Tunnel** | ✅ Phase 7 | Public URLs for dev/staging |
+| **Cloudflare Tunnel** | ⏸ Optional | Public URLs for dev/staging — not part of this build |
 | **Traefik** | ✅ Replace NPM | Docker-native auto-discovery, CNCF-listed, GitOps-compatible |
 | **AdGuard Home** | ✅ Add as backup | Secondary DNS — fallback if Unbound Blocklist fails |
 | **Unbound Blocklist** | ✅ Already active | Primary DNS blocking on OPNsense |
@@ -774,7 +785,7 @@ NPM (GUI-first):
 Traefik (code-first):
   Deploy new container with labels in docker-compose.yml:
     labels:
-      - "traefik.http.routers.myapp.rule=Host(`myapp.lan`)"
+      - "traefik.http.routers.myapp.rule=Host(`myapp.yourdomain.com`)"
       - "traefik.http.services.myapp.loadbalancer.server.port=8080"
   → Traefik auto-discovers container, auto-provisions route
   Config lives in docker-compose.yml alongside the service.
@@ -795,7 +806,7 @@ services:
       - "--providers.docker.exposedbydefault=false"
       - "--entrypoints.web.address=:80"
       - "--entrypoints.websecure.address=:443"
-      # Let's Encrypt via Cloudflare DNS challenge (for *.lan internal certs)
+      # Let's Encrypt via Cloudflare DNS challenge (certificates for *.yourdomain.com)
       - "--certificatesresolvers.cloudflare.acme.dnschallenge=true"
       - "--certificatesresolvers.cloudflare.acme.dnschallenge.provider=cloudflare"
       - "--certificatesresolvers.cloudflare.acme.email=you@example.com"
@@ -825,7 +836,7 @@ services:
     image: vaultwarden/server:1.37.4   # pinned; checked 2026-10-19
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.vault.rule=Host(`vault.lan`)"
+      - "traefik.http.routers.vault.rule=Host(`vault.yourdomain.com`)"
       - "traefik.http.routers.vault.entrypoints=websecure"
       - "traefik.http.routers.vault.tls.certresolver=cloudflare"
       - "traefik.http.services.vault.loadbalancer.server.port=80"
@@ -838,6 +849,8 @@ networks:
 ```
 Apply the same label pattern to: Immich, Stirling-PDF, Uptime Kuma, AdGuard Home, Portainer, Grafana, Jenkins, SonarQube.
 
+> **In this build Traefik runs in CT100 and the apps in CT101 — two Docker daemons.** Traefik's Docker provider only sees containers on its own daemon, so the routes are defined in a file on CT100 (Phase 5 Step 5.8), and the label pattern above applies only to services that run next to Traefik.
+
 **Migration steps from NPM to Traefik:**
 ```
 [ ] Step 1 — Deploy Traefik alongside NPM (both running, no downtime)
@@ -849,7 +862,7 @@ Apply the same label pattern to: Immich, Stirling-PDF, Uptime Kuma, AdGuard Home
       a. Add Traefik labels to its docker-compose.yml
       b. Connect it to the "proxy" Docker network
       c. docker compose up -d --force-recreate [service]
-      d. Test: curl -H "Host: service.lan" http://[Traefik IP]
+      d. Test: curl -H "Host: service.yourdomain.com" http://[Traefik IP]
       e. Once confirmed working, remove the NPM proxy host for it
 
 [ ] Step 3 — Migrate cloudflared to point to Traefik
@@ -866,36 +879,35 @@ Apply the same label pattern to: Immich, Stirling-PDF, Uptime Kuma, AdGuard Home
 ### DNS Setup — Unbound Blocklist Primary + AdGuard Home Backup
 ```
 The Unbound Blocklist (Services → Unbound DNS → Blocklist) is the PRIMARY DNS filter on OPNsense.
-AdGuard Home runs in Core Services LXC as a SECONDARY/BACKUP.
+AdGuard Home runs in the Network Services LXC (CT100) as a systemd service, as a SECONDARY/BACKUP
+(Phase 5 Step 5.6).
 
 DNS chain (normal):
 OPNsense Unbound  → resolves all client queries
 Unbound Blocklist → intercepts and blocks ads + malicious domains
                  → forwards clean queries upstream via DNS over TLS to 1.1.1.1 / 9.9.9.9 (Phase 2 Step 2.6.6 — encrypted, not plain port 53)
 
-DNS chain (fallback — if OPNsense/Unbound Blocklist has issues):
-Clients → AdGuard Home LXC :3000
-        → forwards to 1.1.1.1 / 9.9.9.9
-        → still blocks ads via own blocklists
+DNS chain (fallback — if OPNsense/Unbound Blocklist has issues; per device, set by hand):
+Device → AdGuard Home on CT100 (port 53; admin UI :3000)
+       → forwards to its DNS-over-HTTPS upstreams
+       → still blocks ads via its own blocklists
 
-AdGuard Home config:
-  Install: Docker in Core Services LXC, port 53 + :3000 UI
-  Upstream DNS: 1.1.1.1, 9.9.9.9
-  Blocklists: use the same Hagezi lists as the Unbound Blocklist (Phase 2 Step 2.6.4 — not OISD/Steven Black standalone, which this guide deliberately skips as redundant with Hagezi)
+AdGuard Home config (as built in Phase 5):
+  Install: systemd service in CT100 — not Docker, because DNS must not depend on the Docker daemon's health
+  Upstream DNS: https://dns10.quad9.net/dns-query and https://dns.cloudflare.com/dns-query
+                (DNS-over-HTTPS, Phase 5 Step 5.6.10)
+  Blocklists: not configured in Phase 5. For parity with the Unbound Blocklist you can add the same
+              Hagezi lists (Phase 2 Step 2.6.4)
   ⚠️  Do NOT set AdGuard as default DNS on OPNsense —
       only point individual devices to it when the Unbound Blocklist is down.
       Running both as active resolvers = DNS loops.
 
-Local *.lan overrides → add in OPNsense:
+Local overrides → add in OPNsense (Phase 5 Step 5.6.11), using your real domain, not a .lan name:
   Services → DNS Resolver → Host Overrides
-  proxmox.lan  → 192.168.6.10
-  vault.lan    → [Traefik LXC IP]   (proxies to Vaultwarden)
-  immich.lan   → [Traefik LXC IP]
-  pdf.lan      → [Traefik LXC IP]
-  status.lan   → [Traefik LXC IP]
-  adguard.lan  → [Core Services LXC IP]
-  memos.lan    → [Traefik LXC IP]
-  syncthing.lan → [Core Services LXC IP]
+  homelab.yourdomain.com    → 192.168.6.10    (Proxmox)
+  vault / immich / pdf / status / portainer / syncthing / memos / traefik .yourdomain.com
+                            → 192.168.6.100   (Traefik — the "front door" for every service)
+  adguard.yourdomain.com    → 192.168.6.100   (AdGuard, direct on CT100)
 ```
 
 ---
@@ -925,7 +937,7 @@ Total:                ~50–100MB RAM
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │  Layer 1 — Quick capture (Google Keep replacement)              │
-│  Memos :5230 → memos.lan (via Traefik)                         │
+│  Memos :5230 → memos.yourdomain.com (via Traefik)              │
 │  Use case: quick thoughts, links, shopping lists, reminders     │
 │  Mobile: Memos PWA or official app (F-Droid)                   │
 ├─────────────────────────────────────────────────────────────────┤
@@ -1420,7 +1432,7 @@ Post-install:
 
     Domain usage plan:
       yourdomain.com          → main site (future)
-      dev.yourdomain.com      → CI/CD staging preview (Cloudflare Tunnel)
+      dev.yourdomain.com      → CI/CD staging preview (optional Cloudflare Tunnel, not part of this build)
       vault.yourdomain.com    → Vaultwarden (Tailscale-only, not public)
       immich.yourdomain.com   → Immich (Tailscale-only, not public)
       status.yourdomain.com   → Uptime Kuma (optional public)
@@ -1452,14 +1464,14 @@ Post-install:
 [ ] Install Traefik (Docker) — see NPM → Traefik guide in Section 8
 [ ] Add local DNS overrides in OPNsense:
     Services → DNS Resolver → Host Overrides
-    → proxmox.lan  → 192.168.6.10
-    → vault.lan    → [Traefik LXC IP]
-    → immich.lan   → [Traefik LXC IP]
-    → pdf.lan      → [Traefik LXC IP]
-    → status.lan   → [Traefik LXC IP]
-    → adguard.lan  → [Core Services LXC IP]
+    → homelab.yourdomain.com  → 192.168.6.10
+    → vault.yourdomain.com    → [Traefik LXC IP]
+    → immich.yourdomain.com   → [Traefik LXC IP]
+    → pdf.yourdomain.com      → [Traefik LXC IP]
+    → status.yourdomain.com   → [Traefik LXC IP]
+    → adguard.yourdomain.com  → [Network Services LXC IP]  (AdGuard runs in CT100)
 [ ] Point your domain subdomains in Cloudflare DNS:
-    → homelab.yourdomain.com  → (Phase 7: Cloudflare Tunnel)
+    → homelab.yourdomain.com  → (not exposed — Tailscale only; a Cloudflare Tunnel is optional)
     → dev.yourdomain.com      → CI/CD staging preview
     → vault.yourdomain.com    → Vaultwarden (Tailscale-only, not public)
     Note: Unbound Blocklist handles primary DNS blocking on OPNsense
@@ -1477,7 +1489,7 @@ Post-install:
 [ ] ⚠️ Set up monthly offline backup for Vaultwarden:
     Vaultwarden Admin Panel → Export Vault → Encrypted JSON
     → Copy exported file to USB drive → store securely offline
-[ ] Deploy AdGuard Home (backup DNS, port 53 + UI :3000)
+[ ] AdGuard Home (backup DNS, port 53 + UI :3000) — already done in Phase 5: CT100, systemd service
 [ ] Deploy Immich (new photos only — do NOT import full library yet)
 [ ] Deploy Stirling-PDF
 [ ] Deploy Uptime Kuma
@@ -1492,8 +1504,8 @@ Post-install:
 
 [ ] Deploy Memos (quick notes — Google Keep replacement)
     Port: 5230
-    Add Traefik label: memos.lan
-    Add OPNsense DNS override: memos.lan → [Traefik LXC IP]
+    Add a Traefik route for memos.yourdomain.com (file provider — Phase 5 Step 5.8)
+    Add OPNsense DNS override: memos.yourdomain.com → [Traefik LXC IP]
 
 [ ] Install Obsidian on all your devices (phone, laptop, desktop)
     Create vault folder in Syncthing shared directory: ~/Documents/ObsidianVault/
@@ -1501,13 +1513,13 @@ Post-install:
     Zero server config needed — Syncthing handles all sync
 
 [ ] Configure Traefik Docker labels for:
-    vault.lan, immich.lan, pdf.lan, status.lan, adguard.lan, memos.lan
-    (see Traefik setup in Section 8 — add labels to each service's docker-compose.yml)
+    vault, immich, pdf, status, adguard, memos .yourdomain.com
+    (this build uses a routes file on CT100, not labels — Phase 5 Step 5.8 and Phase 6 Step 6.10)
 
 [ ] Add OPNsense DNS overrides for new services:
     Services → DNS Resolver → Host Overrides
-    memos.lan     → [Traefik LXC IP]
-    syncthing.lan → [Core Services LXC IP]:8384
+    memos.yourdomain.com     → [Traefik LXC IP]
+    syncthing.yourdomain.com → [Traefik LXC IP]
 ```
 
 ### Phase 7 — Remote Access (Day 3–4)
@@ -1518,8 +1530,8 @@ Post-install:
 [x] Configure global DNS + ad-blocking over Tailscale — done in Phase 2, Step 2.7.9 (Unbound/DNSBL applies to Tailscale clients since Phase 2, not just the home LAN)
 [ ] Install Tailscale on your own devices
 [ ] Test remote access: Vaultwarden + Immich via Tailscale (yours and wife's devices — she was already invited in Phase 2)
-[ ] Deploy cloudflared in Network Services LXC
-[ ] Point dev.yourdomain.com → Traefik → dev service
+[ ] (Optional — not part of this build) Deploy cloudflared in Network Services LXC
+[ ] (Optional) Point dev.yourdomain.com → Traefik → dev service
 ```
 
 ### Phase 8 — Dev & CI/CD (Week 2)
@@ -1604,7 +1616,6 @@ Post-install:
 [ ] Replace Tailscale with WireGuard on OPNsense
 [ ] Replace cloudflared with Caddy on VPS
 [ ] Update DNS: yourdomain.com → VPS IP
-[ ] OpenVPN on OPNsense restored ✅
 ```
 
 ### Phase 13 — IoT VLAN & Home Automation (lowest priority — do when buying smart devices)
@@ -2068,8 +2079,8 @@ Deferred (IoT VLAN setup first; plan 32GB RAM if the HAOS VM runs with heavier s
   File sharing:    Samba on the Proxmox host (serves the ZFS pool) — after the pool exists
   Office suite:    OnlyOffice (on-demand only) — not urgent
 
-Remote (now):   Tailscale (private) + Cloudflare Tunnel (public URLs)
-Remote (Ph.12): WireGuard VPS relay → sovereignty + OpenVPN restored
+Remote (now):   Tailscale (private); a Cloudflare Tunnel is optional and not part of this build
+Remote (Ph.12): WireGuard VPS relay → sovereignty
 
 Cloud Staging:  AWS t3.micro / GCP e2-micro
                 Terraform provisions → Ansible configures → Jenkins deploys
@@ -2110,3 +2121,4 @@ VPS:            Hetzner Singapore (~€3.29/month) — Phase 12
 | 2026-10-19 | IoT VLAN firewall rewritten as the owner-chosen "middle option" (DNS/NTP and Home Assistant ports, block the RFC1918 alias, then allow the internet) with build steps and an explicit note that it is not FUTO-style default deny; Home Assistant now uses a DHCP reservation and its IP address (not the `.local` name), no Tailscale add-on, and the "FUTO-aligned" label was replaced by an accurate comparison. |
 | 2026-10-19 | Compose snippets pinned to exact image tags (Traefik, Vaultwarden, Syncthing); photos now go to Immich through its mobile app, so Syncthing no longer carries DCIM; the iGPU row no longer implies Immich acceleration is configured. |
 | 2026-10-19 | Server-side addresses moved to the OPT1 subnet (`192.168.6.x`): the network diagrams, the VLAN architecture box, the roadmap and the Tailscale route line now show LAN `192.168.5.x` (clients) and OPT1 `192.168.6.x` (servers). |
+| 2026-10-19 | Documentation-drift fixes: the Ubuntu comparison is fair (KVM is a full hypervisor); Object Lock wording matches Phase 6 and says untested with restic; the DNS section matches Phase 5 (CT100, systemd, DoH upstreams, real domain instead of `.lan`); Cloudflare Tunnel is marked optional and not part of this build; the OpenVPN comparison row, diagram entries and roadmap line were removed (D-17). |

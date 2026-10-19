@@ -377,7 +377,7 @@ Enter the **admin password** you chose in Step 6.3.1 (not the argon2 hash — th
 
 > **CRITICAL:** Vaultwarden holds all your passwords. If the container dies with no backup, you lose everything.
 > **Tool:** restic (NOT rclone — rclone syncs and can overwrite good data with corrupted data; restic creates immutable snapshots)
-> **Backend:** Backblaze B2 with Object Lock enabled (ransomware-proof, accidental-delete-proof)
+> **Backend:** Backblaze B2 with Object Lock planned (**untested with restic** — see Step 6.4.2 before relying on it)
 
 #### 6.4.1: Create Backblaze B2 Account
 
@@ -389,10 +389,14 @@ Enter the **admin password** you chose in Step 6.3.1 (not the argon2 hash — th
 1. B2 dashboard → **Buckets** → **Create a Bucket**
 2. Bucket name: `homelab-backups`
 3. **Files in Bucket:** Private
-4. **Object Lock:** Enable → **Governance mode** (protects against accidental delete + ransomware; you can still unlock as account owner if needed)
+4. **Object Lock:** Enable → **Governance mode** (per Backblaze's docs, Governance-locked objects can be changed or overridden only by an application key that has the `bypassGovernance` capability; the key in Step 6.4.3 does not have it)
 5. Create bucket
 
-> **Why Object Lock matters:** With Object Lock, even if an attacker steals your B2 API key and tries to delete all backups, B2 will refuse. Locked objects cannot be deleted or overwritten during the retention period.
+> **Why Object Lock is planned:** if an attacker steals the restic application key, B2 should refuse to delete locked objects.
+>
+> **⚠️ Untested with restic.** restic's documentation does not cover Object Lock, and a maintainer wrote in 2023: "There's unfortunately no support for Object Locks in restic so far" (recheck the current restic). `restic forget --prune` — which the script in Step 6.4.7 runs — deletes data files, so with a lock on it will probably fail on locked data; nobody has tested this combination here. The test is the owner's (decision D-24): do it before you rely on Object Lock.
+>
+> **Also check (not confirmed against restic's docs):** pruning needs the B2 `deleteFiles` capability, and the application key in Step 6.4.3 lists only `listBuckets`, `listFiles`, `readFiles` and `writeFiles`. With that key `forget --prune` may fail regardless of Object Lock. Decide deliberately: either add `deleteFiles` to the key, or prune with a separate, rarely used key.
 
 #### 6.4.3: Generate B2 Application Key
 
@@ -550,7 +554,7 @@ ls /tmp/vw-restore/opt/vaultwarden/backup-stage
 rm -rf /tmp/vw-restore
 ```
 
-✅ restic backup with Object Lock configured. Your passwords are now protected against corruption, ransomware, and accidental delete.
+✅ restic backup configured. Your passwords are backed up offsite with encrypted, versioned snapshots. Object Lock's protection against a stolen key is **untested with restic** (Step 6.4.2) — do not count on it until the test has been run.
 
 ---
 
@@ -1696,11 +1700,11 @@ docker compose restart
 
 **Phase 6 complete!** All personal services are running and accessible via `*.yourdomain.com` HTTPS URLs through Traefik.
 
-**Phase 7 — Remote Access** *(guide not yet written)*:
-- Set up Cloudflare Tunnel to expose selected services publicly
-- Configure Cloudflare Access for zero-trust authentication
-- Enable HTTPS with real certificates via Nginx PM + Let's Encrypt
-- Access your services from outside your home network
+**Phase 7 — [Remote Access via Tailscale](phase-7-remote-access.md):**
+- Confirm the Tailscale subnet router (set up in Phase 2) and the DNS setting
+- Install Tailscale on your devices and test your services from outside your home network
+- Apply the baseline ACL for family members
+- A Cloudflare Tunnel for public dev/staging URLs is optional and not part of this build (design doc §3)
 
 **Phase 8 — Dev Environment & CI/CD** *(guide not yet written)*:
 - Gitea (self-hosted Git)
@@ -1731,3 +1735,4 @@ docker compose restart
 | 2026-10-19 | Moved the backup key off the server (paper + a non-self-hosted password manager, with the circular-dependency reason and an off-box recovery test); replaced the realistic master-password example with a placeholder; Vaultwarden is now backed up from a `sqlite3 .backup` copy; Step 6.12 rewritten: Immich database dump plus files, Memos and Syncthing guidance, a scheduled weekly `vzdump` job to `tank-backups` with 8 weeks kept, and a host-config backup. |
 | 2026-10-19 | Docker is installed from Docker's official apt repository with the Compose plugin (`docker compose` everywhere; the `version:` key removed from compose files); every image pinned to an exact tag checked on 2026-10-19; Immich rewritten on the official v3.3.3 compose (four containers, port 2283, `.env` with the database password, database on local disk, phone upload through the Immich app); Stirling-PDF compose updated to the current image and volumes; Syncthing hardened (global discovery off, fixed server address, Send Only camera folder); new Step 6.13 (updating, no Immich downgrades). |
 | 2026-10-19 | Container and Proxmox addresses moved to the OPT1 subnet (`192.168.6.101` for CT101, `192.168.6.100` for Traefik/CT100, `192.168.6.10` for Proxmox). |
+| 2026-10-19 | Object Lock described honestly: planned, untested with restic, and the B2 key may need `deleteFiles` for pruning; the Next Steps now describe the real Phase 7 (Tailscale) instead of a Cloudflare Tunnel / Nginx PM guide that was never written. |
