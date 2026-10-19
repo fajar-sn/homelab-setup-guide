@@ -351,6 +351,8 @@ Unlike LAN (which gets an "allow all" rule from the setup wizard in Step 2.4.2),
 - Description: `Allow OPT1 outbound`
 - **Save** → **Apply**
 
+> **Owner decision (2026-10-19):** the server's subnet (OPT1) keeps this allow-all rule. The segment that gets restricted rules is the planned IoT VLAN — see [design doc §12](homelab-setup-guide.md#12-iot-vlan--home-automation).
+>
 > This is a simple "allow all outbound" rule, same posture as LAN. If you later decide OPT1/OPT2 should be isolated from each other or from LAN (e.g. one becomes a DMZ), tighten this rule then — don't leave it this open if you land on a security-sensitive use case.
 
 > **Remote access to OPT1/OPT2:** if you set up Tailscale in [Step 2.7](#step-27-remote-access-via-tailscale-opnsense-subnet-router--optional-do-this-now-to-manage-the-rest-of-this-guide-from-anywhere), also advertise these subnets in [Step 2.7.6](#276-advertise-the-lan-route) — otherwise devices on OPT1/OPT2 can't be reached over Tailscale.
@@ -560,7 +562,7 @@ For immediate family, invite as a tailnet member:
 
 That's all there is to do at this point — there's nothing else on the LAN yet for them to reach. [Phase 7 Step 7.5](phase-7-remote-access.md#step-75-test-family-access) picks this back up once real services (Vaultwarden, Immich, etc.) exist, to actually test they can use them.
 
-> **Access control note:** by default every tailnet member reaches every other device on it, including OPNsense's own admin UI later on Proxmox's. Acceptable for immediate family in most homelabs; if you want to restrict them to specific services only, use Tailscale ACLs (**https://tailscale.com/kb/1018/acls**) once there's something to restrict.
+> **Access control note:** by default every tailnet member reaches every other device on it, including OPNsense's own admin UI and, later, Proxmox's. This guide's baseline restricts family members to DNS and the web proxy — apply the ACL in [Phase 7 Step 7.7.3](phase-7-remote-access.md#773-access-control-lists-acls--baseline) before you invite anyone to services.
 
 #### 2.7.9: Configure DNS in Tailscale Admin (Extends Ad-Blocking to Tailscale Clients)
 
@@ -706,3 +708,4 @@ See: [phase-3-preparation.md](phase-3-preparation.md)
 | 2026-09-29 | Fixed the IoT VLAN cross-reference link to point directly at `homelab-setup-guide.md` §12 instead of the bare file. |
 | 2026-10-19 | Step 0.7.6: also advertise the OPT1/OPT2 subnets (`192.168.6.0/24`, `192.168.7.0/24`) when Step 0.6.3 was done, click Apply after adding routes, and approve each route separately. Added a cross-reference in Step 0.6.3, checklist items, and a Troubleshooting entry. |
 | 2026-10-19 | Renumbered from Phase 0 to Phase 2 (file renamed `phase-0-opnsense-installation.md` → `phase-2-opnsense-installation.md`) to make room for the new Phase 1 (Hardware Selection); step numbers, cross-references and anchors updated, no other content changes. |
+| 2026-10-19 | Access-control note now points at the Phase 7 Step 7.7.3 baseline ACL; noted that OPT1 keeps the allow-all rule and the IoT VLAN is the restricted segment. |

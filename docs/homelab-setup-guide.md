@@ -1290,9 +1290,9 @@ In Grafana → Alerting → Contact points → Add Email
 
   IoT VLAN solution:
     IoT devices get their own subnet (192.168.50.x)
-    Firewall rules BLOCK them from reaching 192.168.5.x
-    Home Assistant (on trusted VLAN) CAN reach IoT devices
-    IoT devices CANNOT reach HA or any server
+    Firewall rules BLOCK them from reaching any private address (an RFC1918 alias)
+    Home Assistant (on the trusted side) CAN reach IoT devices
+    IoT devices CANNOT reach HA or any server, except the few ports you open on purpose
 ```
 
 ### Where Does the VLAN Config Actually Live? (OPNsense vs. Switch vs. AP)
@@ -1333,17 +1333,27 @@ VLAN isolation isn't one setting in one place — it's three separate layers, ea
 │  ├─ VLAN 1  (trusted)  192.168.5.x/24   — server, your devices│
 │  └─ VLAN 10 (IoT)      192.168.50.x/24  — smart plugs, cameras│
 ├─────────────────────────────────────────────────────────────────┤
-│  OPNsense firewall rules for IoT VLAN (192.168.50.x):          │
-│  ALLOW   IoT → WAN          (firmware updates, cloud APIs)    │
-│  ALLOW   192.168.5.x → IoT  (Home Assistant controls devices) │
-│  BLOCK   IoT → 192.168.5.x  (IoT cannot reach server/router) │
-│  BLOCK   IoT → IoT          (device isolation, no lateral mvt)│
+│  OPNsense firewall rules on the IoT interface (192.168.50.x):  │
+│  (top to bottom; the first matching rule wins)                 │
+│  PASS    IoT → OPNsense, DNS (53) and NTP (123)                │
+│  PASS    IoT → Home Assistant, only the ports you need         │
+│  BLOCK   IoT → RFC1918 alias (every private range)             │
+│  PASS    IoT → any            (internet: firmware, cloud APIs) │
+│  Home Assistant → IoT needs no rule here: traffic it starts    │
+│  is allowed back in (the firewall tracks connection state)     │
 └─────────────────────────────────────────────────────────────────┘
 
 WiFi SSIDs:
   Deco E4 mesh (existing, unchanged)      → VLAN 1  (trusted) — your phone, laptop
   New Omada EAP225/EAP610 (dedicated AP)  → VLAN 10 (IoT)     — smart devices only
 ```
+
+> **This is the "middle option", not FUTO-style default deny (owner decision, 2026-10-19).** IoT devices may reach the internet and the few things they need, and nothing private. Because the last rule allows the whole internet, **a compromised device can still send data out** — default deny would list only the destinations each device needs. If you want that, tightening to per-device internet rules is the next step. The deviation is recorded in the README.
+>
+> **How to build it in OPNsense:**
+> 1. **Firewall → Aliases**, new alias of type *Network(s)* named `RFC1918` with the entries `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` (Network aliases take CIDR entries and can be used as a rule destination — [OPNsense aliases](https://docs.opnsense.org/manual/aliases.html); a built-in RFC1918 alias is **not confirmed**, so create your own).
+> 2. **Firewall → Rules → IoT**, add the four rules above in that order. OPNsense rules are first-match when "quick" is on, which is the default for interface rules ([OPNsense firewall docs](https://docs.opnsense.org/manual/firewall.html)), so the BLOCK must sit above the internet PASS.
+> 3. **IoT → IoT** devices on the same VLAN talk to each other without passing the router, so no firewall rule can block it. If you want that isolation, look for a client-isolation option on the AP (the setting's name on the Omada APs is **not confirmed**).
 
 ### Home Assistant Setup (after the IoT VLAN is done)
 
@@ -1361,15 +1371,26 @@ Install Home Assistant OS (HaOS) as Proxmox VM:
   Net:  vmbr0 (VLAN 1 — trusted) so HA can reach IoT devices
 
 Post-install:
-  Access: http://homeassistant.local:8123
-  HA discovers devices via mDNS on IoT VLAN
+  Address:  give the HAOS VM a DHCP reservation in OPNsense (Services → Kea DHCP → Reservations,
+            by the VM's MAC address), outside the DHCP pool, e.g. 192.168.6.20 — an address that
+            never changes (FUTO's guide also fixes Home Assistant's address, but inside Home Assistant)
+  Access:   http://<HA-IP>:8123 — use the IP, not the .local name. FUTO notes the
+            .local URL Home Assistant prints is wrong when your router uses another
+            local domain; in the mobile app, enter the IP URL by hand
+  Remote:   no Tailscale add-on in Home Assistant — OPNsense is already the Tailscale subnet router
+            (Phase 2 Step 2.7), so HA is reachable by its LAN IP over Tailscale
+  Discovery: mDNS is link-local multicast and does not cross subnets by itself; discovery across the
+            IoT VLAN may need an mDNS repeater on OPNsense (not confirmed here). If discovery
+            fails, add devices by IP address
   Enable integrations for your specific smart lights/plugs
   Set up automations: lights on sunset, away mode, etc.
 ```
 
-> This section is FUTO-aligned: the FUTO guide strongly recommends Home Assistant
-> as the home automation standard. The key difference is that FUTO's guide assumes
-> unlimited RAM — on your 16GB system, HA must wait for the RAM upgrade.
+> **FUTO comparison:** FUTO's guide also uses Home Assistant, installed as a virtual machine
+> on Ubuntu/KVM, and gives it a fixed IP address; the page mentions IoT isolation only in passing in
+> its router chapter. This guide differs: HAOS runs on Proxmox, the address is a DHCP reservation
+> rather than a setting inside Home Assistant, and the IoT VLAN uses the internet-only firewall above
+> (see the README's Deviations table).
 
 ---
 
@@ -1601,11 +1622,13 @@ Post-install:
       VLAN 10 (IoT):      192.168.50.x  — smart lights, plugs, cameras
     Assign VLAN 10 as new interface → enable DHCP for 192.168.50.0/24
 
-[ ] OPNsense firewall rules for IoT VLAN interface (192.168.50.x):
-    ALLOW   IoT (192.168.50.x) → WAN         (internet access for firmware)
-    ALLOW   192.168.5.x → IoT VLAN           (Home Assistant controls devices)
-    BLOCK   IoT → 192.168.5.x                (IoT cannot reach server/router)
-    BLOCK   IoT → IoT                        (device isolation)
+[ ] OPNsense firewall rules for IoT VLAN interface (192.168.50.x), in this order (first match wins):
+    PASS    IoT → OPNsense   DNS (53), NTP (123)
+    PASS    IoT → Home Assistant, only the ports it needs
+    BLOCK   IoT → RFC1918 alias (every private range; create the alias first — see Section 12)
+    PASS    IoT → any        (internet: firmware updates, cloud APIs)
+    (Home Assistant → IoT needs no rule on this interface — the firewall tracks connection state;
+     IoT → IoT on the same VLAN cannot be blocked by the firewall — use AP client isolation)
 
 --- Buy when ready for smart home devices (alongside RAM upgrade) ---
 [ ] Buy managed switch (TP-Link TL-SG108E ~Rp 400,000)
@@ -1634,7 +1657,7 @@ Post-install:
 
 --- Then install Home Assistant (16GB is enough alone; plan 32GB with heavier services) ---
 [ ] Download HaOS QCOW2 → create Proxmox VM (see Section 12 for full steps)
-[ ] Access http://homeassistant.local:8123
+[ ] Access http://<HA-IP>:8123 (the reserved address from Section 12 — not the .local name)
 [ ] Install integrations for your smart devices
 ```
 
@@ -2082,3 +2105,4 @@ VPS:            Hetzner Singapore (~€3.29/month) — Phase 12
 | 2026-10-19 | Replaced the legacy remote-access labels (`Phase 1/2/3`, `Ph.2`, `Ph.10`, `Phase 4.5`) with the real phase numbers they refer to (Cloudflare Tunnel → Phase 7, OpenVPN alternative → Phase 7, VPS/WireGuard → Phase 12, IoT VLAN → Phase 13); renamed the traffic-flow heading. |
 | 2026-10-19 | Storage plan moved to host-side ZFS (owner decisions D-13, D-27, D-03, D-25): §14 rewritten as a runbook (pre-flight, burn-in, pool creation, NFS/Samba, alerts, scrub, replacement, retirement wipe); TrueNAS VM, Stage A/B and the 32 GB RAM requirement removed from the compromises section, §§4–8, §§12–15 and the cheat sheet; §15 Priorities 2–4 now say the drives, HBA and cable are already bought. |
 | 2026-10-19 | Backup priorities: the vzdump line now points at the scheduled `tank-backups` job; the restic quickstart notes that the database must be backed up from a `sqlite3 .backup` copy. |
+| 2026-10-19 | IoT VLAN firewall rewritten as the owner-chosen "middle option" (DNS/NTP and Home Assistant ports, block the RFC1918 alias, then allow the internet) with build steps and an explicit note that it is not FUTO-style default deny; Home Assistant now uses a DHCP reservation and its IP address (not the `.local` name), no Tailscale add-on, and the "FUTO-aligned" label was replaced by an accurate comparison. |

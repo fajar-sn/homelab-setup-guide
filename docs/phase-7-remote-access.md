@@ -219,7 +219,7 @@ http://vault.yourdomain.com
 ```
 If DNS doesn't resolve for them, fall back to the raw LAN IP (e.g. `http://192.168.5.100`) to confirm subnet routing itself still works, then troubleshoot DNS separately (see Troubleshooting below) — DNS config ([Step 7.3](#step-73-configure-dns-in-tailscale-admin)) was configured after they were invited, so it's worth double-checking it reached them.
 
-> **Access control note:** by default, every member of your tailnet can reach every other device on it — including OPNsense's admin UI and Proxmox's admin UI, not just the LAN services you meant to share. For a personal family homelab this is usually an acceptable trade-off (you trust them), but if you want to restrict a family member to only specific services, look at Tailscale ACLs: **https://login.tailscale.com/admin/acls** and **https://tailscale.com/kb/1018/acls**.
+> **Access control note:** by default, every member of your tailnet can reach every other device on it — including OPNsense's admin UI and Proxmox's admin UI, not just the LAN services you meant to share. This guide's baseline is to restrict family members to DNS and the web proxy only: apply the ACL in [Step 7.7.3](#773-access-control-lists-acls--baseline) before you invite anyone.
 
 ---
 
@@ -320,14 +320,52 @@ The `os-tailscale` plugin starts automatically with OPNsense — no separate ser
 1. **VPN → Tailscale → Status → General** → `BackendState: Running`
 2. **https://login.tailscale.com/admin/machines** → OPNsense shows **Connected**
 
-### 7.7.3: Access Control Lists (ACLs) — Optional
+### 7.7.3: Access Control Lists (ACLs) — Baseline
 
-By default, all devices on your Tailscale account can reach all other devices. For your own devices this is fine.
+By default, all devices on your Tailscale account can reach all other devices. Tailscale's access rules "deny access by default" and the only action is `accept` ([policy syntax](https://tailscale.com/kb/1337/policy-syntax)), so once you save rules, anything not listed is blocked. This baseline gives you full access and gives family members only **DNS** and the **web proxy (Traefik)**; the admin pages of OPNsense and Proxmox stay owner-only.
 
-Once you've added family members ([Phase 2 Step 2.7.8](phase-2-opnsense-installation.md#278-invite-family-members-optional-do-this-now-too)):
 1. Admin console → **https://login.tailscale.com/admin/acls**
-2. The default policy (`"action": "accept"` for all traffic between tailnet devices) is appropriate if you're comfortable with them reaching everything, including admin UIs
-3. To restrict a family member to specific services only, use Tailscale's ACL docs: **https://tailscale.com/kb/1018/acls**
+2. Copy the current policy somewhere safe (so you can revert), then replace it with the policy below. It adapts Tailscale's own group-based sample ([ACL samples](https://tailscale.com/kb/1192/acl-samples)) and uses the `hosts` and CIDR/port destination forms from the [policy syntax page](https://tailscale.com/kb/1337/policy-syntax). **Replace the email addresses and the two IPs with yours — these are placeholders:**
+
+```json
+{
+  "groups": {
+    "group:owner":  ["owner@example.com"],
+    "group:family": ["family@example.com"]
+  },
+  "hosts": {
+    "opnsense-lan": "192.168.5.1",
+    "traefik":      "192.168.6.100"
+  },
+  "acls": [
+    {
+      "action": "accept",
+      "src": ["group:owner"],
+      "dst": ["*:*"]
+    },
+    {
+      "action": "accept",
+      "src": ["group:family"],
+      "dst": ["opnsense-lan:53", "traefik:80,443"]
+    }
+  ]
+}
+```
+
+**What it means**
+- **`group:owner`** reaches everything, including OPNsense (`https://192.168.5.1`) and Proxmox (`:8006`).
+- **`group:family`** reaches only OPNsense's DNS (port 53 — the Global nameserver from [Step 7.3](#step-73-configure-dns-in-tailscale-admin) needs it) and Traefik on ports 80/443. Every web service you share is behind that one address.
+- Leaving out `proto` allows both TCP and UDP, which DNS needs.
+- Because all services share Traefik's IP and port, ACLs **cannot** separate one service from another. To keep a family member out of a specific service, restrict that service's router in Traefik, or do not give them an account.
+- No tags are used: the destinations are subnet-routed addresses behind OPNsense (advertised in [Phase 2 Step 2.7.6](phase-2-opnsense-installation.md#276-advertise-the-lan-route)), not tagged Tailscale devices.
+
+**Test it** — from a family member's device on mobile data:
+```bash
+nc -vz 192.168.6.100 443      # should connect
+nc -vz 192.168.6.10 8006      # Proxmox admin — should fail
+nc -vz 192.168.5.1 443        # OPNsense admin — should fail
+```
+and from your own device all three should connect. Keep a way into the admin pages that does not depend on Tailscale (a wired laptop on the LAN) in case a rule is wrong.
 
 ### 7.7.4: Tailscale Free Tier Limits
 
@@ -344,6 +382,7 @@ Perform all tests from **outside your home network** (phone on mobile data, or l
 [ ] OPNsense shows "No expiry" badge in Tailscale admin console
 [ ] 192.168.5.0/24 subnet shows as approved in Tailscale admin → OPNsense → route settings
 [ ] (Phase 2 Step 2.7.9) Global nameserver 192.168.5.1 + Override DNS servers saved in Tailscale admin DNS
+[ ] Step 7.7.3 baseline ACL saved; a family device can reach Traefik (443) but not Proxmox (8006) or OPNsense (443)
 
 [ ] ping 192.168.5.1 succeeds from Tailscale client (subnet routing works)
 [ ] ping 192.168.5.100 succeeds from Tailscale client
@@ -567,3 +606,4 @@ If this all works, you now have two independent remote-access paths (Tailscale +
 | 2026-09-29 | Renumbered from Phase 4 to Phase 5 (file renamed `phase-4-remote-access.md` → `phase-5-remote-access.md`); content already assumed the OPNsense/Phase 0 subnet router setup. |
 | 2026-10-19 | Renumbered from Phase 5 to Phase 7 (file renamed `phase-5-remote-access.md` → `phase-7-remote-access.md`) to make room for the new Phase 1 (Hardware Selection); step numbers, cross-references and anchors updated, no other content changes. |
 | 2026-10-19 | Fixed the **Next** pointer (Phase 8 is Dev & CI/CD), the DNS re-add pointer (Phase 2 Step 2.7.9), and two OpenVPN item references (Step 7.10, items 3 and 4). |
+| 2026-10-19 | Step 7.7.3 (ACLs) promoted from optional to baseline: a copy-ready group-based policy adapted from Tailscale's samples (owner full access; family DNS + Traefik only) with a test; updated the access-control note. |

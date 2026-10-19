@@ -128,6 +128,17 @@ The installer loads Linux kernel + Proxmox installer (takes ~1 minute)
 
 #### 4.2.4: Network Configuration
 
+> **Before you type the DNS address below, check that OPNsense answers DNS on the server's subnet.** From any device on that subnet (or over Tailscale), run:
+>
+> ```bash
+> dig @192.168.6.1 example.com +short      # expect an IP address
+> ```
+>
+> If it times out, one of three things is missing:
+> 1. **Unbound is not listening on that interface.** OPNsense's manual says Unbound answers on every interface address by default, and discards queries to interface addresses you did not select if you changed that (Services → Unbound DNS → General → *Network Interfaces*) ([OPNsense — Unbound](https://docs.opnsense.org/manual/unbound.html)).
+> 2. **No access list covers the subnet.** The same page says a client must be covered by an ACL under Services → Unbound DNS → Access Lists; interfaces normally get one automatically — if `192.168.6.0/24` is missing, add it.
+> 3. **The firewall blocks it.** The subnet needs the allow rule from Phase 2 Step 2.6.3 (without it, devices on that interface can reach nothing, including DNS).
+
 **This is where you configure Proxmox to connect to your home LAN through OPNsense.**
 
 ```
@@ -137,8 +148,8 @@ The installer loads Linux kernel + Proxmox installer (takes ~1 minute)
 │  Hostname:           [homelab.yourdomain.com]            │
 │  IP Address (CIDR):  [192.168.5.10/24]                  │
 │  Gateway:            [192.168.5.1]                      │
-│  DNS 1:              [8.8.8.8]                          │
-│  DNS 2:              [8.8.4.4]                          │
+│  DNS 1:              [192.168.6.1]                      │
+│  DNS 2:              [ ] (leave empty)                  │
 │                                                          │
 │  [Next]                                                  │
 └──────────────────────────────────────────────────────────┘
@@ -151,8 +162,8 @@ The installer loads Linux kernel + Proxmox installer (takes ~1 minute)
 | **Hostname** | `homelab.yourdomain.com` | FQDN of your Proxmox machine. Using a real domain enables Let's Encrypt SSL certificates later (Phase 2.9). |
 | **IP Address** | `192.168.5.10/24` | Static IP on your OPNsense LAN, `/24` = netmask 255.255.255.0 |
 | **Gateway** | `192.168.5.1` | OPNsense's LAN IP (default router for your LAN) |
-| **DNS 1** | `8.8.8.8` | Google Public DNS (change later to AdGuard Home in Phase 5) |
-| **DNS 2** | `8.8.4.4` | Google Public DNS (fallback) |
+| **DNS 1** | `192.168.6.1` | OPNsense's address on the server's subnet — its Unbound resolver (with the blocklists from Phase 2 Step 2.6.4) is the DNS server for the whole network. A public resolver here would bypass those blocklists and OPNsense's local overrides. |
+| **DNS 2** | *(empty)* | No second resolver at install time. A backup (AdGuard Home in CT100) can be added after Phase 5 if you want one. |
 
 **Action:**
 1. Enter exactly as shown above
@@ -199,7 +210,7 @@ The installer loads Linux kernel + Proxmox installer (takes ~1 minute)
 │  Hostname:       homelab.yourdomain.com                  │
 │  IP Address:     192.168.5.10/24                         │
 │  Gateway:        192.168.5.1                             │
-│  DNS:            8.8.8.8, 8.8.4.4                        │
+│  DNS:            192.168.6.1                             │
 │  Email:          your-email@gmail.com                    │
 │                                                          │
 │  ⚠️  All data on nvme0n1 will be ERASED                 │
@@ -300,7 +311,7 @@ ip addr show | grep 192.168
 nslookup google.com
 
 # Expected output:
-# Server: 8.8.8.8
+# Server: 192.168.6.1
 # Name: google.com
 # Address: X.X.X.X
 ```
@@ -769,7 +780,7 @@ auto vmbr0
 iface vmbr0 inet static
     address 192.168.5.10/24
     gateway 192.168.5.1
-    dns-nameservers 8.8.8.8 8.8.4.4
+    dns-nameservers 192.168.6.1
     bridge-ports ${NIC}
     bridge-stp off
     bridge-fd 0
@@ -1053,3 +1064,4 @@ See: [phase-5-network-services.md](phase-5-network-services.md)
 | 2026-09-29 | Renumbered from Phase 1 to Phase 2 (file renamed `phase-1-proxmox-installation.md` → `phase-2-proxmox-installation.md`). |
 | 2026-10-19 | Renumbered from Phase 2 to Phase 4 (file renamed `phase-2-proxmox-installation.md` → `phase-4-proxmox-installation.md`) to make room for the new Phase 1 (Hardware Selection); step numbers, cross-references and anchors updated, no other content changes. |
 | 2026-10-19 | Marked the NVMe backup directory and the manual `vzdump` example as interim (same disk as the guests) and pointed to the scheduled `tank-backups` job in Phase 6 Step 6.12. |
+| 2026-10-19 | Proxmox host DNS is now OPNsense (`192.168.6.1`) instead of Google Public DNS (installer fields, test output, `/etc/network/interfaces`); added a check that Unbound answers on the server's subnet. |

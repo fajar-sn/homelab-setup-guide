@@ -312,7 +312,7 @@ Click **Next**
 
 #### 5.4.7: DNS Configuration
 
-Keep defaults (DNS: 8.8.8.8, 8.8.4.4). Click **Next**
+Keep the wizard's default (**use host settings**): the container inherits the host's DNS, which is OPNsense (`192.168.6.1`) after Phase 4. Do not type a public resolver here. Click **Next**
 
 #### 5.4.8: Summary & Confirm
 
@@ -704,9 +704,9 @@ services:
       - "traefik.http.routers.dashboard.tls.certresolver=cloudflare"
       - "traefik.http.routers.dashboard.service=api@internal"
       # Restrict dashboard to LAN only
-      # If you add VLANs later (e.g. IoT on 192.168.50.0/24), add them here comma-separated
+      # Do not add the IoT subnet to this list: IoT devices must not reach admin dashboards (design doc §12)
       - "traefik.http.routers.dashboard.middlewares=lan-only"
-      - "traefik.http.middlewares.lan-only.ipallowlist.sourcerange=192.168.5.0/24,192.168.50.0/24,192.168.15.0/24"
+      - "traefik.http.middlewares.lan-only.ipallowlist.sourcerange=192.168.5.0/24,192.168.15.0/24"
 
 networks:
   proxy:
@@ -905,3 +905,4 @@ See: [phase-6-core-services.md](phase-6-core-services.md)
 | 2026-09-29 | Renumbered from Phase 2 to Phase 3 (file renamed `phase-2-network-services.md` → `phase-3-network-services.md`). |
 | 2026-10-19 | Renumbered from Phase 3 to Phase 5 (file renamed `phase-3-network-services.md` → `phase-5-network-services.md`) to make room for the new Phase 1 (Hardware Selection); step numbers, cross-references and anchors updated, no other content changes. |
 | 2026-10-19 | Fixed two cross-references: "Skip to Step 5.1.3" (there is no 5.1.4) and the `services.yml` pointer (now Phase 6 Step 6.10). |
+| 2026-10-19 | Containers inherit the host's DNS (OPNsense) instead of Google Public DNS; removed the IoT subnet from the Traefik `lan-only` allowlist and warned against adding it. |
