@@ -613,7 +613,9 @@ systemctl restart pveproxy
 
 ### Step 4.7: Configure Proxmox Backup Storage
 
-> **Goal:** Set up a local backup directory on NVMe so LXC snapshots + system backups have somewhere to go.
+> **Goal:** Set up a temporary local backup directory on NVMe so manual dumps have somewhere to go before the ZFS pool exists.
+>
+> ⚠️ **This is not a real backup:** it is on the same NVMe as the containers. The real target is the `tank-backups` storage on the ZFS pool, with a scheduled weekly job — set up in [Phase 6 Step 6.12](phase-6-core-services.md#step-612-backup-strategy) once the pool exists (design doc §14).
 
 #### 4.7.1: Create Backup Directory
 
@@ -871,8 +873,10 @@ journalctl -u pve-container@100 -f
 #### 4.10.6: Backup a Container
 
 ```bash
-vzdump 100 --compress gzip --storage proxmox-local-backup
+vzdump 100 --compress gzip --storage proxmox-local-backup    # interim: same NVMe as the guest
 ```
+
+This is a one-off manual dump. After the ZFS pool exists, use the scheduled job and the `tank-backups` target in [Phase 6 Step 6.12](phase-6-core-services.md#step-612-backup-strategy).
 
 #### 4.10.7: Destroy a Container (Careful!)
 
@@ -1048,3 +1052,4 @@ See: [phase-5-network-services.md](phase-5-network-services.md)
 | 2026-05-02 | Replaced Nginx Proxy Manager with Traefik in the service configuration section. |
 | 2026-09-29 | Renumbered from Phase 1 to Phase 2 (file renamed `phase-1-proxmox-installation.md` → `phase-2-proxmox-installation.md`). |
 | 2026-10-19 | Renumbered from Phase 2 to Phase 4 (file renamed `phase-2-proxmox-installation.md` → `phase-4-proxmox-installation.md`) to make room for the new Phase 1 (Hardware Selection); step numbers, cross-references and anchors updated, no other content changes. |
+| 2026-10-19 | Marked the NVMe backup directory and the manual `vzdump` example as interim (same disk as the guests) and pointed to the scheduled `tank-backups` job in Phase 6 Step 6.12. |

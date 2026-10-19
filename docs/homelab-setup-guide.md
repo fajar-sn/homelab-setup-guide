@@ -651,7 +651,7 @@ WHY B2 Object Lock (ransomware + accidental delete protection):
 │                 accidental cloud delete, ransomware             │
 ├──────────────────────────────────────────────────────────────────┤
 │  Priority 4 — Proxmox LXC backup (vzdump)                        │
-│               → Weekly to local NVMe /backup dir                │
+│               → Weekly job to the ZFS pool (tank-backups)       │
 │               → Allows fast LXC restore without internet        │
 └──────────────────────────────────────────────────────────────────┘
 
@@ -660,7 +660,7 @@ B2 Object Lock:    enable per-bucket in B2 console — Governance or Compliance 
 
 restic quickstart:
   restic -r b2:your-bucket init                       ← create repo (one-time)
-  restic -r b2:your-bucket backup /opt/vaultwarden/data  ← backup
+  restic -r b2:your-bucket backup /opt/vaultwarden/data  ← backup (in practice back up a sqlite3 .backup copy, not the live file — Phase 6 Step 6.4.7)
   restic -r b2:your-bucket snapshots                  ← verify snapshots exist
   restic -r b2:your-bucket check                      ← integrity check
   restic -r b2:your-bucket restore latest --target /tmp/restore  ← test restore
@@ -2081,3 +2081,4 @@ VPS:            Hetzner Singapore (~€3.29/month) — Phase 12
 | 2026-10-19 | Renumbered setup-phase references (+2) to make room for the new Phase 1 (Hardware Selection): the roadmap section now runs Phase 3–13 (Phases 1–2 have their own docs). |
 | 2026-10-19 | Replaced the legacy remote-access labels (`Phase 1/2/3`, `Ph.2`, `Ph.10`, `Phase 4.5`) with the real phase numbers they refer to (Cloudflare Tunnel → Phase 7, OpenVPN alternative → Phase 7, VPS/WireGuard → Phase 12, IoT VLAN → Phase 13); renamed the traffic-flow heading. |
 | 2026-10-19 | Storage plan moved to host-side ZFS (owner decisions D-13, D-27, D-03, D-25): §14 rewritten as a runbook (pre-flight, burn-in, pool creation, NFS/Samba, alerts, scrub, replacement, retirement wipe); TrueNAS VM, Stage A/B and the 32 GB RAM requirement removed from the compromises section, §§4–8, §§12–15 and the cheat sheet; §15 Priorities 2–4 now say the drives, HBA and cable are already bought. |
+| 2026-10-19 | Backup priorities: the vzdump line now points at the scheduled `tank-backups` job; the restic quickstart notes that the database must be backed up from a `sqlite3 .backup` copy. |

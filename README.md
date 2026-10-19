@@ -107,7 +107,7 @@ Traefik reads services.yml → forwards to CT101 Docker service
 |---|---|
 | **restic** | Encrypted, deduplicated backup snapshots |
 | **Backblaze B2** | Offsite object storage (Object Lock enabled — ransomware-safe) |
-| `vzdump` (Proxmox) | Weekly LXC snapshots to local NVMe |
+| `vzdump` (Proxmox) | Scheduled weekly job (Sunday 01:00) for CT100 and CT101 to the ZFS pool (`tank-backups`), 8 weeks kept — set up in Phase 6 Step 6.12 once the pool exists; until then only manual dumps to the NVMe |
 
 ### Planned (future phases)
 
@@ -359,7 +359,7 @@ All secrets are stored in `.env` files on the server, never in committed files. 
 |---|---|---|---|
 | `/opt/traefik/.env` | `/opt/traefik/.env.example` | Phase 5 | `CLOUDFLARE_API_TOKEN` |
 | `/opt/vaultwarden/.env` | `/opt/vaultwarden/.env.example` | Phase 6 | `ADMIN_TOKEN` (argon2id hash) |
-| `/etc/restic-b2.env` | `/opt/vaultwarden/restic-b2.env.example` | Phase 6 | `B2_ACCOUNT_ID`, `B2_ACCOUNT_KEY`, `RESTIC_PASSWORD` |
+| `/etc/restic-b2.env` | `/opt/vaultwarden/restic-b2.env.example` | Phase 6 | `B2_ACCOUNT_ID`, `B2_ACCOUNT_KEY`, `RESTIC_PASSWORD` — keep an off-box copy (paper + a password manager that is not self-hosted), see Phase 6 Step 6.4.5 |
 
 **Rules that apply to all `.env` files:**
 - `chmod 600` — readable only by root
@@ -463,3 +463,4 @@ _To be filled in after the FUTO audit — each row will list the topic, what FUT
 | 2026-10-19 | Fixed broken links to the design doc's Full Roadmap (§13) and HDD Migration Plan (§14) sections, and the SSH-key cross-reference (now Phase 5 Step 5.2.5). |
 | 2026-10-19 | Phase 1 (Hardware Selection) written from decided choices; its status is now Draft (some facts TBD). |
 | 2026-10-19 | Storage plan moved to host-side ZFS: replaced the TrueNAS Scale VM row, the Stage A/B table, the 32 GB RAM requirement and the WD Red/SATA-card hardware list with the installed hardware and a status table; linked the new §14 runbook. |
+| 2026-10-19 | Updated the `vzdump` row (scheduled weekly job to the ZFS pool) and the restic `.env` row (off-box key copy). |

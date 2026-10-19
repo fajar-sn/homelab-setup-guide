@@ -294,7 +294,7 @@ docker ps | grep vaultwarden
 
 1. Open `https://vault.yourdomain.com` in your browser
 2. Click **Create account**
-3. Fill in your email and a strong master password (min 12 chars, e.g. `VaultMaster@2026!Secure`)
+3. Fill in your email and a strong master password (min 12 chars; written here as `<your-strong-master-password>` — choose your own and record it off the server, see Step 6.4.5)
 4. Click **Create account**
 
 You are now logged in ✅
@@ -348,6 +348,8 @@ Enter the **admin password** you chose in Step 6.3.1 (not the argon2 hash — th
 7. Repeat monthly or after any major change
 
 > **Store the USB drive securely.** The encrypted JSON is protected by your master password.
+>
+> **Restoring a SQLite copy:** the Vaultwarden wiki says that when restoring a `.backup` copy you must first delete any existing `db.sqlite3-wal` file, because a stale write-ahead file can corrupt the restored database.
 
 ---
 
@@ -386,15 +388,16 @@ Application Key ID:     [copy this]
 Application Key:        [copy this]
 ```
 
-**Save both values in Vaultwarden** (once set up) or in a secure note now.
+**Do not keep these two values only in Vaultwarden** — see the circular-dependency note in Step 6.4.5. Write them down for the off-box copy described there.
 
 #### 6.4.4: Install restic in Core Services Container
 
 SSH into container 101:
 
 ```bash
-apt update && apt install -y restic
+apt update && apt install -y restic sqlite3
 restic version
+sqlite3 --version
 ```
 
 #### 6.4.5: Configure B2 credentials as environment variables
@@ -416,7 +419,8 @@ cat > /opt/vaultwarden/restic-b2.env.example << 'EOF'
 # Backblaze B2 credentials for restic backup
 # B2_ACCOUNT_ID: Application Key ID from B2 dashboard → Account → Application Keys
 # B2_ACCOUNT_KEY: Application Key secret (shown once at creation)
-# RESTIC_PASSWORD: Encryption key for the restic repo — store in Vaultwarden
+# RESTIC_PASSWORD: Encryption key for the restic repo — keep an OFF-BOX copy (paper +
+#                  a password manager that is not self-hosted); see Step 6.4.5
 #                  If lost, backups are permanently unreadable
 export B2_ACCOUNT_ID=your_application_key_id_here
 export B2_ACCOUNT_KEY=your_application_key_here
@@ -424,7 +428,15 @@ export RESTIC_PASSWORD=your_strong_restic_repo_password_here
 EOF
 ```
 
-> **RESTIC_PASSWORD** is the encryption key for your backup repository. Store it in Vaultwarden. If you lose it, the backups are permanently unreadable.
+> **RESTIC_PASSWORD** is the encryption key for your backup repository. restic says that "losing your password means that your data is irrecoverably lost" ([restic docs — preparing a new repository](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html)).
+>
+> **Keep `RESTIC_PASSWORD`, the B2 application key (ID and secret) and the Vaultwarden master password in two places, neither of them on the server:**
+> 1. **On paper**, stored away from the server (a safe, or somewhere other than the room the server is in).
+> 2. **In a password manager that is not the self-hosted one** (the FUTO guide says the same: "Store it in a password manager (that you don't self-host)").
+>
+> **Why:** this is a circular dependency. restic backs up the vault; if the only copy of the restic password (or the B2 key) is *inside* that vault, then losing the server loses the vault, the vault holds the key to its own backup, and the backup can no longer be opened.
+>
+> **Recovery test (do this once, from a different machine):** using only the off-box copy of the B2 key and the restic password, run `restic -r b2:homelab-backups:/vaultwarden snapshots` and then `restic -r b2:homelab-backups:/vaultwarden restore latest --target /tmp/offbox-restore`, and confirm `db.sqlite3` is in the restored folder. If you cannot do this without the server, the off-box copy is incomplete.
 
 #### 6.4.6: Initialise the restic repository
 
@@ -453,15 +465,28 @@ source /etc/restic-b2.env
 
 REPO="b2:homelab-backups:/vaultwarden"
 
-# 1. Backup data directory
-restic -r "$REPO" backup /opt/vaultwarden/vw-data \
+# 1. Consistent copy of the data directory.
+#    A plain copy of a live SQLite file can be inconsistent. The Vaultwarden wiki says to use
+#    sqlite3's .backup command, and to keep attachments, sends, rsa_key*, config.json and icon_cache.
+VW=/opt/vaultwarden/vw-data
+STAGE=/opt/vaultwarden/backup-stage
+mkdir -p "$STAGE" && chmod 700 "$STAGE"
+rm -rf "${STAGE:?}"/*
+sqlite3 "$VW/db.sqlite3" ".backup '$STAGE/db.sqlite3'"
+for f in attachments sends config.json icon_cache; do
+  [ -e "$VW/$f" ] && cp -a "$VW/$f" "$STAGE/"
+done
+cp -a "$VW"/rsa_key* "$STAGE/"
+
+# 2. Back up the consistent copy, not the live database
+restic -r "$REPO" backup "$STAGE" \
   --tag vaultwarden \
   --exclude '*.tmp'
 
-# 2. Verify snapshot integrity
+# 3. Verify snapshot integrity
 restic -r "$REPO" check --read-data-subset=5%
 
-# 3. Prune: keep 30 daily, 12 monthly snapshots
+# 4. Prune: keep 30 daily, 12 monthly snapshots
 restic -r "$REPO" forget \
   --keep-daily 30 \
   --keep-monthly 12 \
@@ -499,8 +524,8 @@ restic -r b2:homelab-backups:/vaultwarden snapshots
 
 # Test restore to temp dir (non-destructive verification)
 restic -r b2:homelab-backups:/vaultwarden restore latest --target /tmp/vw-restore
-ls /tmp/vw-restore/opt/vaultwarden/vw-data
-# Must show db.sqlite3
+ls /tmp/vw-restore/opt/vaultwarden/backup-stage
+# Must show db.sqlite3 (and attachments, sends, rsa_key*, config.json when they exist)
 
 rm -rf /tmp/vw-restore
 ```
@@ -1229,32 +1254,100 @@ If you see a certificate warning: the cert may still be generating (wait 2 minut
 
 ### Step 6.12: Backup Strategy
 
-> **Summary:** What gets backed up, where, and how often.
+> **Summary:** What gets backed up, where, and how often. Three layers: consistent application backups to B2 (offsite), a scheduled Proxmox job for the containers (on the ZFS pool), and manual exports.
+>
+> **Sources:** [Proxmox VE — Backup and Restore](https://pve.proxmox.com/pve-docs/chapter-vzdump.html), [Vaultwarden wiki — Backing up your vault](https://github.com/dani-garcia/vaultwarden/wiki/Backing-up-your-vault), [Immich — Backup and restore](https://docs.immich.app/administration/backup-and-restore/), [Memos — Backup & restore](https://usememos.com/docs/operations/backup-restore) (found through a search result, page not opened), [Syncthing FAQ](https://docs.syncthing.net/users/faq.html).
 
-#### Automated Backups (Backblaze B2)
+#### 6.12.1: Automated backups to Backblaze B2 (restic)
 
-| Service | Data | Frequency | Method |
+| Service | What is backed up | Frequency | Method |
 |---|---|---|---|
-| Vaultwarden | `vw-data/` | Daily at 2 AM | restic → B2 (Object Lock) |
-| Immich | `library/` | Weekly (planned) | restic → B2 (Object Lock) |
+| Vaultwarden | a `sqlite3 .backup` copy of the database plus attachments, sends, `rsa_key*`, `config.json`, `icon_cache` | Daily at 2 AM | Step 6.4 script → restic → B2 |
+| Immich | a database dump **and** `library/`, `upload/`, `profile/` | Weekly (Sunday 3 AM) | script below → restic → B2 |
+| Memos | a `sqlite3 .backup` copy of `memos_prod.db` plus the `assets/` folder | Daily (see below) | restic → B2 |
+| Syncthing | its config folder, with the container stopped (see below) | Weekly | restic → B2 |
 
-**restic snapshot retention policy:** 30 daily + 12 monthly snapshots
-Restic deduplicates across snapshots — only changed chunks are uploaded each run.
+**restic snapshot retention policy:** 30 daily + 12 monthly snapshots. restic deduplicates across snapshots — only changed chunks are uploaded each run.
 
-#### Manual Backups
+**Immich — database dump plus files.** Immich's backup page says the database holds the file paths and metadata and must be backed up together with the files: "Database backups do **not** contain photos or videos — only metadata." Regenerable folders (`thumbs/`, `encoded-video/`) can be skipped; you would re-run the thumbnail and transcoding jobs after a restore. Replace `<DB_DATABASE_NAME>` and `<DB_USERNAME>` with the values in `/opt/immich/.env`:
+
+```bash
+cat > /opt/immich/backup-to-b2.sh << 'SCRIPT'
+#!/bin/bash
+set -euo pipefail
+source /etc/restic-b2.env
+REPO="b2:homelab-backups:/immich"
+DUMP_DIR=/opt/immich/db-dump
+mkdir -p "$DUMP_DIR" && chmod 700 "$DUMP_DIR"
+
+# 1. Consistent database dump, taken from the database container (command from the Immich docs)
+docker exec -t immich_postgres pg_dump --clean --if-exists \
+  --dbname=<DB_DATABASE_NAME> --username=<DB_USERNAME> | gzip > "$DUMP_DIR/dump.sql.gz"
+
+# 2. Back up the dump together with the original files
+restic -r "$REPO" backup "$DUMP_DIR" /opt/immich/library/library /opt/immich/library/upload /opt/immich/library/profile --tag immich
+
+restic -r "$REPO" forget --keep-daily 30 --keep-monthly 12 --prune
+SCRIPT
+chmod +x /opt/immich/backup-to-b2.sh
+source /etc/restic-b2.env && restic -r b2:homelab-backups:/immich init     # one time
+crontab -e    # then add:  0 3 * * 0 /opt/immich/backup-to-b2.sh >> /var/log/immich-backup.log 2>&1
+```
+
+> The paths above assume the library lives at `/opt/immich/library` (the compose in Step 6.5 sets `UPLOAD_LOCATION`); adjust them if yours differs, and keep the container name `immich_postgres` unless your compose names it otherwise.
+
+**Memos.** Memos keeps a SQLite database (`memos_prod.db`) and an `assets/` folder in its data directory (`/opt/memos/data` here). Memos' own documentation lists an offline method (stop, copy, start) and an online one using `sqlite3 ... ".backup ..."`; this guide uses the online one:
+
+```bash
+sqlite3 /opt/memos/data/memos_prod.db ".backup '/opt/memos/backup-stage/memos_prod.db'"
+restic -r b2:homelab-backups:/memos backup /opt/memos/backup-stage /opt/memos/data/assets --tag memos
+```
+
+(Create the `/opt/memos/backup-stage` folder and the `memos` repository the same way as for Immich.)
+
+**Syncthing.** The Syncthing FAQ says Syncthing is "not a great backup application because all changes to your files (modifications, deletions, etc.) will be propagated to all your devices" — synced folders are replicas, not backups. No export command is documented for its configuration. **Not confirmed:** the file names inside the config folder. Safe approach: stop the container (`docker compose stop syncthing` in `/opt/syncthing`), back up `/opt/syncthing/config` with restic, start it again.
+
+#### 6.12.2: Scheduled Proxmox backup job (containers)
+
+> **Prerequisite:** the ZFS pool exists and the `tank-backups` storage is added ([design doc §14.3](homelab-setup-guide.md#14-hdd-migration-plan)). Until then the only copy of the containers is the manual dump on the NVMe from Phase 4 Step 4.10.6 — which is on the same disk as the guests and is **not** a real backup.
+
+**Settings (FUTO's schedule and retention: weekly, Sunday 1 AM, kept 56 days):**
+
+| Setting | Value |
+|---|---|
+| Storage | `tank-backups` — the ZFS pool, **not** the NVMe the guests live on |
+| Schedule | Sunday 01:00 (the schedule field uses systemd-calendar-like syntax; the GUI has examples) |
+| Selection | CT100 and CT101 |
+| Mode | Snapshot (no downtime). The Proxmox docs list snapshot, suspend and stop; snapshot "uses the snapshotting facilities of the underlying storage" and is crash-consistent, which is why the databases are backed up separately in 6.12.1. FUTO shuts its VMs down for consistency; stop mode would do the same here at the cost of downtime. |
+| Compression | zstd |
+| Retention | `prune-backups keep-weekly=8` — eight weekly backups, which is the 56 days FUTO keeps |
+
+In the web UI: **Datacenter → Backup → Add**. The job is stored in `/etc/pve/jobs.cfg`. From the shell the same job is `pvesh create /cluster/backup` with the options above (`--schedule`, `--storage`, `--mode`, `--compress`, `--prune-backups` are in the Proxmox option list; `--vmid` and `--enabled` are **not confirmed** — if the command rejects an option, create the job in the GUI):
+
+```bash
+pvesh create /cluster/backup --schedule "sun 01:00" --storage tank-backups \
+  --vmid 100,101 --mode snapshot --compress zstd --prune-backups keep-weekly=8 --enabled 1
+```
+
+Check afterwards: **Datacenter → Backup** shows the job, and after the first Sunday `ls /tank/backups/dump` shows the dumps (and `pvesm list tank-backups`).
+
+**Failure mail (optional):** the job options include `mailto` and `mailnotification` (`always` or `failure`). A mail relay is not configured in this guide yet (audit D-26), so mail will not leave the host until one is.
+
+**Host configuration** is not inside container dumps. Save it to the pool weekly, using the same 56-day rule (`/etc/pve` is a special filesystem; that `tar` reads it correctly is **not confirmed** — test the archive):
+
+```bash
+crontab -e     # on the Proxmox host; % must be escaped in cron
+0 2 * * 0 tar czf /tank/backups/host-config-$(date +\%F).tar.gz /etc/pve /etc/network/interfaces /etc/hosts && find /tank/backups -maxdepth 1 -name 'host-config-*.tar.gz' -mtime +56 -delete
+```
+
+> **Bind-mounted data is not in the dumps.** The Proxmox Linux Container wiki says bind-mount contents are not backed up by `vzdump`. If a dataset such as `tank/vaultwarden` is bind-mounted into CT101, it is protected only by the restic job in 6.12.1 (and ZFS snapshots, once set up).
+
+#### 6.12.3: Manual backups
 
 | Service | Method | Frequency |
 |---|---|---|
 | Vaultwarden vault | Export encrypted JSON → USB | Monthly |
-| All containers | Proxmox VZDump snapshot | Before major changes |
-
-#### Proxmox-level Backups
-
-```bash
-# Manual snapshot of a container
-vzdump 100 --compress gzip --storage proxmox-local-backup
-vzdump 101 --compress gzip --storage proxmox-local-backup
-```
+| Any container, before a risky change | `vzdump 101 --compress zstd --storage tank-backups` | Before major changes |
 
 ---
 
@@ -1280,8 +1373,11 @@ Phase 6 — Core Services
 [ ] /etc/restic-b2.env created with chmod 600
 [ ] restic repo initialised: restic -r b2:homelab-backups:/vaultwarden snapshots
 [ ] Backup tested manually: /opt/vaultwarden/backup-to-b2.sh runs without error
-[ ] Restore tested: /tmp/vw-restore/opt/vaultwarden/vw-data/db.sqlite3 exists
+[ ] Restore tested: /tmp/vw-restore/opt/vaultwarden/backup-stage/db.sqlite3 exists
+[ ] Off-box copy of RESTIC_PASSWORD, the B2 key and the master password exists (paper + non-self-hosted manager) and a restore worked using only that copy
 [ ] Cron job set for daily backup at 2 AM: crontab -l shows the entry
+[ ] Immich: /opt/immich/backup-to-b2.sh runs and `restic -r b2:homelab-backups:/immich snapshots` shows a snapshot (after the pool exists, if you wait for it)
+[ ] Scheduled Proxmox backup job exists (Datacenter → Backup), target tank-backups, keep-weekly=8 (after the pool exists)
 
 --- AdGuard Home (set up in Phase 5, already done) ---
 [ ] AdGuard Home still running: http://192.168.5.100:3000
@@ -1517,3 +1613,4 @@ docker-compose restart
 | 2026-09-29 | Renumbered from Phase 3 to Phase 4 (file renamed `phase-3-core-services.md` → `phase-4-core-services.md`). |
 | 2026-10-19 | Renumbered from Phase 4 to Phase 6 (file renamed `phase-4-core-services.md` → `phase-6-core-services.md`) to make room for the new Phase 1 (Hardware Selection); step numbers, cross-references and anchors updated, no other content changes. |
 | 2026-10-19 | Fixed cross-references to Steps 6.8/6.9 (Syncthing, Memos) and to Phase 5 Step 5.6 (AdGuard Home install). |
+| 2026-10-19 | Moved the backup key off the server (paper + a non-self-hosted password manager, with the circular-dependency reason and an off-box recovery test); replaced the realistic master-password example with a placeholder; Vaultwarden is now backed up from a `sqlite3 .backup` copy; Step 6.12 rewritten: Immich database dump plus files, Memos and Syncthing guidance, a scheduled weekly `vzdump` job to `tank-backups` with 8 weeks kept, and a host-config backup. |
