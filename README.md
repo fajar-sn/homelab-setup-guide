@@ -442,11 +442,19 @@ The full audit of this guide against FUTO, the primary-source fact-check of the 
 
 ### Deviations from FUTO
 
-_To be filled in after the FUTO audit — each row will list the topic, what FUTO does, what this guide does instead, and why._
+Each row: the topic, what FUTO does, what this guide does instead, and why. The FUTO column comes from the FUTO page (read 2026-10-19) or, where marked *audit*, from the verdicts recorded in the [audit](docs/plans/2026-10-11-12-42-plan-futo-audit-and-fact-check.md). Items the owner has not decided yet are not listed. ZFS on the host with Samba on the host *aligns* with FUTO and has no row.
 
 | Topic | FUTO | This guide | Why |
 |---|---|---|---|
-| _pending audit_ | | | |
+| Host OS | Ubuntu Server with KVM virtual machines (the page has no Proxmox) | Proxmox VE (D-14) | One web UI for guests, snapshots and scheduled `vzdump` backup jobs; the RAM difference against a plain Debian host is under 1.5 GiB at most (audit §8). Ubuntu + KVM is a fully capable alternative. |
+| Docker placement | Docker inside Ubuntu Server virtual machines, one VM per workload | Docker inside an unprivileged LXC (CT101, and CT100 for Traefik) with `keyctl` and `nesting` (D-10) | Lower RAM overhead; Proxmox supports unprivileged containers with nesting. Proxmox's own docs say a VM is the recommended choice for maximum isolation — it remains the alternative. |
+| Encryption at rest | Encrypted ZFS pool (`aes-256-gcm`, passphrase) and a LUKS-encrypted OS drive (*audit* B1/B2) | None, plus a drive-retirement wipe procedure (D-03) | The Proxmox wiki calls native ZFS encryption "experimental" and lists checksum errors with snapshots or ZVOLs. Offsite restic backups are encrypted. **Accepted cost:** a failed drive cannot be wiped before it leaves your hands. |
+| Router and VPN | pfSense, with OpenVPN reached through an inbound port | OPNsense with Tailscale | IndiHome's CGNAT gives no inbound port; Tailscale only makes outbound connections. The practice is the same: your own router, one VPN door, no open ports. |
+| Reverse proxy | nginx as a reverse proxy where a service needs one (its Frigate example) | Traefik, with routes in a file on CT100 | Product swap: one proxy for every service, with Let's Encrypt certificates through the Cloudflare DNS challenge. |
+| Password manager | Says self-hosting a password manager "is a bad idea" and walks through the official Bitwarden server | Self-hosted Vaultwarden **and** a hosted password manager (D-02) | Vaultwarden is lighter and works with the Bitwarden clients. The hosted manager holds the restic password, the B2 key and the vault master password off the server, which removes the circular dependency FUTO warns about. |
+| IoT firewall | Default deny with an allow-list (*audit* A21/A22) | Allow DNS/NTP and the Home Assistant ports, block every private range, allow the internet (D-05) | Simpler to run. **Accepted cost:** a compromised IoT device can still send data out to the internet. |
+| Immich photo model | Syncthing (send-only) into a read-only Immich external library — not the Immich app (*audit* C8) | The Immich mobile app uploads photos; Syncthing carries other files (D-09) | One moving part instead of Syncthing on every phone plus a library mount; albums and edits on external-library photos live only in Immich anyway; the database and files must be backed up together either way. |
+
 
 ---
 
@@ -468,3 +476,4 @@ _To be filled in after the FUTO audit — each row will list the topic, what FUT
 | 2026-10-19 | Immich now described as four containers with phone upload through the Immich app (no hardware acceleration claim); added the Immich `.env` row to the conventions table. |
 | 2026-10-19 | Moved the Proxmox host and both containers to the OPT1 subnet (`192.168.6.10`, `.100`, `.101`); OPNsense's LAN address and the mesh stay on `192.168.5.x`; Tailscale routes now list both subnets. |
 | 2026-10-19 | The Backblaze B2 row now says Object Lock is planned and untested with restic. |
+| 2026-10-19 | Filled in the "Deviations from FUTO" table: host OS, Docker placement, encryption at rest, router and VPN, reverse proxy, password manager, IoT firewall and Immich photo model. |
