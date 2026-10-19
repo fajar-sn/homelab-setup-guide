@@ -132,14 +132,14 @@
                        ▼
             ┌─────────────────────┐
             │  OPNsense            │  ← WAN: 192.168.100.x (from Huawei)
-            │  (Firewall/Router)  │  ← LAN: 192.168.5.1
+            │  (Firewall/Router)  │  ← LAN: 192.168.5.1, OPT1: 192.168.6.1
             │  Double NAT ⚠️      │
             └──────────┬──────────┘
-                       │ LAN (192.168.5.x)
-          ┌────────────┼────────────┐
-          ▼            ▼            ▼
-     Your Laptop   Your Phone   Home Server
-     192.168.5.x  192.168.5.x  192.168.5.10
+                       │ LAN (192.168.5.x)        │ OPT1 (192.168.6.x)
+          ┌────────────┴───┐                      ▼
+          ▼                ▼                 Home Server
+     Your Laptop       Your Phone            192.168.6.10
+     192.168.5.x       192.168.5.x
 ```
 
 ### Problem: Double NAT + CGNAT
@@ -341,22 +341,22 @@ The Exploit — 3 steps:
 │   └────────────────────────┬─────────────────────────────┘  │
 │                            │                                 │
 │   ┌────────────────────────▼─────────────────────────────┐  │
-│   │  OPNsense (192.168.5.1)                               │  │
+│   │  OPNsense (LAN 192.168.5.1 / OPT1 192.168.6.1)        │  │
 │   │  ┌──────────────┐  ┌─────────────┐  ┌────────────┐  │  │
 │   │  │ Kea DHCP     │  │  OpenVPN    │  │ WireGuard  │  │  │
 │   │  │ → Unbound IP │  │  Server     │  │ Client     │  │  │
 │   │  └──────────────┘  │  (Ph. 7 ✅) │  │ → VPS      │  │  │
 │   │                     └─────────────┘  └────────────┘  │  │
 │   └─────────────────────────┬────────────────────────────┘  │
-│                             │ LAN 192.168.5.x                │
+│                             │ LAN 192.168.5.x (clients)      │
 │          ┌──────────────────┼──────────────────┐             │
 │          ▼                  ▼                  ▼             │
 │     Your Laptop        Your Phone         Wife's Phone       │
 │                                                              │
 │                             │                                │
 │                             ▼                                │
-│              HP EliteDesk 800 G4 SFF                        │
-│                    192.168.5.10                              │
+│          HP EliteDesk 800 G4 SFF (on OPT1, 192.168.6.x)     │
+│                    192.168.6.10                              │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -371,7 +371,7 @@ The Exploit — 3 steps:
 │                                                                         │
 │  ┌───────────────────────────────────────────────────────────────────┐  │
 │  │                       PROXMOX VE                                  │  │
-│  │                  192.168.5.10 : 8006                              │  │
+│  │                  192.168.6.10 : 8006                              │  │
 │  │                                                                   │  │
 │  │  ┌─────────────────────────────────────────────────────────────┐ │  │
 │  │  │  PHYSICAL STORAGE (NVMe only — no HDD)                     │ │  │
@@ -888,7 +888,7 @@ AdGuard Home config:
 
 Local *.lan overrides → add in OPNsense:
   Services → DNS Resolver → Host Overrides
-  proxmox.lan  → 192.168.5.10
+  proxmox.lan  → 192.168.6.10
   vault.lan    → [Traefik LXC IP]   (proxies to Vaultwarden)
   immich.lan   → [Traefik LXC IP]
   pdf.lan      → [Traefik LXC IP]
@@ -1139,7 +1139,7 @@ jobs:
       - name: SonarQube Scan
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_HOST_URL: http://192.168.5.x:9000   # internal LXC IP
+          SONAR_HOST_URL: http://192.168.6.x:9000   # internal LXC IP
         run: mvn sonar:sonar -Dsonar.login=$SONAR_TOKEN
 
   deploy:
@@ -1286,7 +1286,7 @@ In Grafana → Alerting → Contact points → Add Email
     - some have known backdoors
 
   Putting them on your main LAN = they can reach your server at
-  192.168.5.10, your NAS, your OPNsense admin UI.
+  192.168.6.10, your NAS, your OPNsense admin UI.
 
   IoT VLAN solution:
     IoT devices get their own subnet (192.168.50.x)
@@ -1310,7 +1310,7 @@ VLAN isolation isn't one setting in one place — it's three separate layers, ea
 **No.** I checked rather than assume, since it would save you a purchase if the Deco mesh could do it.
 
 - Deco access points, when run in **AP mode behind another router** (which is what your Deco E4 would be, with OPNsense as the actual router), do not support 802.1Q VLAN tagging per-SSID. TP-Link's own community forum has repeated, consistent reports of this across the Deco line — e.g. the [Deco XE75 Pro thread](https://www.bestbuy.com/site/questions/tp-link-deco-xe75-pro-axe5400-tri-band-wi-fi-6e-whole-home-mesh-system-3-pack-white/6508223/question/4bd23655-278c-39ef-a111-cfd765e90a0d) and the [Deco M9 VLAN thread](https://community.tp-link.com/en/home/forum/topic/154489) both confirm SSIDs on Deco APs stay untagged.
-- Some newer Deco models expose an **"IoT Network"** toggle, but per [TP-Link's own community post describing it](https://community.tp-link.com/en/home/stories/detail/501928), that feature is **not a real VLAN** — it's an isolated-but-untagged network. Because OPNsense's firewall rules match on VLAN tag, a device on Deco's "IoT Network" wouldn't actually be blocked from reaching `192.168.5.x` at the router — it's guest-network-style client isolation at the Deco layer only, not the router-enforced segmentation this section builds.
+- Some newer Deco models expose an **"IoT Network"** toggle, but per [TP-Link's own community post describing it](https://community.tp-link.com/en/home/stories/detail/501928), that feature is **not a real VLAN** — it's an isolated-but-untagged network. Because OPNsense's firewall rules match on VLAN tag, a device on Deco's "IoT Network" wouldn't actually be blocked from reaching the private ranges (`192.168.5.x`, `192.168.6.x`) at the router — it's guest-network-style client isolation at the Deco layer only, not the router-enforced segmentation this section builds.
 - I don't have Deco E4-specific confirmation it even has the IoT Network toggle — it's an older/budget AC1200 model, and the feature requires up-to-date firmware on newer models. Worth checking your Deco app under **More → IoT Network** (if present) yourself, but even if it's there, the point above still applies: it isn't a substitute for a VLAN-tagged SSID.
 
 **What this means for your setup:** keep the Deco E4 mesh exactly as-is, serving your main "trusted" WiFi (VLAN 1) — nothing changes for it, and it does **not** need to be reconfigured or replaced. Add one small, separate, VLAN-capable AP (Omada EAP225/EAP610) whose only job is broadcasting the `HomeIoT` SSID on VLAN 10, plugged into the managed switch's VLAN-10 port. The Deco mesh and the new AP coexist — they don't replace each other.
@@ -1329,8 +1329,9 @@ VLAN isolation isn't one setting in one place — it's three separate layers, ea
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│  OPNsense (192.168.5.1)                                         │
-│  ├─ VLAN 1  (trusted)  192.168.5.x/24   — server, your devices│
+│  OPNsense (LAN 192.168.5.1, OPT1 192.168.6.1)                   │
+│  ├─ LAN    (trusted)   192.168.5.x/24   — your devices, mesh   │
+│  ├─ OPT1   (servers)   192.168.6.x/24   — Proxmox, HA, LXCs   │
 │  └─ VLAN 10 (IoT)      192.168.50.x/24  — smart plugs, cameras│
 ├─────────────────────────────────────────────────────────────────┤
 │  OPNsense firewall rules on the IoT interface (192.168.50.x):  │
@@ -1361,7 +1362,7 @@ WiFi SSIDs:
 Verification before installing HA:
   [ ] RAM headroom checked (16GB is enough alone; plan 32GB if the VM runs with heavier services)
   [ ] Managed switch in place, VLAN tagging working
-  [ ] IoT SSID exists and IoT devices cannot ping 192.168.5.10
+  [ ] IoT SSID exists and IoT devices cannot ping 192.168.6.10
   [ ] OPNsense VLAN 10 firewall rules verified
 
 Install Home Assistant OS (HaOS) as Proxmox VM:
@@ -1439,8 +1440,8 @@ Post-install:
 ```
 [ ] Install Proxmox VE on M.2 NVMe SSD
 [ ] Configure networking (bridge to OPNsense LAN)
-[ ] Set static IP: 192.168.5.10
-[ ] Access Proxmox UI: https://192.168.5.10:8006
+[ ] Set static IP: 192.168.6.10
+[ ] Access Proxmox UI: https://192.168.6.10:8006
 [ ] Update Proxmox, configure no-subscription repo
 [ ] Configure Proxmox backup dir on NVMe (/var/lib/vz/dump)
 ```
@@ -1451,7 +1452,7 @@ Post-install:
 [ ] Install Traefik (Docker) — see NPM → Traefik guide in Section 8
 [ ] Add local DNS overrides in OPNsense:
     Services → DNS Resolver → Host Overrides
-    → proxmox.lan  → 192.168.5.10
+    → proxmox.lan  → 192.168.6.10
     → vault.lan    → [Traefik LXC IP]
     → immich.lan   → [Traefik LXC IP]
     → pdf.lan      → [Traefik LXC IP]
@@ -1512,7 +1513,7 @@ Post-install:
 ### Phase 7 — Remote Access (Day 3–4)
 ```
 [x] Install Tailscale on OPNsense           — done in Phase 2, see docs/phase-2-opnsense-installation.md Step 2.7
-[x] Enable subnet routing (192.168.5.0/24)  — done in Phase 2, Step 2.7.6 (Advertised Routes)
+[x] Enable subnet routing (192.168.5.0/24, 192.168.6.0/24)  — done in Phase 2, Step 2.7.6 (Advertised Routes)
 [x] Invite wife's Tailscale account          — done in Phase 2, Step 2.7.8 (nothing to reach yet at that point, but the account/device mechanics were already set up)
 [x] Configure global DNS + ad-blocking over Tailscale — done in Phase 2, Step 2.7.9 (Unbound/DNSBL applies to Tailscale clients since Phase 2, not just the home LAN)
 [ ] Install Tailscale on your own devices
@@ -1618,7 +1619,8 @@ Post-install:
 --- Optional now: Pre-configure OPNsense (no hardware required) ---
 [ ] Configure VLANs in OPNsense (do anytime, costs nothing):
     Interfaces → VLANs → Add
-      VLAN 1  (trusted):  192.168.5.x   — your devices, server, OPNsense
+      LAN  (trusted):     192.168.5.x   — your devices, OPNsense
+      OPT1 (servers):     192.168.6.x   — Proxmox, Home Assistant, LXCs
       VLAN 10 (IoT):      192.168.50.x  — smart lights, plugs, cameras
     Assign VLAN 10 as new interface → enable DHCP for 192.168.50.0/24
 
@@ -1651,7 +1653,7 @@ Post-install:
 [ ] Move all smart devices to HomeIoT SSID
 
 [ ] Verify isolation:
-    From IoT device: ping 192.168.5.10 → should FAIL ✅
+    From IoT device: ping 192.168.6.10 → should FAIL ✅
     From your laptop: ping 192.168.50.x IoT device → should work
     From IoT device: ping 8.8.8.8 → should work (internet access)
 
@@ -2107,3 +2109,4 @@ VPS:            Hetzner Singapore (~€3.29/month) — Phase 12
 | 2026-10-19 | Backup priorities: the vzdump line now points at the scheduled `tank-backups` job; the restic quickstart notes that the database must be backed up from a `sqlite3 .backup` copy. |
 | 2026-10-19 | IoT VLAN firewall rewritten as the owner-chosen "middle option" (DNS/NTP and Home Assistant ports, block the RFC1918 alias, then allow the internet) with build steps and an explicit note that it is not FUTO-style default deny; Home Assistant now uses a DHCP reservation and its IP address (not the `.local` name), no Tailscale add-on, and the "FUTO-aligned" label was replaced by an accurate comparison. |
 | 2026-10-19 | Compose snippets pinned to exact image tags (Traefik, Vaultwarden, Syncthing); photos now go to Immich through its mobile app, so Syncthing no longer carries DCIM; the iGPU row no longer implies Immich acceleration is configured. |
+| 2026-10-19 | Server-side addresses moved to the OPT1 subnet (`192.168.6.x`): the network diagrams, the VLAN architecture box, the roadmap and the Tailscale route line now show LAN `192.168.5.x` (clients) and OPT1 `192.168.6.x` (servers). |

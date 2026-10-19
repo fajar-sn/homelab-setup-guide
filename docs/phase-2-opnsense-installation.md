@@ -4,7 +4,7 @@
 **Target:** Install and configure OPNsense as the router/firewall — the foundation everything else in this guide sits behind
 **Timeframe:** Day 1 (1–2 hours)
 **Prerequisite:** [Phase 1 — Hardware Selection](phase-1-hardware-selection.md) complete — dedicated router hardware on hand (separate box from the Proxmox host), with at least 2 NICs (WAN + LAN)
-**Outcome:** OPNsense running at `https://192.168.5.1`, WAN connected to your ISP modem/ONT, LAN serving `192.168.5.0/24` to everything else in this guide — optionally, Tailscale remote access to that LAN already working (Step 2.7), family members already invited (Step 2.7.8), DNSBL ad-blocking already extended to Tailscale clients (Step 2.7.9), all of it before Proxmox even exists
+**Outcome:** OPNsense running at `https://192.168.5.1`, WAN connected to your ISP modem/ONT, LAN serving `192.168.5.0/24` to your own devices and OPT1 serving `192.168.6.0/24` to the server (Step 2.6.3) — optionally, Tailscale remote access to that LAN already working (Step 2.7), family members already invited (Step 2.7.8), DNSBL ad-blocking already extended to Tailscale clients (Step 2.7.9), all of it before Proxmox even exists
 **Next:** [Phase 3 — Preparation](phase-3-preparation.md)
 **Created:** 2026-09-27 · **Last updated:** 2026-10-19 (see [Changelog](#changelog))
 
@@ -39,14 +39,15 @@ Internet (IndiHome — CGNAT, no public IP)
 ┌─────────────────────────────┐
 │  OPNsense (dedicated box)   │
 │  WAN: 192.168.100.x (DHCP)  │  ← from ONT
-│  LAN: 192.168.5.1 (static)  │  ← everything else attaches here
+│  LAN: 192.168.5.1 (static)  │  ← your devices attach here
+│  OPT1: 192.168.6.1 (static) │  ← the Proxmox host attaches here
 └─────────────────────────────┘
         │
         ▼
-   Proxmox host, LXC containers, all other devices on 192.168.5.0/24
+   LAN devices on 192.168.5.0/24; Proxmox host and LXC containers on OPT1 192.168.6.0/24
 ```
 
-OPNsense is a separate physical box from the Proxmox host — it goes in first, before the HP EliteDesk is even racked, because every later phase assumes a working LAN at `192.168.5.1` to plug into.
+OPNsense is a separate physical box from the Proxmox host — it goes in first, before the HP EliteDesk is even racked, because every later phase assumes a working LAN at `192.168.5.1` to plug into — and a configured OPT1 (`192.168.6.1`, Step 2.6.3) for the Proxmox host.
 
 ### Why a Dedicated Box Instead of a VM
 
@@ -250,7 +251,7 @@ Current OPNsense (25.x) presents this as 5 tabs: **Welcome → General Informati
 
 | Field | Your value | Notes |
 |---|---|---|
-| IP Address | `192.168.5.1/24` | This becomes the gateway for every other phase in this guide |
+| IP Address | `192.168.5.1/24` | This becomes the gateway for your LAN devices (the Proxmox host uses OPT1's `192.168.6.1`, Step 2.6.3) |
 | Configure DHCP server | Checked | You'll replace this with Kea's own fuller config in Step 2.6.2 anyway, but leaving it checked here doesn't hurt |
 
 **Tab: Deployment type**
@@ -310,11 +311,11 @@ Also on this last screen: **Root password** — set again if you want to change 
 
 > **Why there's no "Routers" or "DNS servers" field to fill in:** those fields exist in the Kea model, but the form hides them while **Auto collect option data** is checked. When checked, OPNsense's `setNodes()` scans all interfaces for one whose IPv4 address falls inside the subnet you just entered, and uses that interface's IP as both the `routers` (gateway) and `domain_name_servers` option for every client in this pool — unconditionally overwriting whatever you'd type manually, so there's no point unchecking it here. For `192.168.5.0/24`, that's LAN's own `192.168.5.1` — exactly the gateway and DNS resolver (Unbound) you want, with zero manual entry. Source: [opnsense/core — `KeaDhcpv4.php`, `setNodes()`](https://github.com/opnsense/core/blob/master/src/opnsense/mvc/app/models/OPNsense/Kea/KeaDhcpv4.php). Only uncheck this if you ever need a subnet's gateway/DNS to be something *other* than the bound interface's own IP (uncommon).
 
-Leave `192.168.5.2`–`192.168.5.149` free for static reservations (Proxmox at `.10`, CT100 at `.100`, CT101 at `.101`, etc. — see later phases; Kea's **Reservations** tab is where those get added when you reach that phase).
+Leave `192.168.5.2`–`192.168.5.149` free for static reservations on the LAN (Kea's **Reservations** tab is where those get added). The Proxmox host and the containers are **not** on this subnet: they live on OPT1 (`192.168.6.10`, `.100`, `.101`, outside OPT1's pool `.150`–`.254`) — see Step 2.6.3.
 
 #### 2.6.3: Configure OPT1 / OPT2 (Static IP + DHCP)
 
-> **Optional — only do this once you have a reason to.** From Step 2.3, OPT1 (`igb2`) and OPT2 (`igb3`) are mapped to physical ports but otherwise unconfigured — no IP, no DHCP, no firewall rules. This guide doesn't have a defined purpose for these two ports yet, so the values below are placeholders (`192.168.6.0/24` / `192.168.7.0/24`) — swap in whatever addressing makes sense once you decide what they're actually for (a second LAN segment, a DMZ, a dedicated storage network, etc.). Keep them out of `192.168.5.0/24` (LAN), `192.168.50.0/24` (planned IoT VLAN — see [homelab-setup-guide.md §12](homelab-setup-guide.md#12-iot-vlan--home-automation)), and `192.168.100.0/24` (ONT-side).
+> **OPT1 is required; OPT2 is optional.** From Step 2.3, OPT1 (`igb2`) and OPT2 (`igb3`) are mapped to physical ports but otherwise unconfigured — no IP, no DHCP, no firewall rules. **OPT1 is the server subnet** (`192.168.6.0/24`): the Proxmox host, the LXC containers and the Home Assistant VM attach to it, so configure it before Phase 4 and plug the server's network cable into the OPT1 port (`igb2`), not into the LAN switch. OPT2 (`192.168.7.0/24`) has no defined purpose yet — leave it unconfigured, or use it for a second segment or a DMZ later. Keep both out of `192.168.5.0/24` (LAN), `192.168.50.0/24` (planned IoT VLAN — see [homelab-setup-guide.md §12](homelab-setup-guide.md#12-iot-vlan--home-automation)), and `192.168.100.0/24` (ONT-side).
 
 **1. Set a static IP — repeat for each interface:**
 
@@ -535,7 +536,7 @@ Then, from **outside your home network** (mobile data, or a different Wi-Fi):
 ping 192.168.5.1
 ```
 
-Expected: replies from OPNsense. From here on, any device you bring onto `192.168.5.0/24` in later phases (Proxmox, LXC containers, Docker services) is reachable the same way, automatically — no per-device Tailscale config needed, since the whole subnet is already routed.
+Expected: replies from OPNsense. From here on, any device you bring onto `192.168.5.0/24` or `192.168.6.0/24` (the Proxmox host, LXC containers and Docker services are on OPT1) is reachable the same way, automatically — no per-device Tailscale config needed, since the whole subnet is already routed.
 
 > **Disable key expiry now** (this is also what [Phase 7 Step 7.2](phase-7-remote-access.md#step-72-confirm-the-subnet-router-is-active) checks for later): **https://login.tailscale.com/admin/machines** → find this machine → **`...`** → **Disable key expiry**. If it expires while you're away, you lose remote access to your only router until you're physically there again.
 
@@ -671,7 +672,7 @@ Sources: [Huawei ONT Bridge Mode Introduction](https://forum.huawei.com/enterpri
 
 ### Problem: Router is reachable over Tailscale, but a device on OPT1/OPT2 (e.g. Proxmox) is not
 
-**Cause:** Only `192.168.5.0/24` is advertised. OPT1/OPT2 are separate subnets, so Tailscale never sends their traffic to OPNsense.
+**Cause:** Only `192.168.5.0/24` is advertised (or `192.168.6.0/24` is advertised but not approved). OPT1/OPT2 are separate subnets, so Tailscale never sends their traffic to OPNsense.
 
 **Solutions:**
 1. **VPN → Tailscale → Settings → Advertised Routes** — add `192.168.6.0/24` and/or `192.168.7.0/24` (see Step 2.7.6), then click **Apply**
@@ -709,3 +710,4 @@ See: [phase-3-preparation.md](phase-3-preparation.md)
 | 2026-10-19 | Step 0.7.6: also advertise the OPT1/OPT2 subnets (`192.168.6.0/24`, `192.168.7.0/24`) when Step 0.6.3 was done, click Apply after adding routes, and approve each route separately. Added a cross-reference in Step 0.6.3, checklist items, and a Troubleshooting entry. |
 | 2026-10-19 | Renumbered from Phase 0 to Phase 2 (file renamed `phase-0-opnsense-installation.md` → `phase-2-opnsense-installation.md`) to make room for the new Phase 1 (Hardware Selection); step numbers, cross-references and anchors updated, no other content changes. |
 | 2026-10-19 | Access-control note now points at the Phase 7 Step 7.7.3 baseline ACL; noted that OPT1 keeps the allow-all rule and the IoT VLAN is the restricted segment. |
+| 2026-10-19 | OPT1 is now the required server subnet (`192.168.6.0/24`): the overview, diagram, gateway note and static-reservation note say where the Proxmox host and containers live; Step 2.6.3 is no longer optional for OPT1 (OPT2 stays optional); the OPNsense LAN address and LAN DHCP are unchanged. |

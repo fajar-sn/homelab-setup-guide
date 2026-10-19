@@ -3,8 +3,8 @@
 
 **Target:** Install Proxmox VE on NVMe, configure networking, updates, and storage
 **Timeframe:** Day 1–2 (2–3 hours)
-**Prerequisite:** [Phase 3 — Preparation](phase-3-preparation.md) complete (USB installer ready, VT-x enabled)
-**Outcome:** Proxmox running at `https://192.168.5.10:8006`, network bridge ready for LXC containers
+**Prerequisite:** [Phase 3 — Preparation](phase-3-preparation.md) complete (USB installer ready, VT-x enabled); OPNsense's **OPT1** interface configured as the server subnet ([Phase 2 Step 2.6.3](phase-2-opnsense-installation.md#263-configure-opt1--opt2-static-ip--dhcp)) and the server's network cable plugged into the OPT1 port (`igb2`)
+**Outcome:** Proxmox running at `https://192.168.6.10:8006`, network bridge ready for LXC containers
 **Next:** [Phase 5 — Network Services](phase-5-network-services.md)
 **Created:** 2026-05-01 · **Last updated:** 2026-10-19 (see [Changelog](#changelog))
 
@@ -139,15 +139,15 @@ The installer loads Linux kernel + Proxmox installer (takes ~1 minute)
 > 2. **No access list covers the subnet.** The same page says a client must be covered by an ACL under Services → Unbound DNS → Access Lists; interfaces normally get one automatically — if `192.168.6.0/24` is missing, add it.
 > 3. **The firewall blocks it.** The subnet needs the allow rule from Phase 2 Step 2.6.3 (without it, devices on that interface can reach nothing, including DNS).
 
-**This is where you configure Proxmox to connect to your home LAN through OPNsense.**
+**This is where you configure Proxmox to connect to the server subnet (OPNsense OPT1).**
 
 ```
 ┌──────────────────────────────────────────────────────────┐
 │  Network Configuration                                   │
 │                                                          │
 │  Hostname:           [homelab.yourdomain.com]            │
-│  IP Address (CIDR):  [192.168.5.10/24]                  │
-│  Gateway:            [192.168.5.1]                      │
+│  IP Address (CIDR):  [192.168.6.10/24]                  │
+│  Gateway:            [192.168.6.1]                      │
 │  DNS 1:              [192.168.6.1]                      │
 │  DNS 2:              [ ] (leave empty)                  │
 │                                                          │
@@ -160,8 +160,8 @@ The installer loads Linux kernel + Proxmox installer (takes ~1 minute)
 | Field | Your Value | Explanation |
 |---|---|---|
 | **Hostname** | `homelab.yourdomain.com` | FQDN of your Proxmox machine. Using a real domain enables Let's Encrypt SSL certificates later (Phase 2.9). |
-| **IP Address** | `192.168.5.10/24` | Static IP on your OPNsense LAN, `/24` = netmask 255.255.255.0 |
-| **Gateway** | `192.168.5.1` | OPNsense's LAN IP (default router for your LAN) |
+| **IP Address** | `192.168.6.10/24` | Static IP on OPNsense's OPT1 network (the server subnet, Phase 2 Step 2.6.3), `/24` = netmask 255.255.255.0. Outside OPT1's DHCP pool (`.150`–`.254`). |
+| **Gateway** | `192.168.6.1` | OPNsense's OPT1 IP (default router for the server subnet) |
 | **DNS 1** | `192.168.6.1` | OPNsense's address on the server's subnet — its Unbound resolver (with the blocklists from Phase 2 Step 2.6.4) is the DNS server for the whole network. A public resolver here would bypass those blocklists and OPNsense's local overrides. |
 | **DNS 2** | *(empty)* | No second resolver at install time. A backup (AdGuard Home in CT100) can be added after Phase 5 if you want one. |
 
@@ -208,8 +208,8 @@ The installer loads Linux kernel + Proxmox installer (takes ~1 minute)
 │  Target Disk:    nvme0n1 (500.1 GB)                      │
 │  File System:    ext4                                    │
 │  Hostname:       homelab.yourdomain.com                  │
-│  IP Address:     192.168.5.10/24                         │
-│  Gateway:        192.168.5.1                             │
+│  IP Address:     192.168.6.10/24                         │
+│  Gateway:        192.168.6.1                             │
 │  DNS:            192.168.6.1                             │
 │  Email:          your-email@gmail.com                    │
 │                                                          │
@@ -224,8 +224,8 @@ The installer loads Linux kernel + Proxmox installer (takes ~1 minute)
 **Verification checklist:**
 - [ ] Disk: **nvme0n1** (your NVMe SSD)
 - [ ] Hostname: **homelab.yourdomain.com**
-- [ ] IP: **192.168.5.10/24**
-- [ ] Gateway: **192.168.5.1** (your OPNsense IP)
+- [ ] IP: **192.168.6.10/24**
+- [ ] Gateway: **192.168.6.1** (OPNsense's OPT1 IP)
 
 **Action:** Click **Install**
 
@@ -305,7 +305,7 @@ root@homelab:~#
 ip addr show | grep 192.168
 
 # Expected output:
-# inet 192.168.5.10/24 brd 192.168.5.255 scope global ...
+# inet 192.168.6.10/24 brd 192.168.6.255 scope global ...
 
 # Test DNS resolution
 nslookup google.com
@@ -365,15 +365,15 @@ cat /etc/hosts
 **Expected:**
 ```
 127.0.0.1 localhost.localdomain localhost
-192.168.5.10 homelab.yourdomain.com homelab
+192.168.6.10 homelab.yourdomain.com homelab
 
 ::1     ip6-localhost ip6-loopback
 ...
 ```
 
 > **If the entry is missing or wrong:** Edit manually with `nano /etc/hosts` and add:
-> `192.168.5.10 homelab.yourdomain.com homelab`
-> (Replace `192.168.5.10` with your actual Proxmox IP.)
+> `192.168.6.10 homelab.yourdomain.com homelab`
+> (Replace `192.168.6.10` with your actual Proxmox IP.)
 
 **If everything shows ✅**, you can now access Proxmox via web UI.
 
@@ -388,7 +388,7 @@ cat /etc/hosts
 1. Open a web browser (Firefox, Chrome, Edge, Safari)
 2. Navigate to:
    ```
-   https://192.168.5.10:8006
+   https://192.168.6.10:8006
    ```
 
 3. You'll see:
@@ -407,7 +407,7 @@ cat /etc/hosts
 
 **Chrome:**
 1. Click **Advanced**
-2. Click **Proceed to 192.168.5.10 (unsafe)**
+2. Click **Proceed to 192.168.6.10 (unsafe)**
 
 #### 4.5.3: Proxmox Login Page
 
@@ -616,7 +616,7 @@ systemctl restart pveproxy
 
 #### 4.6.8: Refresh Proxmox Dashboard
 
-1. Go back to `https://192.168.5.10:8006`
+1. Go back to `https://192.168.6.10:8006`
 2. Login again (credentials same as before)
 3. ✅ Subscription warning is **gone**
 
@@ -688,9 +688,9 @@ Back in **Datacenter** → **Storage**, you should see:
 
 ### Step 4.8: Configure Networking for LXC Containers
 
-> **Goal:** Set up a bridge so LXC containers can connect to your OPNsense LAN.
+> **Goal:** Set up a bridge so LXC containers can connect to the server subnet (OPNsense OPT1).
 > 
-> **Key concept:** By default, Proxmox has `vmbr0` (VM bridge). We want LXCs on your home LAN (192.168.5.x), not isolated.
+> **Key concept:** By default, Proxmox has `vmbr0` (VM bridge). We want LXCs on the server subnet (192.168.6.x), not isolated.
 
 #### 4.8.1: Discover Your Physical Network Interface Name
 
@@ -732,13 +732,13 @@ iface lo inet loopback
 
 auto nic0            # ← your NIC name here
 iface nic0 inet static
-    address 192.168.5.10/24
-    gateway 192.168.5.1
+    address 192.168.6.10/24
+    gateway 192.168.6.1
 
 auto vmbr0
 iface vmbr0 inet static
-    address 192.168.5.10/24
-    gateway 192.168.5.1
+    address 192.168.6.10/24
+    gateway 192.168.6.1
     bridge-ports none
     bridge-stp off
     bridge-fd 0
@@ -747,11 +747,11 @@ iface vmbr0 inet static
 **Explanation:**
 - `nic0` = physical Ethernet port (your name may differ)
 - `vmbr0` = virtual bridge (VMs/LXCs connect here)
-- Currently both have IP `192.168.5.10` (redundant — the installer did this)
+- Currently both have IP `192.168.6.10` (redundant — the installer did this)
 
 #### 4.8.3: Fix Network Configuration
 
-We need to move the IP from the physical port to the bridge, so containers can access the LAN.
+We need to move the IP from the physical port to the bridge, so containers can reach the server subnet.
 
 > **⚠️ Replace `nic0` below with your actual NIC name from Step 4.8.1.**
 
@@ -759,7 +759,7 @@ We need to move the IP from the physical port to the bridge, so containers can a
 1. In Proxmox web UI → **Nodes** → **homelab** → **Network**
 2. Click `vmbr0` → **Edit**:
    - Set **Bridge ports** to your NIC name (e.g., `nic0`)
-   - Keep IP: `192.168.5.10/24`, Gateway: `192.168.5.1`
+   - Keep IP: `192.168.6.10/24`, Gateway: `192.168.6.1`
 3. Click `nic0` → **Edit** → change to `No IP address (manual)`
 4. Click **Apply Configuration** (top of page)
 
@@ -778,8 +778,8 @@ iface ${NIC} inet manual
 
 auto vmbr0
 iface vmbr0 inet static
-    address 192.168.5.10/24
-    gateway 192.168.5.1
+    address 192.168.6.10/24
+    gateway 192.168.6.1
     dns-nameservers 192.168.6.1
     bridge-ports ${NIC}
     bridge-stp off
@@ -817,7 +817,7 @@ ip addr show vmbr0
 Expected output:
 ```
 4: vmbr0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500
-    inet 192.168.5.10/24 brd 192.168.5.255 scope global vmbr0
+    inet 192.168.6.10/24 brd 192.168.6.255 scope global vmbr0
 ```
 
 ```bash
@@ -834,7 +834,7 @@ Should show your NIC (e.g., `nic0`) attached to `vmbr0`.
 
 > **Goal:** Replace the self-signed certificate with a Let's Encrypt certificate so you don't get warnings when accessing Proxmox.
 >
-> **Requirement:** Your domain must point to Proxmox's IP (192.168.5.10). This works only if:
+> **Requirement:** Your domain must point to Proxmox's IP (192.168.6.10). This works only if:
 > - You're on your home network
 > - You've set up DNS on your internal network (which we do in Phase 5 with AdGuard Home)
 >
@@ -903,14 +903,14 @@ After completing all Phase 4 steps, verify:
 
 ```
 [ ] Proxmox boots without USB drive
-[ ] Proxmox web UI accessible at https://192.168.5.10:8006
+[ ] Proxmox web UI accessible at https://192.168.6.10:8006
 [ ] Login with root works
 [ ] No "subscription" warning banner (removed in Step 4.6.6)
 [ ] apt update runs without errors
 [ ] lsblk shows NVMe correctly (nvme0n1 with 3 partitions)
 [ ] VT-x confirmed: grep -o vmx /proc/cpuinfo | head -1 shows "vmx"
-[ ] /etc/hosts has: 192.168.5.10 homelab.yourdomain.com homelab
-[ ] vmbr0 bridge has IP 192.168.5.10/24
+[ ] /etc/hosts has: 192.168.6.10 homelab.yourdomain.com homelab
+[ ] vmbr0 bridge has IP 192.168.6.10/24
 [ ] bridge link shows NIC attached to vmbr0
 [ ] Backup storage visible in Datacenter → Storage
 [ ] System time correct (Jakarta timezone)
@@ -937,10 +937,10 @@ After completing all Phase 4 steps, verify:
 **Cause:** Network misconfiguration during install
 
 **Solutions:**
-1. Console login → `ip addr show` → verify IP is 192.168.5.10
+1. Console login → `ip addr show` → verify IP is 192.168.6.10
 2. If wrong IP: `nano /etc/network/interfaces` → fix → `ifreload -a`
-3. Verify OPNsense DHCP range doesn't conflict (192.168.5.10 should be outside DHCP pool)
-4. Check OPNsense firewall — LAN rule should allow all traffic
+3. Verify OPNsense DHCP range doesn't conflict (192.168.6.10 should be outside DHCP pool)
+4. Check OPNsense firewall — the OPT1 rule (Phase 2 Step 2.6.3) should allow all outbound traffic
 
 ---
 
@@ -1037,8 +1037,8 @@ apt update
 **Phase 5 — Network Services:**
 - Generate SSH keys and add to Proxmox
 - Download Debian 12 LXC template
-- Create CT100 (network-svc, 192.168.5.100) — for AdGuard Home + Traefik
-- Create CT101 (core-svc, 192.168.5.101) — for all Docker services
+- Create CT100 (network-svc, 192.168.6.100) — for AdGuard Home + Traefik
+- Create CT101 (core-svc, 192.168.6.101) — for all Docker services
 - Install AdGuard Home as systemd service
 - Configure OPNsense DNS + host overrides for `*.yourdomain.com` internal subdomains (split-DNS)
 - Install Traefik via Docker
@@ -1051,7 +1051,7 @@ See: [phase-5-network-services.md](phase-5-network-services.md)
 *Based on: HP EliteDesk 800 G4 SFF (i5-8500, 16GB DDR4, 500GB NVMe WD Blue SN570)*
 *Proxmox VE 9.1-1 on Debian 13 Trixie*
 *Hostname: homelab.yourdomain.com (short: homelab)*
-*Network: OPNsense (192.168.5.1) → Proxmox (192.168.5.10)*
+*Network: OPNsense OPT1 (192.168.6.1) → Proxmox (192.168.6.10)*
 
 ---
 
@@ -1065,3 +1065,4 @@ See: [phase-5-network-services.md](phase-5-network-services.md)
 | 2026-10-19 | Renumbered from Phase 2 to Phase 4 (file renamed `phase-2-proxmox-installation.md` → `phase-4-proxmox-installation.md`) to make room for the new Phase 1 (Hardware Selection); step numbers, cross-references and anchors updated, no other content changes. |
 | 2026-10-19 | Marked the NVMe backup directory and the manual `vzdump` example as interim (same disk as the guests) and pointed to the scheduled `tank-backups` job in Phase 6 Step 6.12. |
 | 2026-10-19 | Proxmox host DNS is now OPNsense (`192.168.6.1`) instead of Google Public DNS (installer fields, test output, `/etc/network/interfaces`); added a check that Unbound answers on the server's subnet. |
+| 2026-10-19 | Moved the Proxmox host to the OPT1 subnet: address `192.168.6.10/24`, gateway `192.168.6.1` (OPNsense's OPT1 address) in the installer, the test output, `/etc/hosts` and `/etc/network/interfaces`. |

@@ -209,7 +209,7 @@ USB drive now contains:
 **Phase 4 — Proxmox Installation:**
 - Boot from USB and install Proxmox VE
 - Configure network bridge for LXC containers
-- Set static IP 192.168.5.10
+- Set static IP 192.168.6.10
 - Update system and configure backup storage
 
 See: [phase-4-proxmox-installation.md](phase-4-proxmox-installation.md)
@@ -218,7 +218,7 @@ See: [phase-4-proxmox-installation.md](phase-4-proxmox-installation.md)
 
 *Last updated: 2026-10-19*
 *Based on: HP EliteDesk 800 G4 SFF (i5-8500, 16GB DDR4, 500GB NVMe)*
-*Network: IndiHome CGNAT → OPNsense → LAN 192.168.5.x*
+*Network: IndiHome CGNAT → OPNsense → LAN 192.168.5.x (clients) and OPT1 192.168.6.x (servers)*
 
 ---
 
@@ -229,3 +229,4 @@ See: [phase-4-proxmox-installation.md](phase-4-proxmox-installation.md)
 | 2026-05-01 | Initial Phase 0 (Preparation) guide written. |
 | 2026-09-29 | Renumbered from Phase 0 to Phase 1 (file renamed `phase-0-preparation.md` → `phase-1-preparation.md`) to make room for the new OPNsense installation phase; no content changes. |
 | 2026-10-19 | Renumbered from Phase 1 to Phase 3 (file renamed `phase-1-preparation.md` → `phase-3-preparation.md`) to make room for the new Phase 1 (Hardware Selection); step numbers, cross-references and anchors updated, no other content changes. |
+| 2026-10-19 | Server-side address updated to the OPT1 subnet (`192.168.6.10`); footer now shows both subnets. |

@@ -3,8 +3,8 @@
 
 **Target:** Create LXC containers, deploy AdGuard Home DNS server, and Traefik reverse proxy
 **Timeframe:** Day 2 (2–3 hours)
-**Prerequisite:** [Phase 4 — Proxmox Installation](phase-4-proxmox-installation.md) complete, Proxmox at `https://192.168.5.10:8006`
-**Outcome:** CT100 (`network-svc`, 192.168.5.100) running AdGuard Home + Traefik; CT101 (`core-svc`, 192.168.5.101) ready for Docker services
+**Prerequisite:** [Phase 4 — Proxmox Installation](phase-4-proxmox-installation.md) complete, Proxmox at `https://192.168.6.10:8006`
+**Outcome:** CT100 (`network-svc`, 192.168.6.100) running AdGuard Home + Traefik; CT101 (`core-svc`, 192.168.6.101) ready for Docker services
 **Next:** [Phase 6 — Core Services](phase-6-core-services.md)
 **Created:** 2026-05-01 · **Last updated:** 2026-10-19 (see [Changelog](#changelog))
 
@@ -33,11 +33,11 @@
 ```
 ┌──────────────────────────────────────────────────────────────────┐
 │                        PROXMOX VE                                │
-│                    (192.168.5.10:8006)                           │
+│                    (192.168.6.10:8006)                           │
 │                                                                  │
 │  ┌─────────────────────────────────────────────────────────┐    │
 │  │ LXC CT100: Network Services (1GB RAM) [system service]  │    │
-│  │ IP: 192.168.5.100                                       │    │
+│  │ IP: 192.168.6.100                                       │    │
 │  │ ┌──────────────────────────┐  ┌────────────────────────┐│    │
 │  │ │ AdGuard Home             │  │ Traefik                ││    │
 │  │ │ DNS port: 53             │  │ HTTP(S) reverse proxy  ││    │
@@ -47,7 +47,7 @@
 │                                                                  │
 │  ┌─────────────────────────────────────────────────────────┐    │
 │  │ LXC CT101: Core Services (4GB RAM) [Docker-based]       │    │
-│  │ IP: 192.168.5.101                                       │    │
+│  │ IP: 192.168.6.101                                       │    │
 │  │ → Phase 6 services go here                              │    │
 │  └─────────────────────────────────────────────────────────┘    │
 └──────────────────────────────────────────────────────────────────┘
@@ -57,8 +57,8 @@
 
 | Container | ID | IP | RAM | Storage | Purpose |
 |---|---|---|---|---|---|
-| Network Services | CT100 | 192.168.5.100 | 1 GB | 20 GB | AdGuard Home + Traefik |
-| Core Services | CT101 | 192.168.5.101 | 4 GB | 50 GB | Docker services (Phase 6) |
+| Network Services | CT100 | 192.168.6.100 | 1 GB | 20 GB | AdGuard Home + Traefik |
+| Core Services | CT101 | 192.168.6.101 | 4 GB | 50 GB | Docker services (Phase 6) |
 
 ### DNS Architecture
 
@@ -67,8 +67,9 @@ Your devices (DHCP clients)
         │
         ▼ DNS queries
 ┌───────────────────────────┐
-│  OPNsense (192.168.5.1)    │  ← PRIMARY DNS
-│  Unbound + Blocklist      │    DHCP serves 192.168.5.1 as DNS
+│  OPNsense (192.168.5.1 LAN │  ← PRIMARY DNS
+│  / 192.168.6.1 OPT1)       │    DHCP serves that interface's own
+│  Unbound + Blocklist      │    address as DNS to its clients
 │  DNS Resolver             │    Handles: ad-blocking, DNSBL,
 │  Host Overrides (.yourdomain.com) │  local split-DNS resolution
 └───────────────────────────┘
@@ -78,7 +79,7 @@ Your devices (DHCP clients)
 
 ┌───────────────────────────┐
 │  AdGuard Home (CT100)     │  ← BACKUP only (per-device optional)
-│  192.168.5.100 port 53    │    Do NOT set as DHCP DNS server
+│  192.168.6.100 port 53    │    Do NOT set as DHCP DNS server
 └───────────────────────────┘
 ```
 
@@ -189,17 +190,17 @@ chmod 600 ~/.ssh/authorized_keys
 
 **Linux/Mac:**
 ```bash
-ssh root@192.168.5.10
+ssh root@192.168.6.10
 ```
 
 **Windows (PowerShell):**
 ```powershell
-ssh root@192.168.5.10
+ssh root@192.168.6.10
 ```
 
 **First time:**
 ```
-The authenticity of host '192.168.5.10' can't be established.
+The authenticity of host '192.168.6.10' can't be established.
 Are you sure you want to continue connecting? (yes/no/[fingerprint]):
 ```
 
@@ -305,8 +306,8 @@ Click **Next**
 
 #### 5.4.6: Network Configuration
 
-- **IP Address:** `192.168.5.100/24`
-- **Gateway:** `192.168.5.1`
+- **IP Address:** `192.168.6.100/24`
+- **Gateway:** `192.168.6.1`
 
 Click **Next**
 
@@ -326,8 +327,8 @@ Keep the wizard's default (**use host settings**): the container inherits the ho
 │ CPU:          2 cores                    │
 │ RAM:          1024 MB                    │
 │ Disk:         20 GB                      │
-│ IP:           192.168.5.100/24           │
-│ Gateway:      192.168.5.1                │
+│ IP:           192.168.6.100/24           │
+│ Gateway:      192.168.6.1                │
 │                                          │
 │ [Finish] [Cancel]                        │
 └──────────────────────────────────────────┘
@@ -360,7 +361,7 @@ pct status 100
 | CT ID | `101` |
 | Size | `50` GB (Docker storage needs) |
 | Memory | `4096` MB (4 GB — services are RAM-heavy) |
-| IP Address | `192.168.5.101/24` |
+| IP Address | `192.168.6.101/24` |
 
 Everything else stays the same.
 
@@ -399,7 +400,7 @@ pct status 101
 #### 5.6.1: Access Container 100 Shell
 
 ```bash
-ssh root@192.168.5.100
+ssh root@192.168.6.100
 # OR via Proxmox: pct enter 100
 ```
 
@@ -479,7 +480,7 @@ systemctl status adguardhome
 
 From laptop browser:
 ```
-http://192.168.5.100:3000
+http://192.168.6.100:3000
 ```
 
 **First-time setup wizard:**
@@ -511,7 +512,7 @@ After the wizard, the **Upstream DNS servers** list may contain `0.0.0.0:53` —
 #### 5.6.11: Configure Local DNS Overrides in OPNsense
 
 > **Why OPNsense, not AdGuard, for host overrides:**
-> 1. **Traffic flow** — OPNsense is your DHCP server, so it hands out `192.168.5.1` as the DNS server to every device on your LAN. All DNS queries go to OPNsense first. AdGuard is only consulted by devices manually configured to use it — so overrides in AdGuard are invisible to the rest of your network.
+> 1. **Traffic flow** — OPNsense is your DHCP server, so it hands out its own address (`192.168.5.1` on the LAN, `192.168.6.1` on the server subnet) as the DNS server to every device. All DNS queries go to OPNsense first. AdGuard is only consulted by devices manually configured to use it — so overrides in AdGuard are invisible to the rest of your network.
 > 2. **Failure isolation** — OPNsense is your router; it's always on. AdGuard lives in an LXC container that can be restarted, updated, or crash. If AdGuard goes down and your overrides live there, `vault.yourdomain.com` stops resolving internally and falls back to Cloudflare's public IP — which either doesn't exist yet or routes traffic externally instead of staying on your LAN.
 > 3. **Single source of truth** — keeping all internal DNS in one place (OPNsense) means adding a new service is one step, not two. Overrides split across OPNsense and AdGuard can silently diverge.
 
@@ -519,7 +520,7 @@ After the wizard, the **Upstream DNS servers** list may contain `0.0.0.0:53` —
 
 | | OPNsense ✅ (correct) | AdGuard ❌ (wrong) |
 |---|---|---|
-| **URL** | `http://192.168.5.1` | `http://192.168.15.100:3000` (or your AdGuard IP) |
+| **URL** | `http://192.168.5.1` | `http://192.168.6.100:3000` (or your AdGuard IP) |
 | **Page title** | OPNsense — Services / DNS Resolver | AdGuard Home — Filters / DNS rewrites |
 | **Navigation path** | Services → DNS Resolver → Host Overrides | Filters → DNS rewrites |
 | **Form fields** | Host, Domain, IP address, Description | Domain, Answer (IP or domain) |
@@ -534,26 +535,26 @@ Add each entry:
 
 | Host | Domain | IP | Description |
 |---|---|---|---|
-| `homelab` | `yourdomain.com` | `192.168.5.10` | Proxmox management |
-| `adguard` | `yourdomain.com` | `192.168.5.100` | AdGuard Home (direct on CT100) |
-| `traefik` | `yourdomain.com` | `192.168.5.100` | Traefik dashboard |
-| `vault` | `yourdomain.com` | `192.168.5.100` | Vaultwarden (via Traefik) |
-| `immich` | `yourdomain.com` | `192.168.5.100` | Immich (via Traefik) |
-| `pdf` | `yourdomain.com` | `192.168.5.100` | Stirling-PDF (via Traefik) |
-| `status` | `yourdomain.com` | `192.168.5.100` | Uptime Kuma (via Traefik) |
-| `portainer` | `yourdomain.com` | `192.168.5.100` | Portainer (via Traefik) |
-| `syncthing` | `yourdomain.com` | `192.168.5.100` | Syncthing (via Traefik) |
-| `memos` | `yourdomain.com` | `192.168.5.100` | Memos (via Traefik) |
+| `homelab` | `yourdomain.com` | `192.168.6.10` | Proxmox management |
+| `adguard` | `yourdomain.com` | `192.168.6.100` | AdGuard Home (direct on CT100) |
+| `traefik` | `yourdomain.com` | `192.168.6.100` | Traefik dashboard |
+| `vault` | `yourdomain.com` | `192.168.6.100` | Vaultwarden (via Traefik) |
+| `immich` | `yourdomain.com` | `192.168.6.100` | Immich (via Traefik) |
+| `pdf` | `yourdomain.com` | `192.168.6.100` | Stirling-PDF (via Traefik) |
+| `status` | `yourdomain.com` | `192.168.6.100` | Uptime Kuma (via Traefik) |
+| `portainer` | `yourdomain.com` | `192.168.6.100` | Portainer (via Traefik) |
+| `syncthing` | `yourdomain.com` | `192.168.6.100` | Syncthing (via Traefik) |
+| `memos` | `yourdomain.com` | `192.168.6.100` | Memos (via Traefik) |
 
 For each entry: **Host** + **Domain** + **IP** → **Save** → when all done, click **Apply Changes**
 
-> **Why does everything point to `192.168.5.100` when the apps run on CT101?**
-> OPNsense DNS must resolve service names to **Traefik's IP** (CT100), not CT101's. When your browser opens `https://vault.yourdomain.com`, it connects to Traefik at `192.168.5.100:443`. Traefik then reads `services.yml` and internally forwards the request to `192.168.5.101:8080` (Vaultwarden on CT101). Without this, there would be no HTTPS certificate and no routing. Think of Traefik as the front door — DNS always points at the front door, not at the rooms behind it.
+> **Why does everything point to `192.168.6.100` when the apps run on CT101?**
+> OPNsense DNS must resolve service names to **Traefik's IP** (CT100), not CT101's. When your browser opens `https://vault.yourdomain.com`, it connects to Traefik at `192.168.6.100:443`. Traefik then reads `services.yml` and internally forwards the request to `192.168.6.101:8080` (Vaultwarden on CT101). Without this, there would be no HTTPS certificate and no routing. Think of Traefik as the front door — DNS always points at the front door, not at the rooms behind it.
 
 **Verify resolution from laptop:**
 ```bash
 nslookup vault.yourdomain.com 192.168.5.1
-# Should return 192.168.5.100 (your internal Traefik IP, NOT Cloudflare's public IP)
+# Should return 192.168.6.100 (your internal Traefik IP, NOT Cloudflare's public IP)
 ```
 
 > **This is split-DNS in action:** OPNsense intercepts `vault.yourdomain.com` and returns the internal IP. The query never reaches Cloudflare's public DNS.
@@ -568,21 +569,21 @@ nslookup vault.yourdomain.com 192.168.5.1
 
 | Component | Role | IP | Port |
 |---|---|---|---|
-| OPNsense Unbound | **Primary DNS** (DHCP hands this out) | 192.168.5.1 | 53 |
+| OPNsense Unbound | **Primary DNS** (DHCP hands this out) | 192.168.5.1 (LAN) / 192.168.6.1 (server subnet) | 53 |
 | Unbound Blocklist | Ad-blocking DNSBL (Services → Unbound DNS → Blocklist, runs inside Unbound) | – | – |
-| AdGuard Home | **Secondary/Backup** (per-device optional) | 192.168.5.100 | 53 |
+| AdGuard Home | **Secondary/Backup** (per-device optional) | 192.168.6.100 | 53 |
 
-**Rule:** OPNsense DHCP must serve `192.168.5.1` as DNS. AdGuard is for specific devices only.
+**Rule:** OPNsense DHCP must serve its own address as DNS (`192.168.5.1` on the LAN, `192.168.6.1` on OPT1). AdGuard is for specific devices only.
 
 #### 5.7.2: Verify OPNsense DHCP DNS Is Correct
 
-1. OPNsense web UI → **Services** → **DHCP Server** → **LAN**
+1. OPNsense web UI → **Services** → **DHCP Server** → **LAN** (and **OPT1**)
 2. Scroll to **Servers** section
-3. Verify **DNS Servers** is **empty** OR `192.168.5.1`
+3. Verify **DNS Servers** is **empty** OR the interface's own address (`192.168.5.1` on LAN, `192.168.6.1` on OPT1)
    - Empty = clients get OPNsense IP automatically ✅
-   - If it shows `192.168.5.100` → **change it back to empty or `192.168.5.1`**
+   - If it shows `192.168.6.100` → **change it back to empty or the interface's own address**
 
-> ⚠️ **Do NOT set DNS to `192.168.5.100` (AdGuard) in DHCP.** That bypasses the Unbound Blocklist and breaks ad-blocking + internal `*.yourdomain.com` split-DNS resolution.
+> ⚠️ **Do NOT set DNS to `192.168.6.100` (AdGuard) in DHCP.** That bypasses the Unbound Blocklist and breaks ad-blocking + internal `*.yourdomain.com` split-DNS resolution.
 
 #### 5.7.3: Optional — Point Specific Devices to AdGuard
 
@@ -590,7 +591,7 @@ If you want one device to use AdGuard Home instead of OPNsense:
 
 1. OPNsense → **Services** → **DHCP Server** → **DHCP Static Mappings**
 2. Add static mapping for that device's MAC address
-3. Set **DNS Servers** to `192.168.5.100` for that specific device only
+3. Set **DNS Servers** to `192.168.6.100` for that specific device only
 
 All other devices remain on OPNsense DNS.
 
@@ -606,7 +607,7 @@ All other devices remain on OPNsense DNS.
 SSH into container 100:
 
 ```bash
-ssh root@192.168.5.100
+ssh root@192.168.6.100
 ```
 
 > Enable `nesting` and `keyctl` on CT100 first — see [Step 5.5.2](#552-enable-nesting-and-keyctl-docker-needs-both).
@@ -738,10 +739,10 @@ services:
       - "traefik.http.routers.dashboard.entrypoints=websecure"
       - "traefik.http.routers.dashboard.tls.certresolver=cloudflare"
       - "traefik.http.routers.dashboard.service=api@internal"
-      # Restrict dashboard to LAN only
+      # Restrict dashboard to your own networks (LAN 192.168.5.0/24 and the server subnet 192.168.6.0/24)
       # Do not add the IoT subnet to this list: IoT devices must not reach admin dashboards (design doc §12)
       - "traefik.http.routers.dashboard.middlewares=lan-only"
-      - "traefik.http.middlewares.lan-only.ipallowlist.sourcerange=192.168.5.0/24,192.168.15.0/24"
+      - "traefik.http.middlewares.lan-only.ipallowlist.sourcerange=192.168.5.0/24,192.168.6.0/24"
 
 networks:
   proxy:
@@ -808,13 +809,13 @@ http:
     SERVICE_NAME-svc:
       loadBalancer:
         servers:
-          - url: "http://192.168.5.101:PORT"
+          - url: "http://192.168.6.101:PORT"
 ```
 
 **Rules:**
 - `SERVICE_NAME` must be unique across all routers and services
 - `PORT` is the host port CT101 exposes (e.g. `8080` for Vaultwarden)
-- The CT101 `docker-compose.yml` needs **no labels** and **no proxy network** — the service just needs to be accessible on `192.168.5.101:PORT`
+- The CT101 `docker-compose.yml` needs **no labels** and **no proxy network** — the service just needs to be accessible on `192.168.6.101:PORT`
 - Full `services.yml` with all Phase 6 services is in Phase 6 Step 6.10
 
 ✅ Traefik is running and ready. Add routes in `config/services.yml` on CT100 — they go live immediately.
@@ -824,14 +825,14 @@ http:
 ## Testing & Verification Checklist
 
 ```
-[ ] SSH key works: ssh root@192.168.5.10 (no password prompt)
+[ ] SSH key works: ssh root@192.168.6.10 (no password prompt)
 [ ] CT100 running: pct status 100 → shows "running"
 [ ] CT101 running: pct status 101 → shows "running"
-[ ] AdGuard Home accessible: http://192.168.5.100:3000
+[ ] AdGuard Home accessible: http://192.168.6.100:3000
 [ ] AdGuard systemd service active: systemctl status adguardhome
 [ ] OPNsense host overrides added and applied
-[ ] nslookup vault.yourdomain.com 192.168.5.1 → returns 192.168.5.100 (internal IP, not Cloudflare)
-[ ] OPNsense DHCP DNS is 192.168.5.1 (NOT 192.168.5.100)
+[ ] nslookup vault.yourdomain.com 192.168.5.1 → returns 192.168.6.100 (internal IP, not Cloudflare)
+[ ] OPNsense DHCP DNS is OPNsense's own address — 192.168.5.1 on LAN, 192.168.6.1 on OPT1 (NOT 192.168.6.100)
 [ ] Traefik running: docker ps | grep traefik → shows "Up"
 [ ] Traefik listening on 80 and 443: ss -tlnp | grep -E '80|443'
 [ ] proxy Docker network exists: docker network ls | grep proxy
@@ -900,7 +901,7 @@ cat /opt/traefik/.env
 # Check Traefik logs for certificate errors
 docker logs traefik 2>&1 | grep -i "error\|cert\|acme"
 
-# Verify OPNsense host override for traefik.yourdomain.com → 192.168.5.100 was added
+# Verify OPNsense host override for traefik.yourdomain.com → 192.168.6.100 was added
 # OPNsense → Services → DNS Resolver → Host Overrides
 
 # Certificate issuance can take 1–2 minutes on first deploy
@@ -926,7 +927,7 @@ See: [phase-6-core-services.md](phase-6-core-services.md)
 
 *Last updated: 2026-10-19*
 *Based on: HP EliteDesk 800 G4 SFF (i5-8500, 16GB DDR4, 500GB NVMe)*
-*Network: OPNsense 2.8.1-RELEASE/amd64 (FreeBSD 15.0-CURRENT) → CT100 (192.168.5.100) → CT101 (192.168.5.101)*
+*Network: OPNsense 2.8.1-RELEASE/amd64 (FreeBSD 15.0-CURRENT) → CT100 (192.168.6.100) → CT101 (192.168.6.101)*
 
 ---
 
@@ -942,3 +943,4 @@ See: [phase-6-core-services.md](phase-6-core-services.md)
 | 2026-10-19 | Fixed two cross-references: "Skip to Step 5.1.3" (there is no 5.1.4) and the `services.yml` pointer (now Phase 6 Step 6.10). |
 | 2026-10-19 | Containers inherit the host's DNS (OPNsense) instead of Google Public DNS; removed the IoT subnet from the Traefik `lan-only` allowlist and warned against adding it. |
 | 2026-10-19 | Added Step 5.5.2 (enable `nesting` and `keyctl` for the Docker containers, with a security note; old 5.5.2 is now 5.5.3); Docker is installed from Docker's official apt repository with the Compose plugin; `docker compose` replaces `docker-compose`; Traefik image pinned to an exact tag. |
+| 2026-10-19 | Moved the containers to the OPT1 subnet (`192.168.6.100`, `.101`, gateway `192.168.6.1`); DNS role summary shows both OPNsense addresses; the Traefik `lan-only` allowlist is now `192.168.5.0/24,192.168.6.0/24` (the stray `192.168.15.x` is gone). |

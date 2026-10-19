@@ -12,19 +12,19 @@ A step-by-step personal homelab build guide for an **HP EliteDesk 800 G4 SFF** r
 Internet (IndiHome — CGNAT, no public IP)
         │
         ▼
-    Your Router (OPNsense — 192.168.5.1)
+    Your Router (OPNsense — LAN 192.168.5.1, server subnet OPT1 192.168.6.1)
         │  DHCP, DNS, Unbound Blocklist, split-DNS for *.yourdomain.com
         │  Tailscale subnet router (100.x.x.x mesh) — see Phase 2
         │
         ▼
-    Proxmox VE Host (192.168.5.10:8006)
+    Proxmox VE Host (192.168.6.10:8006)
     HP EliteDesk 800 G4 SFF — NVMe-only
         │
-        ├── LXC CT100: Network Services (192.168.5.100)
+        ├── LXC CT100: Network Services (192.168.6.100)
         │       ├── AdGuard Home  — systemd service, port 53 / admin :3000
         │       └── Traefik v3    — Docker, ports 80, 443 / dashboard :8080
         │
-        └── LXC CT101: Core Services (192.168.5.101)
+        └── LXC CT101: Core Services (192.168.6.101)
                 └── Docker
                         ├── Portainer CE   — :9000 / :9443
                         ├── Vaultwarden    — :8080  → vault.yourdomain.com
@@ -44,9 +44,9 @@ Remote device (phone / laptop)
     │  Tailscale ON
     ▼
 Tailscale mesh (100.x.x.x) ──► OPNsense subnet router
-    │  route: 192.168.5.0/24
+    │  routes: 192.168.5.0/24 (LAN) + 192.168.6.0/24 (server subnet)
     ▼
-OPNsense DNS: vault.yourdomain.com → 192.168.5.100 (Traefik)
+OPNsense DNS: vault.yourdomain.com → 192.168.6.100 (Traefik)
     ▼
 Traefik reads services.yml → forwards to CT101 Docker service
 ```
@@ -62,8 +62,8 @@ Traefik reads services.yml → forwards to CT101 Docker service
 
 | Container | ID | IP | RAM | Disk | Purpose |
 |---|---|---|---|---|---|
-| Network Services | CT100 | 192.168.5.100 | 1 GB | 20 GB | AdGuard Home (systemd) + Traefik (Docker) |
-| Core Services | CT101 | 192.168.5.101 | 4 GB | 50 GB | Docker workloads (all user-facing services) |
+| Network Services | CT100 | 192.168.6.100 | 1 GB | 20 GB | AdGuard Home (systemd) + Traefik (Docker) |
+| Core Services | CT101 | 192.168.6.101 | 4 GB | 50 GB | Docker workloads (all user-facing services) |
 
 ---
 
@@ -166,7 +166,7 @@ curl -fsSL https://tailscale.com/install.sh | sh
 sudo tailscale up
 ```
 
-Once connected, your device gets a `100.x.x.x` address and the subnet route `192.168.5.0/24` becomes reachable.
+Once connected, your device gets a `100.x.x.x` address and the subnet routes `192.168.5.0/24` (LAN) and `192.168.6.0/24` (server subnet) become reachable.
 
 ### 3. Set up SSH key on this device
 
@@ -197,13 +197,13 @@ Copy the entire output line. Then append it to `authorized_keys` on each host (t
 
 ```bash
 # Proxmox host
-ssh-copy-id root@192.168.5.10
+ssh-copy-id root@192.168.6.10
 
 # CT100 — Network Services
-ssh-copy-id root@192.168.5.100
+ssh-copy-id root@192.168.6.100
 
 # CT101 — Core Services
-ssh-copy-id root@192.168.5.101
+ssh-copy-id root@192.168.6.101
 ```
 
 > `ssh-copy-id` appends your public key to `~/.ssh/authorized_keys` on the remote host — it does not overwrite existing keys. All previously authorized devices remain working.
@@ -218,26 +218,26 @@ Copy `~/.ssh/id_ed25519` (private) and `~/.ssh/id_ed25519.pub` (public) from you
 
 ```bash
 # Proxmox web UI
-open https://192.168.5.10:8006   # or navigate manually
+open https://192.168.6.10:8006   # or navigate manually
 
 # Ping containers
-ping 192.168.5.100
-ping 192.168.5.101
+ping 192.168.6.100
+ping 192.168.6.101
 ```
 
 ### 5. Access service dashboards
 
 | Service | URL |
 |---|---|
-| Proxmox VE | https://192.168.5.10:8006 |
-| Traefik dashboard | http://192.168.5.100:8080 |
-| AdGuard Home | http://192.168.5.100:3000 |
-| Portainer | http://portainer.yourdomain.com or http://192.168.5.101:9000 |
+| Proxmox VE | https://192.168.6.10:8006 |
+| Traefik dashboard | http://192.168.6.100:8080 |
+| AdGuard Home | http://192.168.6.100:3000 |
+| Portainer | http://portainer.yourdomain.com or http://192.168.6.101:9000 |
 | Vaultwarden | https://vault.yourdomain.com |
 | Immich | https://immich.yourdomain.com |
 | Stirling-PDF | https://pdf.yourdomain.com |
 | Uptime Kuma | https://status.yourdomain.com |
-| Syncthing | http://192.168.5.101:8384 (LAN only) |
+| Syncthing | http://192.168.6.101:8384 (LAN only) |
 | Memos | https://memos.yourdomain.com |
 
 > Replace `yourdomain.com` with your actual domain. All URLs require either being on your home LAN or Tailscale connected.
@@ -251,7 +251,7 @@ All LXC containers and Docker services are configured to start automatically. Af
 ### 1. Confirm Proxmox has booted
 
 ```bash
-ssh root@192.168.5.10
+ssh root@192.168.6.10
 ```
 
 Check that both containers are running:
@@ -278,7 +278,7 @@ pct start 101
 ### 2. Verify Docker is running in CT101
 
 ```bash
-ssh root@192.168.5.101
+ssh root@192.168.6.101
 docker ps
 ```
 
@@ -299,7 +299,7 @@ If it shows `NeedsLogin` or `Stopped`:
 1. **VPN → Tailscale → Settings** → confirm **Enabled** is still checked → **Apply**
 2. If `BackendState` still isn't `Running`, re-authenticate — see [Phase 2 Step 2.7.2](docs/phase-2-opnsense-installation.md#272-authenticate)
 
-Then re-check that the subnet route is still advertised: **VPN → Tailscale → Settings → Advertised Routes** should list `192.168.5.0/24`. If it's missing, re-add it and re-approve it in **https://login.tailscale.com/admin/machines** (find the OPNsense node → route settings).
+Then re-check that the subnet route is still advertised: **VPN → Tailscale → Settings → Advertised Routes** should list `192.168.5.0/24` and `192.168.6.0/24`. If one is missing, re-add it and re-approve it in **https://login.tailscale.com/admin/machines** (find the OPNsense node → route settings).
 
 ### 4. Verify DNS is resolving
 
@@ -309,7 +309,7 @@ From any LAN device (or via Tailscale):
 nslookup vault.yourdomain.com 192.168.5.1
 ```
 
-Expected: resolves to `192.168.5.100` (Traefik).
+Expected: resolves to `192.168.6.100` (Traefik).
 
 If DNS is broken, check OPNsense → **Services → DNS Resolver → Host Overrides** and verify the `*.yourdomain.com` entries are intact.
 
@@ -322,7 +322,7 @@ Open **http://status.yourdomain.com** (Uptime Kuma) — all monitored services s
 - [ ] `pct list` — both CT100 and CT101 show `running`
 - [ ] `docker ps` on CT101 — all containers `Up`
 - [ ] OPNsense **VPN → Tailscale → Status → General** — `BackendState: Running`
-- [ ] Subnet route `192.168.5.0/24` approved in Tailscale admin (against the OPNsense node)
+- [ ] Subnet routes `192.168.5.0/24` and `192.168.6.0/24` approved in Tailscale admin (against the OPNsense node)
 - [ ] Uptime Kuma dashboard — all services green
 - [ ] `vault.yourdomain.com` loads in browser (Vaultwarden — most critical)
 
@@ -332,22 +332,22 @@ Open **http://status.yourdomain.com** (Uptime Kuma) — all monitored services s
 
 | Host | Address | Access |
 |---|---|---|
-| OPNsense router | 192.168.5.1 | LAN only |
-| Proxmox VE | 192.168.5.10:8006 | LAN / Tailscale |
-| CT100 — Network Services | 192.168.5.100 | LAN / Tailscale |
-| CT101 — Core Services | 192.168.5.101 | LAN / Tailscale |
+| OPNsense router | 192.168.5.1 (LAN) / 192.168.6.1 (server subnet, OPT1) | LAN only |
+| Proxmox VE | 192.168.6.10:8006 | LAN / Tailscale |
+| CT100 — Network Services | 192.168.6.100 | LAN / Tailscale |
+| CT101 — Core Services | 192.168.6.101 | LAN / Tailscale |
 
 | Service | Direct Address | Proxy URL |
 |---|---|---|
-| Traefik dashboard | 192.168.5.100:8080 | — (LAN only) |
-| AdGuard Home admin | 192.168.5.100:3000 | — (LAN only) |
-| Portainer | 192.168.5.101:9000 | portainer.yourdomain.com |
-| Vaultwarden | 192.168.5.101:8080 | vault.yourdomain.com |
-| Immich | 192.168.5.101:2283 | immich.yourdomain.com |
-| Stirling-PDF | 192.168.5.101:8081 | pdf.yourdomain.com |
-| Uptime Kuma | 192.168.5.101:3001 | status.yourdomain.com |
-| Syncthing | 192.168.5.101:8384 | — (LAN only) |
-| Memos | 192.168.5.101:5230 | memos.yourdomain.com |
+| Traefik dashboard | 192.168.6.100:8080 | — (LAN only) |
+| AdGuard Home admin | 192.168.6.100:3000 | — (LAN only) |
+| Portainer | 192.168.6.101:9000 | portainer.yourdomain.com |
+| Vaultwarden | 192.168.6.101:8080 | vault.yourdomain.com |
+| Immich | 192.168.6.101:2283 | immich.yourdomain.com |
+| Stirling-PDF | 192.168.6.101:8081 | pdf.yourdomain.com |
+| Uptime Kuma | 192.168.6.101:3001 | status.yourdomain.com |
+| Syncthing | 192.168.6.101:8384 | — (LAN only) |
+| Memos | 192.168.6.101:5230 | memos.yourdomain.com |
 
 ---
 
@@ -466,3 +466,4 @@ _To be filled in after the FUTO audit — each row will list the topic, what FUT
 | 2026-10-19 | Storage plan moved to host-side ZFS: replaced the TrueNAS Scale VM row, the Stage A/B table, the 32 GB RAM requirement and the WD Red/SATA-card hardware list with the installed hardware and a status table; linked the new §14 runbook. |
 | 2026-10-19 | Updated the `vzdump` row (scheduled weekly job to the ZFS pool) and the restic `.env` row (off-box key copy). |
 | 2026-10-19 | Immich now described as four containers with phone upload through the Immich app (no hardware acceleration claim); added the Immich `.env` row to the conventions table. |
+| 2026-10-19 | Moved the Proxmox host and both containers to the OPT1 subnet (`192.168.6.10`, `.100`, `.101`); OPNsense's LAN address and the mesh stay on `192.168.5.x`; Tailscale routes now list both subnets. |

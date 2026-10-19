@@ -3,7 +3,7 @@
 
 **Target:** Deploy all personal services in CT101 via Docker — Portainer, Vaultwarden, Immich, Stirling-PDF, Uptime Kuma, Syncthing, Memos
 **Timeframe:** Day 2–3 (4–6 hours)
-**Prerequisite:** [Phase 5 — Network Services](phase-5-network-services.md) complete (CT101 running, Traefik ready at 192.168.5.100:443)
+**Prerequisite:** [Phase 5 — Network Services](phase-5-network-services.md) complete (CT101 running, Traefik ready at 192.168.6.100:443)
 **Outcome:** All personal services accessible via `*.yourdomain.com` internal HTTPS URLs through Traefik
 **Next:** [Phase 7 — Remote Access via Tailscale](phase-7-remote-access.md)
 **Created:** 2026-05-01 · **Last updated:** 2026-10-19 (see [Changelog](#changelog))
@@ -60,7 +60,7 @@
 | `https://syncthing.yourdomain.com` | Syncthing | CT101:8384 → Traefik |
 | `https://memos.yourdomain.com` | Memos | CT101:5230 → Traefik |
 
-> **All `*.yourdomain.com` URLs route through Traefik at 192.168.5.100 — not directly to CT101. OPNsense resolves them internally via split-DNS. All routes are HTTPS with auto-renewed Let's Encrypt certs via Cloudflare DNS challenge.**
+> **All `*.yourdomain.com` URLs route through Traefik at 192.168.6.100 — not directly to CT101. OPNsense resolves them internally via split-DNS. All routes are HTTPS with auto-renewed Let's Encrypt certs via Cloudflare DNS challenge.**
 
 ### Storage Warning (NVMe-only Setup)
 
@@ -81,7 +81,7 @@ Immich allocation: ~100 GB
 SSH into container 101:
 
 ```bash
-ssh root@192.168.5.101
+ssh root@192.168.6.101
 ```
 
 > `nesting` and `keyctl` must already be enabled on CT101 ([Phase 5 Step 5.5.2](phase-5-network-services.md#552-enable-nesting-and-keyctl-docker-needs-both)); without them Docker will not run in this container.
@@ -130,7 +130,7 @@ docker run --rm hello-world
 SSH into container 101:
 
 ```bash
-ssh root@192.168.5.101
+ssh root@192.168.6.101
 ```
 
 Create Portainer directory and compose file:
@@ -169,7 +169,7 @@ docker compose up -d
 
 Access from laptop:
 ```
-http://192.168.5.101:9000
+http://192.168.6.101:9000
 ```
 
 **First-time setup:**
@@ -302,7 +302,7 @@ docker ps | grep vaultwarden
 
 **Expected:** A line showing `vaultwarden` and status `Up X seconds` ✅
 
-> ⚠️ **Do NOT access Vaultwarden via `http://192.168.5.101:8080` directly.** Vaultwarden requires a secure context (HTTPS) for its Web Crypto API — opening it over plain HTTP will show the error *"You need to enable HTTPS!"* and the UI will not function.
+> ⚠️ **Do NOT access Vaultwarden via `http://192.168.6.101:8080` directly.** Vaultwarden requires a secure context (HTTPS) for its Web Crypto API — opening it over plain HTTP will show the error *"You need to enable HTTPS!"* and the UI will not function.
 >
 > The correct URL is `https://vault.yourdomain.com` — this becomes available after Step 6.10 (Traefik routes). Continue to Step 6.3.4 for now and return to create your account once Traefik is configured.
 
@@ -324,7 +324,7 @@ You are now logged in ✅
 Once your account is created, prevent anyone else from registering:
 
 ```bash
-ssh root@192.168.5.101
+ssh root@192.168.6.101
 cd /opt/vaultwarden
 ```
 
@@ -694,7 +694,7 @@ docker ps | grep immich
 
 From laptop:
 ```
-http://192.168.5.101:2283
+http://192.168.6.101:2283
 ```
 
 **First time:**
@@ -750,7 +750,7 @@ services:
       - "8081:8080"
     environment:
       DOCKER_ENABLE_SECURITY: "true"            # not re-verified against v3 — see Stirling-PDF's Configuration docs
-      ALLOWED_HOSTS: "192.168.5.101,pdf.yourdomain.com"
+      ALLOWED_HOSTS: "192.168.6.101,pdf.yourdomain.com"
     volumes:
       - ./stirling-data/configs:/configs
       - ./stirling-data/logs:/logs
@@ -779,7 +779,7 @@ docker compose up -d
 
 From laptop:
 ```
-http://192.168.5.101:8081
+http://192.168.6.101:8081
 ```
 
 You see the Stirling-PDF dashboard with tools: Merge PDFs, Split PDF, Rotate pages, Extract images, etc. ✅
@@ -831,7 +831,7 @@ docker compose up -d
 
 From laptop:
 ```
-http://192.168.5.101:3001
+http://192.168.6.101:3001
 ```
 
 **First time:**
@@ -846,14 +846,14 @@ For each row below: click **Add New Monitor** → set **Monitor Type** to `HTTP(
 
 | Friendly Name | Monitor Type | URL |
 |---|---|---|
-| Vaultwarden | HTTP(s) | `http://192.168.5.101:8080/alive` |
-| AdGuard Home | HTTP(s) | `http://192.168.5.100:3000` |
-| Immich | HTTP(s) | `http://192.168.5.101:2283/api/server/ping` |
-| Stirling-PDF | HTTP(s) | `http://192.168.5.101:8081/health` |
-| Syncthing | HTTP(s) | `http://192.168.5.101:8384` |
-| Memos | HTTP(s) | `http://192.168.5.101:5230` |
+| Vaultwarden | HTTP(s) | `http://192.168.6.101:8080/alive` |
+| AdGuard Home | HTTP(s) | `http://192.168.6.100:3000` |
+| Immich | HTTP(s) | `http://192.168.6.101:2283/api/server/ping` |
+| Stirling-PDF | HTTP(s) | `http://192.168.6.101:8081/health` |
+| Syncthing | HTTP(s) | `http://192.168.6.101:8384` |
+| Memos | HTTP(s) | `http://192.168.6.101:5230` |
 | Traefik | HTTP(s) | `https://traefik.yourdomain.com` |
-| Proxmox | HTTP(s) | `https://192.168.5.10:8006` |
+| Proxmox | HTTP(s) | `https://192.168.6.10:8006` |
 
 **After adding all monitors, they should all show "UP" ✅**
 
@@ -868,7 +868,7 @@ cat > /opt/uptime-kuma/check-disk.sh << 'EOF'
 #!/bin/bash
 
 # Check NVMe disk usage on Proxmox host
-DISK_USAGE=$(ssh root@192.168.5.10 'df /dev/nvme0n1p3 | tail -1 | awk "{print \$5}"' | sed 's/%//')
+DISK_USAGE=$(ssh root@192.168.6.10 'df /dev/nvme0n1p3 | tail -1 | awk "{print \$5}"' | sed 's/%//')
 
 if [ "$DISK_USAGE" -gt 70 ]; then
   echo "CRITICAL: NVMe usage at ${DISK_USAGE}%"
@@ -896,7 +896,7 @@ chmod +x /opt/uptime-kuma/check-disk.sh
 SSH into container 101 (if not already connected):
 
 ```bash
-ssh root@192.168.5.101
+ssh root@192.168.6.101
 ```
 
 Create the directory and compose file:
@@ -955,7 +955,7 @@ docker ps | grep syncthing
 
 From your laptop browser:
 ```
-http://192.168.5.101:8384
+http://192.168.6.101:8384
 ```
 
 You will see the Syncthing dashboard. The first time you open it, it may prompt you to set a GUI password:
@@ -972,7 +972,7 @@ You will see the Syncthing dashboard. The first time you open it, it may prompt 
    - Google Play: search `Syncthing`
 2. Open Syncthing on your phone → tap the menu → **Show device ID**
 3. Copy the long alphanumeric device ID
-4. On your laptop browser, go to `http://192.168.5.101:8384`
+4. On your laptop browser, go to `http://192.168.6.101:8384`
 5. Click **Add Remote Device** → paste the device ID → give it a name (e.g. `My Phone`) → click **Save**
 6. On your phone, a notification will appear asking to accept the connection → tap **Accept**
 
@@ -982,7 +982,7 @@ The two devices are now paired.
 
 > **Photos go to Immich with the Immich app** (Step 6.5.5), not through Syncthing. Syncthing here carries documents, notes and other files. If you *also* want a plain copy of your camera roll on the server, sync it as below with the folder type **Send Only** — it does not become an Immich library.
 
-On the Syncthing web UI (`http://192.168.5.101:8384`):
+On the Syncthing web UI (`http://192.168.6.101:8384`):
 
 1. Click **Add Folder**
 2. **Folder Label:** `Phone Camera` (or any name you like)
@@ -1000,7 +1000,7 @@ Files will now sync automatically whenever phone and server can reach each other
 FUTO's guide (Syncthing chapter, "Don't trust local or global discovery") explains why; the option names are from [Syncthing's configuration docs](https://docs.syncthing.net/users/config.html).
 
 1. **Turn off global discovery.** Web UI → **Actions** → **Settings** → **Connections** → uncheck **Global Discovery** (the option `globalAnnounceEnabled`: "announce this device to the global announce (discovery) server, and also use it to look up other devices"). FUTO: unchecking it removes the information shared with external servers (your IP address, that you use Syncthing, when you are online) and an unnecessary point of failure. FUTO keeps **Local Discovery** checked.
-2. **Use a fixed address, not `dynamic`, for the server on your phone.** In the Android app, edit the server device → **Addresses** → replace `dynamic` with `tcp://192.168.5.101:22000`. In Syncthing's docs `dynamic` means "to use local and global discovery to find the device"; a fixed address is written as `tcp://host:port`. FUTO's rule: do not leave Addresses on dynamic — enter the server's IP, and test it three separate times under three conditions (on the home network, on mobile data with Tailscale connected, and after reconnecting). Over Tailscale the LAN address works because OPNsense advertises the subnet.
+2. **Use a fixed address, not `dynamic`, for the server on your phone.** In the Android app, edit the server device → **Addresses** → replace `dynamic` with `tcp://192.168.6.101:22000`. In Syncthing's docs `dynamic` means "to use local and global discovery to find the device"; a fixed address is written as `tcp://host:port`. FUTO's rule: do not leave Addresses on dynamic — enter the server's IP, and test it three separate times under three conditions (on the home network, on mobile data with Tailscale connected, and after reconnecting). Over Tailscale the LAN address works because OPNsense advertises the subnet.
 3. **Camera folder: Send Only** — see Step 6.8.6.
 4. Not changed here: NAT traversal and relays (`natEnabled`, `relaysEnabled`) — FUTO does not cover them and what disabling them does to Android connectivity is **not confirmed**.
 
@@ -1010,7 +1010,7 @@ FUTO's guide (Syncthing chapter, "Don't trust local or global discovery") explai
 2. Click **+ Add**:
    - **Host:** `syncthing`
    - **Domain:** `yourdomain.com`
-   - **IP Address:** `192.168.5.100` ← Traefik (CT100), not CT101
+   - **IP Address:** `192.168.6.100` ← Traefik (CT100), not CT101
    - **Description:** `Syncthing via Traefik`
 3. Click **Save** → **Apply Changes**
 
@@ -1031,7 +1031,7 @@ The Traefik HTTPS route (`https://syncthing.yourdomain.com`) is configured in St
 SSH into container 101 (if not already connected):
 
 ```bash
-ssh root@192.168.5.101
+ssh root@192.168.6.101
 ```
 
 Create the directory and compose file:
@@ -1080,7 +1080,7 @@ docker ps | grep memos
 
 From your laptop browser:
 ```
-http://192.168.5.101:5230
+http://192.168.6.101:5230
 ```
 
 You will see the Memos welcome screen:
@@ -1091,7 +1091,7 @@ You will see the Memos welcome screen:
 
 You are now in Memos. You can start writing notes immediately. ✅
 
-**On your phone:** Navigate to `http://192.168.5.101:5230` in your phone browser and add it to your home screen for quick access (works as a PWA — Progressive Web App).
+**On your phone:** Navigate to `http://192.168.6.101:5230` in your phone browser and add it to your home screen for quick access (works as a PWA — Progressive Web App).
 
 #### 6.9.5: Add OPNsense DNS Override for Memos
 
@@ -1099,7 +1099,7 @@ You are now in Memos. You can start writing notes immediately. ✅
 2. Click **+ Add**:
    - **Host:** `memos`
    - **Domain:** `yourdomain.com`
-   - **IP Address:** `192.168.5.100` ← Traefik (CT100), not CT101
+   - **IP Address:** `192.168.6.100` ← Traefik (CT100), not CT101
    - **Description:** `Memos via Traefik`
 3. Click **Save** → **Apply Changes**
 
@@ -1117,7 +1117,7 @@ The Traefik HTTPS route (`https://memos.yourdomain.com`) is configured in Step 6
 #### 6.10.1: SSH into CT100 and populate services.yml
 
 ```bash
-ssh root@192.168.5.100
+ssh root@192.168.6.100
 ```
 
 Replace the placeholder `services.yml` created in Phase 5 with the full config for all CT101 services:
@@ -1189,43 +1189,43 @@ http:
     vault-svc:
       loadBalancer:
         servers:
-          - url: "http://192.168.5.101:8080"
+          - url: "http://192.168.6.101:8080"
 
     portainer-svc:
       loadBalancer:
         servers:
-          - url: "http://192.168.5.101:9000"
+          - url: "http://192.168.6.101:9000"
 
     immich-svc:
       loadBalancer:
         servers:
-          - url: "http://192.168.5.101:2283"
+          - url: "http://192.168.6.101:2283"
 
     pdf-svc:
       loadBalancer:
         servers:
-          - url: "http://192.168.5.101:8081"
+          - url: "http://192.168.6.101:8081"
 
     status-svc:
       loadBalancer:
         servers:
-          - url: "http://192.168.5.101:3001"
+          - url: "http://192.168.6.101:3001"
 
     syncthing-svc:
       loadBalancer:
         servers:
-          - url: "http://192.168.5.101:8384"
+          - url: "http://192.168.6.101:8384"
 
     memos-svc:
       loadBalancer:
         servers:
-          - url: "http://192.168.5.101:5230"
+          - url: "http://192.168.6.101:5230"
 
     adguard-svc:
       loadBalancer:
         servers:
-          # AdGuard runs as a systemd service on CT100 — use CT100's LAN IP, not loopback
-          - url: "http://192.168.5.100:3000"
+          # AdGuard runs as a systemd service on CT100 — use CT100's own IP, not loopback
+          - url: "http://192.168.6.100:3000"
 EOF
 ```
 
@@ -1252,7 +1252,7 @@ https://traefik.yourdomain.com
 
 **Expected:** Traefik dashboard → **HTTP** → **Routers** → shows `vault`, `portainer`, `immich`, `pdf`, `status`, `syncthing`, `memos`, `adguard` → all green
 
-> **Note:** The `adguard` router proxies to `http://192.168.5.100:3000` — AdGuard's web UI runs as a systemd service on CT100. Using the LAN IP (not `127.0.0.1`) avoids 502 Bad Gateway errors when Traefik resolves the backend. DNS on port 53 is not affected by Traefik.
+> **Note:** The `adguard` router proxies to `http://192.168.6.100:3000` — AdGuard's web UI runs as a systemd service on CT100. Using CT100's IP (not `127.0.0.1`) avoids 502 Bad Gateway errors when Traefik resolves the backend. DNS on port 53 is not affected by Traefik.
 
 If a router is missing or red: check `services.yml` YAML indentation. YAML requires exactly 2 spaces per indentation level — no tabs. Fix and re-save; Traefik will reload within seconds.
 
@@ -1273,12 +1273,12 @@ For any new service deployed to CT101, append to `services.yml` on CT100:
     new-service-svc:
       loadBalancer:
         servers:
-          - url: "http://192.168.5.101:PORT"
+          - url: "http://192.168.6.101:PORT"
 ```
 
-Also add a OPNsense host override: **Services** → **DNS Resolver** → **Host Overrides** → `new-service` → `yourdomain.com` → `192.168.5.100`.
+Also add a OPNsense host override: **Services** → **DNS Resolver** → **Host Overrides** → `new-service` → `yourdomain.com` → `192.168.6.100`.
 
-The CT101 `docker-compose.yml` for the new service needs **no Traefik labels and no proxy network** — the service just needs to listen on `192.168.5.101:PORT`.
+The CT101 `docker-compose.yml` for the new service needs **no Traefik labels and no proxy network** — the service just needs to listen on `192.168.6.101:PORT`.
 
 ---
 
@@ -1286,19 +1286,19 @@ The CT101 `docker-compose.yml` for the new service needs **no Traefik labels and
 
 #### 6.11.1: Add Missing OPNsense DNS Overrides
 
-Before testing, confirm all services have a OPNsense DNS override pointing at Traefik (`192.168.5.100`). Go to OPNsense → **Services** → **DNS Resolver** → **Host Overrides** and verify the following entries exist:
+Before testing, confirm all services have a OPNsense DNS override pointing at Traefik (`192.168.6.100`). Go to OPNsense → **Services** → **DNS Resolver** → **Host Overrides** and verify the following entries exist:
 
 | Host | Domain | IP Address |
 |---|---|---|
-| `vault` | `yourdomain.com` | `192.168.5.100` |
-| `portainer` | `yourdomain.com` | `192.168.5.100` |
-| `adguard` | `yourdomain.com` | `192.168.5.100` | ← already added in Phase 5 |
-| `immich` | `yourdomain.com` | `192.168.5.100` |
-| `pdf` | `yourdomain.com` | `192.168.5.100` |
-| `status` | `yourdomain.com` | `192.168.5.100` |
-| `syncthing` | `yourdomain.com` | `192.168.5.100` |
-| `memos` | `yourdomain.com` | `192.168.5.100` |
-| `traefik` | `yourdomain.com` | `192.168.5.100` | ← already added in Phase 5 |
+| `vault` | `yourdomain.com` | `192.168.6.100` |
+| `portainer` | `yourdomain.com` | `192.168.6.100` |
+| `adguard` | `yourdomain.com` | `192.168.6.100` | ← already added in Phase 5 |
+| `immich` | `yourdomain.com` | `192.168.6.100` |
+| `pdf` | `yourdomain.com` | `192.168.6.100` |
+| `status` | `yourdomain.com` | `192.168.6.100` |
+| `syncthing` | `yourdomain.com` | `192.168.6.100` |
+| `memos` | `yourdomain.com` | `192.168.6.100` |
+| `traefik` | `yourdomain.com` | `192.168.6.100` | ← already added in Phase 5 |
 
 Add any that are missing, then click **Apply Changes**.
 
@@ -1308,13 +1308,13 @@ From your laptop terminal:
 
 ```bash
 nslookup vault.yourdomain.com
-# Expected: Address 192.168.5.100 (OPNsense split-DNS intercepted it — correct)
+# Expected: Address 192.168.6.100 (OPNsense split-DNS intercepted it — correct)
 
 nslookup memos.yourdomain.com
-# Expected: Address 192.168.5.100
+# Expected: Address 192.168.6.100
 
 nslookup syncthing.yourdomain.com
-# Expected: Address 192.168.5.100
+# Expected: Address 192.168.6.100
 ```
 
 If any return a different IP or fail to resolve: the OPNsense host override for that service is missing or has a typo. Re-check Step 6.11.1.
@@ -1473,7 +1473,7 @@ Phase 6 — Core Services
 [ ] Docker installed in CT101: docker --version
 
 --- Portainer ---
-[ ] Portainer running: http://192.168.5.101:9000
+[ ] Portainer running: http://192.168.6.101:9000
 [ ] Portainer admin account created
 
 --- Vaultwarden ---
@@ -1495,43 +1495,43 @@ Phase 6 — Core Services
 [ ] Scheduled Proxmox backup job exists (Datacenter → Backup), target tank-backups, keep-weekly=8 (after the pool exists)
 
 --- AdGuard Home (set up in Phase 5, already done) ---
-[ ] AdGuard Home still running: http://192.168.5.100:3000
-[ ] https://adguard.yourdomain.com resolves to 192.168.5.100 (OPNsense override from Phase 5)
+[ ] AdGuard Home still running: http://192.168.6.100:3000
+[ ] https://adguard.yourdomain.com resolves to 192.168.6.100 (OPNsense override from Phase 5)
 
 --- Immich ---
-[ ] Immich running: http://192.168.5.101:2283 (4 containers: server, machine-learning, redis, database)
+[ ] Immich running: http://192.168.6.101:2283 (4 containers: server, machine-learning, redis, database)
 [ ] Immich admin account created
 [ ] Storage warning understood: new photos only until HDD arrives
 
 --- Stirling-PDF ---
-[ ] Stirling-PDF running: http://192.168.5.101:8081
+[ ] Stirling-PDF running: http://192.168.6.101:8081
 
 --- Uptime Kuma ---
-[ ] Uptime Kuma running: http://192.168.5.101:3001
+[ ] Uptime Kuma running: http://192.168.6.101:3001
 [ ] Admin account created
 [ ] All 7 monitors added (Vaultwarden, AdGuard, Immich, Stirling-PDF, Syncthing, Memos, Traefik, Proxmox)
 [ ] All monitors showing UP (Syncthing and Memos may show DOWN until Steps 6.8/6.9 complete)
 
 --- Syncthing ---
-[ ] Syncthing running: http://192.168.5.101:8384
+[ ] Syncthing running: http://192.168.6.101:8384
 [ ] GUI password set
 [ ] Phone paired as remote device
 [ ] At least one shared folder configured and syncing
-[ ] OPNsense DNS override added: syncthing.yourdomain.com → 192.168.5.100
+[ ] OPNsense DNS override added: syncthing.yourdomain.com → 192.168.6.100
 
 --- Memos ---
-[ ] Memos running: http://192.168.5.101:5230
+[ ] Memos running: http://192.168.6.101:5230
 [ ] Admin account created
-[ ] OPNsense DNS override added: memos.yourdomain.com → 192.168.5.100
+[ ] OPNsense DNS override added: memos.yourdomain.com → 192.168.6.100
 
 --- Traefik Routes ---
 [ ] /opt/traefik/config/services.yml on CT100 populated with all 8 routes (vault, portainer, immich, pdf, status, syncthing, memos, adguard)
 [ ] Traefik dashboard shows all 8 routers green: https://traefik.yourdomain.com
 
 --- DNS & HTTPS ---
-[ ] nslookup vault.yourdomain.com returns 192.168.5.100
-[ ] nslookup memos.yourdomain.com returns 192.168.5.100
-[ ] nslookup syncthing.yourdomain.com returns 192.168.5.100
+[ ] nslookup vault.yourdomain.com returns 192.168.6.100
+[ ] nslookup memos.yourdomain.com returns 192.168.6.100
+[ ] nslookup syncthing.yourdomain.com returns 192.168.6.100
 [ ] https://vault.yourdomain.com → Vaultwarden ✅ (valid HTTPS cert)
 [ ] https://adguard.yourdomain.com → AdGuard Home ✅
 [ ] https://immich.yourdomain.com → Immich ✅
@@ -1573,15 +1573,15 @@ df -h /var/lib/docker
 **Solutions:**
 ```bash
 # 1. Verify the service is running on CT101
-ssh root@192.168.5.101
+ssh root@192.168.6.101
 docker ps | grep SERVICE_NAME
 
 # 2. Test direct access (bypassing Traefik entirely)
-curl http://192.168.5.101:PORT
+curl http://192.168.6.101:PORT
 # If this fails: the service itself is down, not a Traefik issue
 
 # 3. Check services.yml on CT100 has the correct port
-ssh root@192.168.5.100
+ssh root@192.168.6.100
 cat /opt/traefik/config/services.yml | grep -A3 SERVICE_NAME
 
 # 4. Check Traefik picked up the config (no YAML parse errors)
@@ -1631,10 +1631,10 @@ restic -r b2:homelab-backups:/vaultwarden init
 **Cause:** OPNsense host override pointing to wrong IP, or Traefik label has wrong router name/hostname
 
 **Solutions:**
-1. `nslookup vault.yourdomain.com` → verify it returns `192.168.5.100` (Traefik host, not CT101 directly)
+1. `nslookup vault.yourdomain.com` → verify it returns `192.168.6.100` (Traefik host, not CT101 directly)
 2. Check Traefik dashboard → **HTTP** → **Routers** → verify `vault` router rule shows `Host(\`vault.yourdomain.com\`)`
 3. Check `services.yml` on CT100: `cat /opt/traefik/config/services.yml | grep -A2 vault`
-4. In OPNsense → DNS Resolver → Host Overrides → all service entries should have Domain = `yourdomain.com` and IP = `192.168.5.100`
+4. In OPNsense → DNS Resolver → Host Overrides → all service entries should have Domain = `yourdomain.com` and IP = `192.168.6.100`
 
 ---
 
@@ -1666,7 +1666,7 @@ ss -tulnp | grep -E "8384|22000|21027"
 # 3. In Syncthing web UI → Actions → Advanced → confirm the device ID matches what you entered on your phone
 
 # 4. Try adding the server's IP manually on your phone:
-#    Syncthing app → (server device) → Edit → Addresses → add tcp://192.168.5.101:22000
+#    Syncthing app → (server device) → Edit → Addresses → add tcp://192.168.6.101:22000
 ```
 
 ---
@@ -1711,7 +1711,7 @@ docker compose restart
 
 *Last updated: 2026-10-19*
 *Based on: HP EliteDesk 800 G4 SFF (i5-8500, 16GB DDR4, 500GB NVMe)*
-*CT101: 192.168.5.101 (4GB RAM, 50GB), Docker services*
+*CT101: 192.168.6.101 (4GB RAM, 50GB), Docker services*
 *Immich: v1.91+ (pgvecto-rs, no Typesense)*
 *B2 backup path: `b2:homelab-backups/vaultwarden/`*
 *New in this revision: Syncthing (step 6.8), Memos (step 6.9); AdGuard Home moved to Phase 5 (CT100 system service)*
@@ -1730,3 +1730,4 @@ docker compose restart
 | 2026-10-19 | Fixed cross-references to Steps 6.8/6.9 (Syncthing, Memos) and to Phase 5 Step 5.6 (AdGuard Home install). |
 | 2026-10-19 | Moved the backup key off the server (paper + a non-self-hosted password manager, with the circular-dependency reason and an off-box recovery test); replaced the realistic master-password example with a placeholder; Vaultwarden is now backed up from a `sqlite3 .backup` copy; Step 6.12 rewritten: Immich database dump plus files, Memos and Syncthing guidance, a scheduled weekly `vzdump` job to `tank-backups` with 8 weeks kept, and a host-config backup. |
 | 2026-10-19 | Docker is installed from Docker's official apt repository with the Compose plugin (`docker compose` everywhere; the `version:` key removed from compose files); every image pinned to an exact tag checked on 2026-10-19; Immich rewritten on the official v3.3.3 compose (four containers, port 2283, `.env` with the database password, database on local disk, phone upload through the Immich app); Stirling-PDF compose updated to the current image and volumes; Syncthing hardened (global discovery off, fixed server address, Send Only camera folder); new Step 6.13 (updating, no Immich downgrades). |
+| 2026-10-19 | Container and Proxmox addresses moved to the OPT1 subnet (`192.168.6.101` for CT101, `192.168.6.100` for Traefik/CT100, `192.168.6.10` for Proxmox). |

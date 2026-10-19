@@ -32,7 +32,7 @@
 
 Tailscale creates a **private encrypted mesh network** between your devices using **WireGuard** underneath. Every device on your Tailscale network gets a `100.x.x.x` IP address. Devices can reach each other directly regardless of where they are — home, office, mobile data, hotel Wi-Fi.
 
-A **subnet router** is a Tailscale node that shares access to a whole IP range with the rest of the Tailscale network. **OPNsense is already configured as this subnet router** (Phase 2 Step 2.7) — it advertises `192.168.5.0/24`, so any device signed into your Tailscale network can reach everything on that LAN (Proxmox, every LXC/VM, every service) as if it were physically plugged in at home. Nothing needs to be installed on the Proxmox host itself for this to work.
+A **subnet router** is a Tailscale node that shares access to a whole IP range with the rest of the Tailscale network. **OPNsense is already configured as this subnet router** (Phase 2 Step 2.7) — it advertises `192.168.5.0/24` (LAN) and `192.168.6.0/24` (server subnet), so any device signed into your Tailscale network can reach everything on them (Proxmox, every LXC/VM, every service) as if it were physically plugged in at home. Nothing needs to be installed on the Proxmox host itself for this to work.
 
 > **Why not also run Tailscale on Proxmox, for redundancy?** Tailscale does support multiple nodes advertising the same route for high-availability failover — but the standby node needs its own independent path to Tailscale's control plane to take over ([Tailscale — Subnet Router HA](https://tailscale.com/kb/1115/high-availability)). Proxmox's only path to the internet *is* through OPNsense's own routing/NAT, so if OPNsense goes down, Proxmox loses its own connectivity at the same moment and can't fail over anyway. A second subnet router here would only guard against a narrower case (the `os-tailscale` plugin crashing on OPNsense while OPNsense's routing keeps working) — not worth the added complexity and attack surface for a single-router home LAN with physical access. One subnet router (OPNsense) is enough; see [Phase 2 Step 2.7](phase-2-opnsense-installation.md#step-27-remote-access-via-tailscale-opnsense-subnet-router--optional-do-this-now-to-manage-the-rest-of-this-guide-from-anywhere) for the corrected reasoning.
 
@@ -59,13 +59,13 @@ You (on phone/laptop outside home)
        │  Tailscale is ON
        ▼
 Tailscale network (100.x.x.x encrypted mesh)
-       │  subnet route: 192.168.5.0/24 via OPNsense (advertised in Phase 2)
+       │  subnet routes: 192.168.5.0/24 + 192.168.6.0/24 via OPNsense (advertised in Phase 2)
        ▼
-OPNsense (192.168.5.1) → routes to LAN
+OPNsense (192.168.5.1) → routes to the LAN and the server subnet (OPT1, 192.168.6.1)
        │
-       ▼  OPNsense split-DNS: vault.yourdomain.com → 192.168.5.100
+       ▼  OPNsense split-DNS: vault.yourdomain.com → 192.168.6.100
        ▼
-Nginx PM / Traefik (192.168.5.100) → Vaultwarden (CT101:8080)
+Nginx PM / Traefik (192.168.6.100) → Vaultwarden (CT101:8080)
 ```
 
 The same `vault.yourdomain.com` URL that works at home works over Tailscale — no URL changes, no separate "remote" addresses.
@@ -84,7 +84,7 @@ The same `vault.yourdomain.com` URL that works at home works over Tailscale — 
 | Component | Role |
 |---|---|
 | **Tailscale coordination server** | Manages device discovery and key exchange. Does NOT see your traffic content |
-| **OPNsense** | Subnet router — bridges Tailscale to your `192.168.5.0/24` LAN. Configured in [Phase 2 Step 2.7](phase-2-opnsense-installation.md#step-27-remote-access-via-tailscale-opnsense-subnet-router--optional-do-this-now-to-manage-the-rest-of-this-guide-from-anywhere) |
+| **OPNsense** | Subnet router — bridges Tailscale to your `192.168.5.0/24` LAN and `192.168.6.0/24` server subnet. Configured in [Phase 2 Step 2.7](phase-2-opnsense-installation.md#step-27-remote-access-via-tailscale-opnsense-subnet-router--optional-do-this-now-to-manage-the-rest-of-this-guide-from-anywhere) |
 | **Proxmox host + LXCs/VMs** | Ordinary LAN members — reachable through OPNsense's advertised route, no Tailscale install needed on any of them |
 | **Your laptop / phone / family devices** | Tailscale clients — connect through the subnet router to reach LAN services |
 | **OPNsense Unbound** | DNS — resolves `*.yourdomain.com` to internal IPs, used by both LAN and Tailscale clients |
@@ -127,8 +127,8 @@ Keep this tab open — you'll use it throughout this phase.
 OPNsense is already doing the subnet-router work from Phase 2. Before moving on, confirm it's still healthy rather than redoing it:
 
 1. OPNsense: **VPN → Tailscale → Status → General** → `BackendState` should read `Running`
-2. OPNsense: **VPN → Tailscale → Settings** → **Advertised Routes** lists `192.168.5.0/24`
-3. **https://login.tailscale.com/admin/machines** → find the OPNsense machine → should show **Connected** and **Subnets: 192.168.5.0/24**
+2. OPNsense: **VPN → Tailscale → Settings** → **Advertised Routes** lists `192.168.5.0/24` and `192.168.6.0/24`
+3. **https://login.tailscale.com/admin/machines** → find the OPNsense machine → should show **Connected** and **Subnets: 192.168.5.0/24, 192.168.6.0/24**
 4. Same row → confirm it shows a **No expiry** badge (this was set in Phase 2 Step 2.7's key-expiry note). If it doesn't: **`...`** → **Disable key expiry** → confirm. Without this, the subnet route disappears every 180 days until someone re-authenticates OPNsense in person.
 
 If any of these don't match, go back to [Phase 2 Step 2.7](phase-2-opnsense-installation.md#step-27-remote-access-via-tailscale-opnsense-subnet-router--optional-do-this-now-to-manage-the-rest-of-this-guide-from-anywhere) rather than reinstalling Tailscale elsewhere.
@@ -148,12 +148,12 @@ Client queries: vault.yourdomain.com   OR   ads.example-ad-network.com
     │
     ▼  Override DNS servers forces ALL queries to 192.168.5.1 (OPNsense)
     │
-    ▼  Query routed to 192.168.5.1 via subnet route (192.168.5.0/24, advertised by OPNsense)
+    ▼  Query routed to 192.168.5.1 via subnet route (192.168.5.0/24, advertised by OPNsense)   [services at 192.168.6.0/24, also advertised]
     │
-    ▼  Unbound: internal domain → host override (e.g. vault.yourdomain.com → 192.168.5.100)
+    ▼  Unbound: internal domain → host override (e.g. vault.yourdomain.com → 192.168.6.100)
     ▼           ad/tracker domain → DNSBL blocklist match → NXDOMAIN/0.0.0.0
     │
-    ▼  Client connects to 192.168.5.100 (Nginx PM / Traefik) — or the ad request never resolves
+    ▼  Client connects to 192.168.6.100 (Nginx PM / Traefik) — or the ad request never resolves
 ```
 
 If you skipped Step 2.7.9 back in Phase 2, go do it now — full instructions (including the domain-restricted alternative and its trade-offs) are there, not repeated here.
@@ -182,7 +182,7 @@ After connecting, right-click the Tailscale tray icon:
 - Look for **Use Tailscale subnets** or **Accept routes** — make sure it is **checked/enabled**
 - If you don't see it: click the tray icon → click **`...`** (three dots) → tick **Use subnet routes**
 
-Without this, Windows won't route `192.168.5.x` traffic through Tailscale.
+Without this, Windows won't route `192.168.5.x` or `192.168.6.x` traffic through Tailscale.
 
 ### 7.4.2: iPhone
 
@@ -217,7 +217,7 @@ Have them try, from **outside your home Wi-Fi** (mobile data):
 ```
 http://vault.yourdomain.com
 ```
-If DNS doesn't resolve for them, fall back to the raw LAN IP (e.g. `http://192.168.5.100`) to confirm subnet routing itself still works, then troubleshoot DNS separately (see Troubleshooting below) — DNS config ([Step 7.3](#step-73-configure-dns-in-tailscale-admin)) was configured after they were invited, so it's worth double-checking it reached them.
+If DNS doesn't resolve for them, fall back to the raw LAN IP (e.g. `http://192.168.6.100`) to confirm subnet routing itself still works, then troubleshoot DNS separately (see Troubleshooting below) — DNS config ([Step 7.3](#step-73-configure-dns-in-tailscale-admin)) was configured after they were invited, so it's worth double-checking it reached them.
 
 > **Access control note:** by default, every member of your tailnet can reach every other device on it — including OPNsense's admin UI and Proxmox's admin UI, not just the LAN services you meant to share. This guide's baseline is to restrict family members to DNS and the web proxy only: apply the ACL in [Step 7.7.3](#773-access-control-lists-acls--baseline) before you invite anyone.
 
@@ -253,9 +253,9 @@ ping 192.168.5.1
 Expected: replies from `192.168.5.1` (OPNsense)
 
 ```powershell
-ping 192.168.5.100
+ping 192.168.6.100
 ```
-Expected: replies from `192.168.5.100` (CT100, Nginx PM / Traefik)
+Expected: replies from `192.168.6.100` (CT100, Nginx PM / Traefik)
 
 If pings fail → go to Troubleshooting. Don't proceed until pings work.
 
@@ -272,12 +272,12 @@ Address:  100.100.100.100#53
 
 Non-authoritative answer:
 Name:    vault.yourdomain.com
-Address:  192.168.5.100
+Address:  192.168.6.100
 ```
 
 > `100.100.100.100` is Tailscale's internal DNS resolver. It forwards your `yourdomain.com` query to OPNsense (`192.168.5.1`) and returns the result.
 
-If DNS returns `192.168.5.100` → split-DNS is working. ✅
+If DNS returns `192.168.6.100` → split-DNS is working. ✅
 
 ### 7.6.4: Access All Services in Browser
 
@@ -288,12 +288,12 @@ If DNS returns `192.168.5.100` → split-DNS is working. ✅
 | `http://pdf.yourdomain.com` | Stirling-PDF dashboard |
 | `http://status.yourdomain.com` | Uptime Kuma dashboard |
 | `http://portainer.yourdomain.com` | Portainer login |
-| `https://192.168.5.10:8006` | Proxmox web dashboard |
+| `https://192.168.6.10:8006` | Proxmox web dashboard |
 
 ### 7.6.5: Test SSH over Tailscale
 
 ```powershell
-ssh root@192.168.5.10
+ssh root@192.168.6.10
 ```
 
 Or using the Proxmox host's own Tailscale-reachable LAN IP directly — same command, since Proxmox has no separate `100.x.x.x` address (it isn't running Tailscale itself; it's reached via OPNsense's advertised route).
@@ -380,21 +380,21 @@ Perform all tests from **outside your home network** (phone on mobile data, or l
 ```
 [ ] VPN → Tailscale → Status → General on OPNsense shows BackendState: Running
 [ ] OPNsense shows "No expiry" badge in Tailscale admin console
-[ ] 192.168.5.0/24 subnet shows as approved in Tailscale admin → OPNsense → route settings
+[ ] 192.168.5.0/24 and 192.168.6.0/24 subnets show as approved in Tailscale admin → OPNsense → route settings
 [ ] (Phase 2 Step 2.7.9) Global nameserver 192.168.5.1 + Override DNS servers saved in Tailscale admin DNS
 [ ] Step 7.7.3 baseline ACL saved; a family device can reach Traefik (443) but not Proxmox (8006) or OPNsense (443)
 
 [ ] ping 192.168.5.1 succeeds from Tailscale client (subnet routing works)
-[ ] ping 192.168.5.100 succeeds from Tailscale client
-[ ] nslookup vault.yourdomain.com returns 192.168.5.100 (DNS via OPNsense works)
+[ ] ping 192.168.6.100 succeeds from Tailscale client
+[ ] nslookup vault.yourdomain.com returns 192.168.6.100 (DNS via OPNsense works)
 [ ] nslookup g.doubleclick.net returns NXDOMAIN/0.0.0.0 over Tailscale (ad-blocking extends over Tailscale too)
 
 [ ] http://vault.yourdomain.com → Vaultwarden login ✅
 [ ] http://immich.yourdomain.com → Immich web UI ✅
 [ ] http://pdf.yourdomain.com → Stirling-PDF ✅
 [ ] http://status.yourdomain.com → Uptime Kuma ✅
-[ ] https://192.168.5.10:8006 → Proxmox dashboard ✅
-[ ] SSH root@192.168.5.10 works over Tailscale ✅
+[ ] https://192.168.6.10:8006 → Proxmox dashboard ✅
+[ ] SSH root@192.168.6.10 works over Tailscale ✅
 
 [ ] Tailscale installed on your laptop ✅
 [ ] Tailscale installed on your phone ✅
@@ -415,7 +415,7 @@ The subnet tunnel isn't routing.
 **Check 1 — Subnet approved in admin console?**
 - Admin console → **https://login.tailscale.com/admin/machines**
 - Click `...` next to the OPNsense machine → **Edit route settings**
-- `192.168.5.0/24` must be toggled **ON** (blue)
+- `192.168.5.0/24` and `192.168.6.0/24` must both be toggled **ON** (blue)
 
 **Check 2 — "Accept routes" enabled on the client?**
 - Windows: right-click Tailscale tray icon → confirm **Use subnet routes** is checked
@@ -448,7 +448,7 @@ If this fails, the IP routing issue (above) must be fixed first — DNS over Tai
 ```powershell
 nslookup vault.yourdomain.com 192.168.5.1
 ```
-If this returns `192.168.5.100` but Tailscale DNS doesn't → the split-DNS config in Tailscale admin is wrong.
+If this returns `192.168.6.100` but Tailscale DNS doesn't → the split-DNS config in Tailscale admin is wrong.
 
 **Check 4 — Reconnect Tailscale on client:**
 Disconnect and reconnect Tailscale on your client device — DNS config changes sometimes need a reconnect to take effect.
@@ -592,7 +592,7 @@ If this all works, you now have two independent remote-access paths (Tailscale +
 ---
 
 *Hostname: homelab.yourdomain.com (short: homelab)*
-*LAN: 192.168.5.0/24 | Subnet router: OPNsense (192.168.5.1) — configured in Phase 2*
+*LAN: 192.168.5.0/24, servers (OPT1): 192.168.6.0/24 | Subnet router: OPNsense (192.168.5.1) — configured in Phase 2*
 *Tailscale: free/personal tier — https://login.tailscale.com/admin*
 *Last updated: 2026-10-19*
 
@@ -607,3 +607,4 @@ If this all works, you now have two independent remote-access paths (Tailscale +
 | 2026-10-19 | Renumbered from Phase 5 to Phase 7 (file renamed `phase-5-remote-access.md` → `phase-7-remote-access.md`) to make room for the new Phase 1 (Hardware Selection); step numbers, cross-references and anchors updated, no other content changes. |
 | 2026-10-19 | Fixed the **Next** pointer (Phase 8 is Dev & CI/CD), the DNS re-add pointer (Phase 2 Step 2.7.9), and two OpenVPN item references (Step 7.10, items 3 and 4). |
 | 2026-10-19 | Step 7.7.3 (ACLs) promoted from optional to baseline: a copy-ready group-based policy adapted from Tailscale's samples (owner full access; family DNS + Traefik only) with a test; updated the access-control note. |
+| 2026-10-19 | Server-side addresses moved to the OPT1 subnet (Traefik `192.168.6.100`, Proxmox `192.168.6.10`); the Tailscale subnet-route text, checks and diagrams now list both `192.168.5.0/24` and `192.168.6.0/24`; the OPNsense LAN address and the global nameserver stay on `192.168.5.1`. |
