@@ -2,7 +2,9 @@
 
 A step-by-step personal homelab build guide for an **HP EliteDesk 800 G4 SFF** running behind **IndiHome CGNAT**, using **Proxmox VE** as the hypervisor and **Tailscale** for zero-config remote access.
 
-**Created:** 2026-05-01 · **Last updated:** 2026-10-19 (see [Changelog](#changelog))
+> 💬 **New to IT?** Every written phase opens with "The Story in Plain Words", an everyday analogy for what that phase builds, and every step opens with an "In plain words" line. For single terms, see the [Plain-Language Glossary](#plain-language-glossary).
+
+**Created:** 2026-05-01 · **Last updated:** 2026-12-20 (see [Changelog](#changelog))
 
 ---
 
@@ -21,7 +23,6 @@ Internet (IndiHome — CGNAT, no public IP)
     HP EliteDesk 800 G4 SFF — NVMe-only
         │
         ├── LXC CT100: Network Services (192.168.6.100)
-        │       ├── AdGuard Home  — systemd service, port 53 / admin :3000
         │       └── Traefik v3    — Docker, ports 80, 443 / dashboard :8080
         │
         └── LXC CT101: Core Services (192.168.6.101)
@@ -33,6 +34,15 @@ Internet (IndiHome — CGNAT, no public IP)
                         ├── Uptime Kuma    — :3001  → status.yourdomain.com
                         ├── Syncthing      — :8384 (LAN only)
                         └── Memos          — :5230  → memos.yourdomain.com
+
+    Planned (not built yet):
+        ├── LXC CT102: Dev & CI/CD (192.168.6.102)   — Jenkins, SonarQube, GitHub Actions runner (Phase 8)
+        ├── LXC CT103: Staging (192.168.6.103)       — your own apps' staging builds + cloudflared (public)
+        ├── LXC CT104: AI Stack (192.168.6.104)      — Open WebUI, 9Router, Hermes Agent, Open Design
+        ├── LXC CT105: Monitoring (192.168.6.105)    — Prometheus, Grafana (Phase 9)
+        ├── LXC CT106: Media (192.168.6.106)         — Jellyfin, iGPU transcoding (after the 32 GB upgrade)
+        ├── VM: Home Assistant OS                    — after the IoT VLAN
+        └── Host: ZFS pool `tank` + Samba + restic   — client-device backups
 ```
 
 ### Remote Access
@@ -62,8 +72,15 @@ Traefik reads services.yml → forwards to CT101 Docker service
 
 | Container | ID | IP | RAM | Disk | Purpose |
 |---|---|---|---|---|---|
-| Network Services | CT100 | 192.168.6.100 | 1 GB | 20 GB | AdGuard Home (systemd) + Traefik (Docker) |
-| Core Services | CT101 | 192.168.6.101 | 4 GB | 50 GB | Docker workloads (all user-facing services) |
+| Network Services | CT100 | 192.168.6.100 | 1 GB | 20 GB | Traefik (Docker) |
+| Core Services | CT101 | 192.168.6.101 | 8 GB (4 GB until the RAM upgrade) | 50 GB with HDDs / 130 GB without | Docker workloads (all user-facing services); disk depends on where the Immich library lives ([Phase 6 Step 6.5.0](docs/phase-6-core-services.md#650-choose-your-storage-path-hdd-or-no-hdd)) |
+| Dev & CI/CD *(planned)* | CT102 | 192.168.6.102 | TBD | TBD | Jenkins, SonarQube, GitHub Actions runner (Phase 8) |
+| Staging *(planned)* | CT103 | 192.168.6.103 | TBD | TBD | Staging builds of your own apps; the only container with a public URL (Cloudflare Tunnel) |
+| AI Stack *(planned)* | CT104 | 192.168.6.104 | TBD | TBD | Open WebUI, 9Router, Hermes Agent, Open Design |
+| Monitoring *(planned)* | CT105 | 192.168.6.105 | TBD | TBD | Prometheus, Grafana (Phase 9) |
+| Media *(planned)* | CT106 | 192.168.6.106 | 4 GB | TBD | Jellyfin; iGPU (UHD 630) passed through for transcoding; videos on `tank/media` |
+
+Planned sizes are TBD: measure RAM use after each one is deployed. The host has 16 GB now; a **32 GB upgrade is planned** (owner decision 2026-12-20) so CT101 can get Immich's recommended 8 GB and the Jellyfin LXC fits — the budget is in the [design doc §3](docs/homelab-setup-guide.md#ram-situation-no-nas-vm). Until it is fitted, CT101 runs at 4 GB and Jellyfin waits.
 
 ---
 
@@ -83,8 +100,7 @@ Traefik reads services.yml → forwards to CT101 Docker service
 | Layer | Technology | Role |
 |---|---|---|
 | Router / firewall | **OPNsense** | DHCP, firewall, split-DNS for `*.yourdomain.com` |
-| Primary DNS | **Unbound Blocklist** (on OPNsense) | Ad-blocking + malware DNS filter |
-| Backup DNS | **AdGuard Home** (CT100, systemd) | Fallback DNS if OPNsense/Unbound Blocklist has issues |
+| DNS + ad blocking | **Unbound + Blocklist** (on OPNsense) | The network's only DNS server: ad-blocking, malware filter, internal names |
 | Reverse proxy | **Traefik v3** (CT100, Docker) | TLS termination, routes by hostname to CT101 services |
 | TLS certificates | **Let's Encrypt** (Cloudflare DNS challenge) | Wildcard cert for `*.yourdomain.com` |
 | Remote access | **Tailscale** | WireGuard mesh — CGNAT-safe, no open ports |
@@ -120,7 +136,17 @@ Traefik reads services.yml → forwards to CT101 Docker service
 | Ansible | Phase 8 | Configuration management |
 | Prometheus + Grafana | Phase 9 | Metrics, dashboards, Telegram alerts (30-day retention) |
 | ZFS pool on the Proxmox host | After pre-flight checks and burn-in | 2 used SAS drives behind an HBA; Samba/NFS served from the host; no storage VM |
-| Home Assistant (HaOS VM) | After the IoT VLAN is set up | Home automation — 16 GB is enough alone; plan 32 GB if it runs with heavier services |
+| Home Assistant (HaOS VM) | After the IoT VLAN is set up | Home automation — 2–4 GB from the free part of the 32 GB budget |
+| RAM upgrade to 32 GB | Before CT101 goes to 8 GB and before Jellyfin | Check what is fitted first (`dmidecode -t memory`); the model takes up to 64 GB in 4 slots |
+| Jellyfin (CT106) | After the RAM upgrade and the ZFS pool | Local streaming of your own videos. Chosen over Plex because Plex's hardware transcoding needs Plex Pass; Jellyfin documents iGPU passthrough to a Proxmox LXC. The UHD 630 handles H.264 and HEVC, not AV1. Remote viewing through Tailscale |
+| Staging LXC (CT103) + Cloudflare Tunnel | With Phase 8 | Staging builds of your own apps, before they are deployed to the cloud for production (Phase 11). `cloudflared` runs inside CT103 and points only at the staging apps |
+| Open WebUI | AI stack (CT104) | Everyday chat interface |
+| 9Router | AI stack (CT104) | Model gateway; models are hosted (DeepInfra), no local LLMs |
+| Hermes Agent | AI stack (CT104) | Agent behind the chat UI; drives Open Design. Whether it gets OPNsense API access is still open (see the plans below) |
+| Open Design | AI stack (CT104) | Self-hosted design tool; must share a container with Hermes CLI |
+| Samba (on the host) | After the ZFS pool | Per-person shares for Time Machine (macOS) and File History (Windows) |
+| restic (on the host) | After the ZFS pool | Copies the client-device datasets and the Syncthing folder to Backblaze B2 |
+| Portainer Agent | After CT102 exists | One per LXC, so the Portainer in CT101 manages all containers |
 
 ---
 
@@ -129,19 +155,65 @@ Traefik reads services.yml → forwards to CT101 Docker service
 | Phase | Description | Guide | Status |
 |---|---|---|---|
 | **Phase 1** | Hardware Selection — how to choose the router box, server and storage (general criteria), plus the actual build and why it was chosen | [phase-1-hardware-selection.md](docs/phase-1-hardware-selection.md) | 🚧 Draft (some facts TBD) |
-| **Phase 2** | OPNsense Installation — router/firewall setup, the first install step once the hardware is on hand; optional early Tailscale remote access + family invites + ad-blocking extended to Tailscale clients | [phase-2-opnsense-installation.md](docs/phase-2-opnsense-installation.md) | ✅ Written |
-| **Phase 3** | Preparation — domain → Cloudflare, BIOS VT-x, download ISO, flash USB | [phase-3-preparation.md](docs/phase-3-preparation.md) | ✅ Written |
-| **Phase 4** | Proxmox Installation — install, network bridge, updates, storage | [phase-4-proxmox-installation.md](docs/phase-4-proxmox-installation.md) | ✅ Written |
-| **Phase 5** | Network Services — LXC containers, AdGuard Home (systemd), Traefik (Docker), OPNsense split-DNS | [phase-5-network-services.md](docs/phase-5-network-services.md) | ✅ Written |
+| **Phase 2** | OPNsense Installation — router/firewall setup, the first install step once the hardware is on hand; optional early Tailscale remote access + family invites + ad-blocking extended to Tailscale clients; domain DNS → Cloudflare; optional Let's Encrypt certificate for the web UI | [phase-2-opnsense-installation.md](docs/phase-2-opnsense-installation.md) | ✅ Written |
+| **Phase 3** | Preparation — BIOS VT-x, download ISO, flash USB, hardware checks | [phase-3-preparation.md](docs/phase-3-preparation.md) | ✅ Written |
+| **Phase 4** | Proxmox Installation — install, network bridge, updates, storage, optional Let's Encrypt certificate for the web UI | [phase-4-proxmox-installation.md](docs/phase-4-proxmox-installation.md) | ✅ Written |
+| **Phase 5** | Network Services — LXC containers (Debian 13), OPNsense split-DNS, Traefik (Docker) | [phase-5-network-services.md](docs/phase-5-network-services.md) | ✅ Written |
 | **Phase 6** | Core Services — Docker, Portainer, Vaultwarden, Immich, Stirling-PDF, Uptime Kuma, Syncthing, Memos | [phase-6-core-services.md](docs/phase-6-core-services.md) | ✅ Written |
 | **Phase 7** | Remote Access — client devices, testing family access to real services (subnet router, family invites, and DNS/ad-blocking over Tailscale all set up in Phase 2) | [phase-7-remote-access.md](docs/phase-7-remote-access.md) | ✅ Written |
-| **Phase 8** | Dev & CI/CD — Jenkins, SonarQube, GitHub webhooks, Terraform, Ansible | *(not yet written)* | 🔲 Planned |
+| **Phase 8** | Dev & CI/CD — Jenkins, SonarQube, GitHub webhooks, Terraform, Ansible (CT102); staging LXC for your own apps with a public Cloudflare Tunnel (CT103) | *(not yet written)* | 🔲 Planned |
 | **Phase 9** | Monitoring — Prometheus, Grafana, node_exporter, cAdvisor, Telegram alerts | *(not yet written)* | 🔲 Planned |
 | **Phase 10** | Hardening — 2FA everywhere, SSH key-only, DNSSEC, B2 restore drill | *(not yet written)* | 🔲 Planned |
-| **Phase 11** | Cloud Staging — Terraform AWS/GCP, Ansible deploy.yml, Jenkins pipeline gate | *(not yet written)* | 🔲 Planned |
+| **Phase 11** | Cloud Staging — Terraform AWS/GCP, Ansible deploy.yml, Jenkins pipeline gate; the cloud is where your own apps go to production after staging on CT103 | *(not yet written)* | 🔲 Planned |
 | **Phase 12** | VPS Migration — Hetzner VPS, WireGuard + Caddy, replace Tailscale | *(not yet written)* | 🔲 Planned |
 
 For full architecture notes, trade-off analysis, and the software decision guide, see [docs/homelab-setup-guide.md](docs/homelab-setup-guide.md).
+
+---
+
+## Plain-Language Glossary
+
+The words this guide uses most, explained without IT background. "Like…" is a comparison, not an exact match.
+
+| Term | What it means | Like… | First met in |
+|---|---|---|---|
+| **ACL** (access control list) | Rules that say which device or person may reach which service | A house rulebook: who may enter which room | Phase 7 |
+| **Backblaze B2** | A company that stores files for you in its data centres, for a small monthly fee | A safe-deposit box at a bank in another city | Phase 6 |
+| **Backup (offsite)** | A copy of your data kept in a different place, so one fire or theft cannot destroy both | Keeping copies of important papers at a relative's house | Phase 6 |
+| **BIOS** | The settings a computer reads when it starts, before anything else runs | The fuse box of a house | Phase 3 |
+| **Bridge (network)** | A software connection that links the containers to the real network cable | The corridor that connects every flat to the front door | Phase 4 |
+| **Certificate (HTTPS)** | A digital ID that proves a website is really yours; browsers show a padlock when it is valid | An official ID badge | Phase 2 |
+| **CGNAT** | Your internet provider shares one public address among many customers, so nobody outside can contact your home directly | A whole neighbourhood sharing one street address | Phase 2 |
+| **Checksum** | A short "fingerprint" of a file; if it matches the official one, the file is unchanged | The unbroken seal on a box | Phase 2 |
+| **Cloudflare** | The company that keeps the public records for your domain name in this guide | The office that keeps your entry in the city phone book | Phase 2 |
+| **Container (LXC)** | A walled-off section of the server with its own address, sharing the server's core | A flat in an apartment building | Phase 5 |
+| **DHCP** | The router hands each device an address automatically when it joins the network | A guard handing each arriving car a parking number | Phase 2 |
+| **DNS** | Turns names (like `vault.yourdomain.com`) into the number addresses computers use | A phone book or residents' directory | Phase 2 |
+| **DNS blocklist** | A list of advertising and tracking names that the router refuses to look up, which blocks ads on every device | A list of known junk-mail senders the guard turns away | Phase 2 |
+| **Docker** | A way to run an app in its own sealed package that holds everything it needs | A sealed lunch box | Phase 6 |
+| **Domain name** | Your own name on the internet, like `yourdomain.com` | Your family name on the letterbox | Phase 2 |
+| **Encryption** | Scrambling data so only someone with the key can read it | A letter in a locked box | Phase 2 |
+| **Firewall** | Rules that decide which network traffic may pass and which is blocked | A guard at the gate checking every visitor | Phase 2 |
+| **HBA** | A plain card that connects many drives to the server without changing how they are seen | A delivery helper who hands over boxes unopened | Phase 1 |
+| **IP address** | The number address of a device on a network, like `192.168.6.10` | A house number | Phase 2 |
+| **ISO** | One file that contains a whole installer | A boxed installation kit | Phase 2 |
+| **LAN / WAN** | LAN is your home network; WAN is the side facing the internet | The inside door and the street door | Phase 2 |
+| **Mirror** | Two drives that always hold the same data, so one can fail without loss | Two identical shelves with the same stock | Phase 1 |
+| **OPNsense** | The software that runs on the router box: firewall, address handout, directory and ad-blocking | The security post at the gate of a housing complex | Phase 2 |
+| **OPT1** | An extra, separate network on the router, used here for the server | A fenced-off workshop area inside the complex | Phase 2 |
+| **Port (network)** | A numbered "door" on a device; each service listens on its own number, such as `443` for websites | Room numbers inside one building | Phase 4 |
+| **Proxmox VE** | Software that splits one physical server into many separate containers and virtual machines | A building manager who divides a building into flats | Phase 4 |
+| **RAM** | The computer's short-term working memory; more RAM lets more things run at once | Counter space in a kitchen | Phase 1 |
+| **restic** | The program that makes the encrypted, space-saving backups in this guide | A careful packer who only re-packs what changed | Phase 6 |
+| **Reverse proxy (Traefik)** | One front door that receives all web visits and passes each to the right app | A receptionist in the lobby | Phase 5 |
+| **Split DNS** | Your home directory gives inside answers for your own names, different from what the internet sees | An internal staff phone list that outsiders never see | Phase 5 |
+| **SSH / SSH key** | A way to type commands on another computer over the network; a key pair replaces the password | A personal key that fits a padlock you have fitted on the door | Phase 2 |
+| **Subnet** | A group of addresses that belong to one network, like `192.168.5.x` | One street with its own range of house numbers | Phase 2 |
+| **Subnet router** | A device that lets tunnel members reach a whole home network, not just itself | A guard who lets key-card holders into the whole complex | Phase 2 |
+| **Tailscale** | A service that links your devices in a private, encrypted network that works from anywhere | A private, invite-only tunnel with a matchmaker | Phase 2 |
+| **Virtual machine (VM)** | A complete pretend computer that runs inside the real one | A self-contained house built inside a warehouse | Phase 4 |
+| **VT-x** | A processor feature that lets one computer run several virtual ones efficiently | The switch that allows one kitchen to become several | Phase 3 |
+| **ZFS** | A system for storing files that checks every file for damage and works well with mirrors | A head chef who inspects every box in the storeroom | Phase 1 |
 
 ---
 
@@ -231,7 +303,6 @@ ping 192.168.6.101
 |---|---|
 | Proxmox VE | https://192.168.6.10:8006 |
 | Traefik dashboard | http://192.168.6.100:8080 |
-| AdGuard Home | http://192.168.6.100:3000 |
 | Portainer | http://portainer.yourdomain.com or http://192.168.6.101:9000 |
 | Vaultwarden | https://vault.yourdomain.com |
 | Immich | https://immich.yourdomain.com |
@@ -311,7 +382,7 @@ nslookup vault.yourdomain.com 192.168.5.1
 
 Expected: resolves to `192.168.6.100` (Traefik).
 
-If DNS is broken, check OPNsense → **Services → DNS Resolver → Host Overrides** and verify the `*.yourdomain.com` entries are intact.
+If DNS is broken, check OPNsense → **Services → Unbound DNS → Overrides** and verify the `*.yourdomain.com` entries are intact.
 
 ### 5. Quick service health check
 
@@ -340,7 +411,6 @@ Open **http://status.yourdomain.com** (Uptime Kuma) — all monitored services s
 | Service | Direct Address | Proxy URL |
 |---|---|---|
 | Traefik dashboard | 192.168.6.100:8080 | — (LAN only) |
-| AdGuard Home admin | 192.168.6.100:3000 | — (LAN only) |
 | Portainer | 192.168.6.101:9000 | portainer.yourdomain.com |
 | Vaultwarden | 192.168.6.101:8080 | vault.yourdomain.com |
 | Immich | 192.168.6.101:2283 | immich.yourdomain.com |
@@ -407,7 +477,7 @@ The two used SAS drives and the HBA are installed (see [Phase 1 Step 1.5](docs/p
 | Pool `tank` (2-way mirror) | ⏳ after the gates above |
 | NFS/Samba, alerts, scrub, data migration | ⏳ after the pool exists |
 
-**Hardware:** already bought (HBA, breakout cable, 2 drives). RAM stays at 16 GB; consider 32 GB only if the Home Assistant OS VM runs alongside heavier services. The offsite backup (restic → Backblaze B2) stays mandatory — a mirror protects against one failed drive, not against deletion or fire.
+**Hardware:** already bought (HBA, breakout cable, 2 drives). RAM: a 32 GB upgrade is planned (2026-12-20). The offsite backup (restic → Backblaze B2) stays mandatory — a mirror protects against one failed drive, not against deletion or fire.
 
 ---
 
@@ -421,10 +491,45 @@ Full plan: [docs/plans/2026-04-26-13-22-plan-centralized-docker-management.md](d
 
 **To implement (deferred until Phase 8 creates CT102):**
 1. Deploy `portainer/agent` container in CT100 on port `9001`
-2. When CT102 (dev/CI-CD) exists: deploy agent there too
+2. When CT102 (Dev & CI/CD), CT103 (Staging), CT104 (AI Stack) and CT105 (Monitoring) exist: deploy an agent in each
 3. In Portainer UI → **Environments → Add environment → Agent** — register each container's IP + port `9001`
 
 **Why deferred:** CT102 doesn't exist yet. Setting up multi-container management before the full topology is stable adds unnecessary churn. Best done once after Phase 8.
+
+---
+
+### Staging LXC (CT103)
+
+**Goal:** a place to run staging builds of your own apps on the homelab, before they are deployed to the cloud for production (Phase 11). The apps are not chosen yet.
+
+**Flow:** code → GitHub → Jenkins / GitHub Actions in CT102 → deploy to CT103 (staging, public test URL) → deploy to the cloud (production).
+
+**Why its own LXC:**
+- It is the only part of the lab reachable from the internet. Keeping it apart from CT101 (Vaultwarden, Immich) and CT102 (Jenkins with deploy keys) means a hole in a test build stays inside a container you can wipe.
+- Snapshot it, wipe it and rebuild it without touching services the family uses.
+- A Proxmox RAM/CPU limit stops a runaway test build from starving the rest of the host.
+
+**Public access:** `cloudflared` runs **inside CT103** and points only at the staging apps. It does not go through Traefik on CT100, so no public traffic reaches the proxy that serves Vaultwarden and Immich. This differs from FUTO (see [Deviations from FUTO](#deviations-from-futo)).
+
+**To decide when it is built:** RAM/disk size, the staging domain names, and whether OPNsense blocks CT103 from reaching the rest of the server subnet (recommended, because "allow OPT1 net → any" currently lets it).
+
+---
+
+### AI Stack (CT104)
+
+Plan: [§17 of the FUTO audit](docs/plans/2026-10-11-12-42-plan-futo-audit-and-fact-check.md#17-planned-ai-stack-open-webui-hermes-9router-open-design) · related: [Hermes OPNsense API plan](docs/plans/2026-09-29-20-00-plan-hermes-opnsense-api-access.md)
+
+**Pieces:** Open WebUI (chat), 9Router (model gateway), Hermes Agent, Open Design. Models are hosted (DeepInfra); no local LLMs. Build order: Open WebUI + 9Router first, then Hermes, then Open Design. Hermes CLI and Open Design must share the container.
+
+**Open:** whether Hermes gets OPNsense API access. The audit recommends not giving the OPNsense key to the general-purpose Hermes, because web content it reads could carry instructions that reach the firewall. LAN/Tailscale only — no public URL.
+
+---
+
+### Client-Device Backup (Samba + restic on the host)
+
+Plan: [docs/plans/2026-11-02-19-08-plan-client-device-backup.md](docs/plans/2026-11-02-19-08-plan-client-device-backup.md) (draft, awaiting review)
+
+Per-person Samba shares on the ZFS pool for Time Machine (macOS) and File History (Windows); phones use the Immich app plus Syncthing. A restic job on the host copies these to Backblaze B2. Blocked until the ZFS pool exists.
 
 ---
 
@@ -455,6 +560,7 @@ Each row: the topic, what FUTO does, what this guide does instead, and why. The 
 | IoT firewall | Default deny with an allow-list (*audit* A21/A22) | Allow DNS/NTP and the Home Assistant ports, block every private range, allow the internet (D-05) | Simpler to run. **Accepted cost:** a compromised IoT device can still send data out to the internet. |
 | Server network firewall | Trusted/untrusted networks, default deny with an allow-list (*audit* D-29) | Rule "allow OPT1 net → any" on the server network (Q-G), so the servers can reach the mesh LAN | Fewer rules to maintain. **Accepted cost:** a compromised server can reach LAN clients; restricting OPT1 → LAN is the next step. |
 | Immich photo model | Syncthing (send-only) into a read-only Immich external library — not the Immich app (*audit* C8) | The Immich mobile app uploads photos; Syncthing carries other files (D-09) | One moving part instead of Syncthing on every phone plus a library mount; albums and edits on external-library photos live only in Immich anyway; the database and files must be backed up together either way. |
+| Public exposure | Opens no ports for anything (*audit* A27) | Staging apps in CT103 get public URLs through a Cloudflare Tunnel; every other service stays Tailscale-only | Testers outside the tailnet need to reach staging builds. No inbound port is opened (the tunnel only connects outward), `cloudflared` runs only in CT103, and that container holds no family data. **Accepted cost:** a new public path through a third party (Cloudflare). |
 
 
 ---
@@ -479,3 +585,10 @@ Each row: the topic, what FUTO does, what this guide does instead, and why. The 
 | 2026-10-19 | The Backblaze B2 row now says Object Lock is planned and untested with restic. |
 | 2026-10-19 | Filled in the "Deviations from FUTO" table: host OS, Docker placement, encryption at rest, router and VPN, reverse proxy, password manager, IoT firewall and Immich photo model. |
 | 2026-10-19 | Added the "Server network firewall" row to the Deviations table (owner kept "allow OPT1 net → any"). |
+| 2026-12-18 | Phase 4 row mentions the optional Let's Encrypt certificate for the Proxmox web UI (Step 4.9 is now written). |
+| 2026-12-18 | The move to Cloudflare is now in Phase 2 (Step 2.8, was Phase 3 Step 3.1), with an optional OPNsense web UI certificate (Step 2.9); Phase 2 and 3 rows updated. OPNsense menu paths now say Services → Unbound DNS → Overrides instead of the old DNS Resolver → Host Overrides. |
+| 2026-12-20 | Removed AdGuard Home (backup DNS) from the architecture diagram, tech stack, phase table and address tables: OPNsense is the only DNS server. The Phase 5 row also notes the Debian 13 containers. |
+| 2026-12-20 | Added the planned guests and services: CT102 Dev & CI/CD, CT103 Staging (own apps, public via Cloudflare Tunnel), CT104 AI Stack, CT105 Monitoring, Samba and restic on the host, Portainer Agents; Planned Additions sections for staging, the AI stack and client-device backup; Phase 8 and 11 rows; a "Public exposure" row in the Deviations table. |
+| 2026-12-20 | Container table: CT101's disk is 50 GB with hard drives or 130 GB without, linking to the new Phase 6 Step 6.5.0 storage-path choice. |
+| 2026-12-20 | Planned a 32 GB RAM upgrade (replaces "stay at 16 GB"): CT101 goes to 8 GB after it (4 GB until then); added the planned Media LXC (CT106, Jellyfin with iGPU transcoding, videos on `tank/media`) to the diagram, container table and Planned Additions. |
+| 2026-12-20 | Added a "New to IT?" note under the introduction and a Plain-Language Glossary after the phase table; Phases 1–7 now open with "The Story in Plain Words" and every step with an "In plain words" line. |
