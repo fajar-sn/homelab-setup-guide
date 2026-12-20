@@ -6,7 +6,7 @@
 **Prerequisite:** [Phase 5 — Network Services](phase-5-network-services.md) complete (CT101 running, Traefik ready at 192.168.6.100:443)
 **Outcome:** All personal services accessible via `*.yourdomain.com` internal HTTPS URLs through Traefik
 **Next:** [Phase 7 — Remote Access via Tailscale](phase-7-remote-access.md)
-**Created:** 2026-05-01 · **Last updated:** 2026-10-19 (see [Changelog](#changelog))
+**Created:** 2026-05-01 · **Last updated:** 2026-12-20 (see [Changelog](#changelog))
 
 ---
 
@@ -17,7 +17,7 @@
 3. [Install Portainer](#step-62-install-portainer-docker-management-ui)
 4. [Set Up Vaultwarden](#step-63-set-up-vaultwarden-password-manager)
 5. [Set Up Backblaze B2 Backup](#step-64-set-up-backblaze-b2-backup-for-vaultwarden)
-6. [Set Up Immich](#step-65-set-up-immich-photo-library)
+6. [Set Up Immich](#step-65-set-up-immich-photo-library) (start with [6.5.0 — storage path](#650-choose-your-storage-path-hdd-or-no-hdd))
 7. [Set Up Stirling-PDF](#step-66-set-up-stirling-pdf)
 8. [Set Up Uptime Kuma](#step-67-set-up-uptime-kuma-monitoring)
 9. [Set Up Syncthing](#step-68-set-up-syncthing-file-sync)
@@ -33,6 +33,37 @@
 
 ## Phase 6 Overview
 
+### The Story in Plain Words
+
+*New to IT? Read this first. Each step below also opens with an "In plain words" line. For single terms, see the [Plain-Language Glossary](../README.md#plain-language-glossary).*
+
+The workshop flat (CT101) is empty. In this phase you **move in the useful shops**, one by one.
+
+Each app arrives in its own **sealed lunch box** (a *Docker container*) that holds everything the app needs. You can drop a box in, take it out, or swap it for a newer one without spilling food all over the kitchen. A **control panel on the wall** (*Portainer*) shows every box and whether it is running.
+
+The shops you move in:
+
+- A **home safe for passwords** (*Vaultwarden*). It is so important that a **locked copy of its contents goes to a bank vault in another city** (*restic* backups to *Backblaze B2*). If the house burns down, the copy survives. Only you hold the key to that copy, and if you lose that key, the copy cannot be opened by anyone, including you.
+- Your own **family photo album** (*Immich*), like Google Photos, but on your own shelf.
+- A **toolbox for PDF files** (*Stirling-PDF*): merge, split, sign, without uploading them to a website.
+- A **night watchman** (*Uptime Kuma*) who keeps checking every door and warns you when one gets stuck, or when the storeroom is getting full.
+- A **courier** (*Syncthing*) who keeps the same folder on your phone and on the server matching.
+- A **notice board for sticky notes** (*Memos*).
+
+For each new shop you **tell the receptionist which room it is in** (a *Traefik route*), so visitors can find it by name. Then you write down **how each shop is backed up**, and how to **update** it. Every box has an exact model number (a *pinned version*), so nothing changes by surprise. You decide when to upgrade.
+
+| In the story | The real thing |
+|---|---|
+| Sealed lunch box | Docker container |
+| Control panel on the wall | Portainer |
+| Home safe | Vaultwarden (password manager) |
+| Locked copy in a far-away bank vault | Encrypted restic backup on Backblaze B2 |
+| Photo album / PDF toolbox / sticky notes | Immich / Stirling-PDF / Memos |
+| Night watchman | Uptime Kuma |
+| Courier | Syncthing |
+| Telling the receptionist the room | Traefik route in `services.yml` |
+| Exact model number | Pinned image tag |
+
 ### Services Being Deployed
 
 | Service | Type | Port | Container | Purpose |
@@ -45,14 +76,11 @@
 | **Syncthing** | Docker | 8384 (internal) | CT101 | File sync — phone/devices to server |
 | **Memos** | Docker | 5230 (internal) | CT101 | Quick notes (Google Keep replacement) |
 
-> **AdGuard Home** is already running in CT100 (set up in Phase 5 Step 5.6 as a system service). No need to install it again here.
-
 ### URL Access Map (After Phase 6)
 
 | URL | Service | Underlying Port |
 |---|---|---|
 | `https://vault.yourdomain.com` | Vaultwarden | CT101:8080 → Traefik |
-| `https://adguard.yourdomain.com` | AdGuard Home | CT100:3000 → Traefik (same host, loopback) |
 | `https://immich.yourdomain.com` | Immich | CT101:2283 → Traefik |
 | `https://pdf.yourdomain.com` | Stirling-PDF | CT101:8081 → Traefik |
 | `https://status.yourdomain.com` | Uptime Kuma | CT101:3001 → Traefik |
@@ -77,6 +105,8 @@ Immich allocation: ~100 GB
 ---
 
 ### Step 6.1: Install Docker in Core Services Container
+
+> 💬 **In plain words:** Install Docker, the system that runs each app in its own sealed box.
 
 SSH into container 101:
 
@@ -124,6 +154,8 @@ docker run --rm hello-world
 ---
 
 ### Step 6.2: Install Portainer (Docker Management UI)
+
+> 💬 **In plain words:** Add Portainer, a control panel in your browser that shows every app box and whether it is running.
 
 > **Goal:** Web UI to manage Docker containers across all services. Access at port 9000.
 
@@ -182,6 +214,8 @@ http://192.168.6.101:9000
 ---
 
 ### Step 6.3: Set Up Vaultwarden (Password Manager)
+
+> 💬 **In plain words:** Set up Vaultwarden, your own password safe, which works with the Bitwarden apps on your phone and laptop.
 
 > **Goal:** Self-hosted password manager. Critical service — MUST be backed up to Backblaze B2.
 
@@ -375,6 +409,8 @@ Enter the **admin password** you chose in Step 6.3.1 (not the argon2 hash — th
 
 ### Step 6.4: Set Up Backblaze B2 Backup for Vaultwarden
 
+> 💬 **In plain words:** Send a locked (encrypted) copy of the password safe to a storage company in another place every night, so a fire or theft at home does not lose it.
+
 > **CRITICAL:** Vaultwarden holds all your passwords. If the container dies with no backup, you lose everything.
 > **Tool:** restic (NOT rclone — rclone syncs and can overwrite good data with corrupted data; restic creates immutable snapshots)
 > **Backend:** Backblaze B2 with Object Lock planned (**untested with restic** — see Step 6.4.2 before relying on it)
@@ -560,9 +596,55 @@ rm -rf /tmp/vw-restore
 
 ### Step 6.5: Set Up Immich (Photo Library)
 
+> 💬 **In plain words:** Set up Immich, your own family photo album, like Google Photos but stored on your server.
+
 > **Goal:** Self-hosted photo management (like Google Photos). Phones upload with the **official Immich mobile app** (owner decision D-09). This differs from FUTO's model (Syncthing plus a read-only external library) — see the README's Deviations table.
 > **Version note:** this step follows the **official Immich v3.3.3 `docker-compose.yml` and `example.env`** (released 2026-10-14, read 2026-10-19). Immich's own file warns to use the compose file of the release you install, because the one on `main` may not be compatible — so download it from the release, do not copy it from elsewhere. Source: [Immich — Docker Compose install](https://docs.immich.app/install/docker-compose).
-> **Storage:** the library stays on the NVMe (about 100 GB usable) until the ZFS pool exists; then `UPLOAD_LOCATION` moves to the pool ([design doc §14.10](homelab-setup-guide.md#14-hdd-migration-plan)). The **database always stays on local disk**: Immich's `example.env` says "Network shares are not supported for the database".
+> **Storage:** where the photo library lives depends on whether you have hard drives — pick a path in [6.5.0](#650-choose-your-storage-path-hdd-or-no-hdd) before you start. The **database always stays on local disk** (the NVMe): Immich's `example.env` says "Network shares are not supported for the database".
+
+#### 6.5.0: Choose Your Storage Path (HDD or No HDD)
+
+Immich keeps two kinds of data, and they have different needs ([Immich — Requirements](https://docs.immich.app/install/requirements)):
+
+| Data | Path in CT101 | Size | Where it should live |
+|---|---|---|---|
+| Postgres database | `/opt/immich/postgres` (`DB_DATA_LOCATION`) | "typically between 1-3 GB" | Local SSD — "should ideally use local SSD storage", and "never a network share of any kind" |
+| Photo library (originals, thumbnails, encoded video) | `/opt/immich/library` (`UPLOAD_LOCATION`) | Your photos plus "10-20% on average" for thumbnails and transcoded video | No SSD requirement on that page — the HDD pool is fine |
+
+So the only question is where the **library** goes:
+
+| | **Path A — hard drives installed** | **Path B — no hard drives (yet)** |
+|---|---|---|
+| Library on | ZFS pool, dataset `tank/immich` (2-way mirror) | CT101's own disk on the NVMe |
+| Room for photos | About 3.6 TiB before ZFS overhead ([design doc — Capacity](homelab-setup-guide.md#capacity)) | About 100 GB ([design doc — Storage Layout on NVMe](homelab-setup-guide.md#storage-layout-on-nvme-500gb)) |
+| CT101 disk (Phase 5 Step 5.5.1) | `50` GB | `130` GB |
+| Later move | None | Yes — design doc §14.10, once drives are added |
+| When to import your full library | Right away | Not until Path A is done |
+
+**Path A — do this before 6.5.1:**
+
+1. Finish the storage runbook on the Proxmox host first: [design doc §14.1–§14.4](homelab-setup-guide.md#14-hdd-migration-plan) (pre-flight, burn-in, pool, datasets). §14.2 and §14.3 erase the drives — they come only after you agree to the burn-in plan.
+2. Bind-mount the dataset into CT101 at the library path, from the Proxmox host shell ([Proxmox Linux Container wiki](https://pve.proxmox.com/wiki/Linux_Container), the same form as Vaultwarden's `mp0` in §14.5):
+
+   ```bash
+   pct set 101 -mp1 /tank/immich,mp=/opt/immich/library
+   pct reboot 101
+   ```
+
+   `mp1` because §14.5 gives `mp0` to Vaultwarden; use any free number.
+3. Inside CT101, check the mount and ownership — the wiki warns that user mapping in unprivileged containers can cause permission problems:
+
+   ```bash
+   df -h /opt/immich/library     # should show the tank/immich dataset, not the root disk
+   ls -ld /opt/immich/library
+   ```
+
+   If ownership shows as `nobody`/`nogroup`, fix it before starting Immich (the exact fix depends on your ID mapping and is **not confirmed** here).
+4. Continue with 6.5.1 **unchanged**: `UPLOAD_LOCATION=/opt/immich/library` now points at the pool, and the backup script in Step 6.12.1 reads the same paths.
+
+> **Backups on Path A:** bind-mount contents are **not included in `vzdump` backups** (Proxmox Linux Container wiki, as recorded in design doc §14.5). The library is still covered by the restic job in [Step 6.12.1](#6121-automated-backups-to-backblaze-b2-restic), which reads `/opt/immich/library` directly — check its first snapshot.
+
+**Path B:** skip to 6.5.1. Read the warning in 6.5.6, and follow design doc §14.10 when you add drives.
 
 #### 6.5.1: Download the official compose file and create `.env`
 
@@ -675,7 +757,7 @@ volumes:
 
 > One deliberate edit to the reference copy: the `redis` image line shows `valkey/valkey:9@sha256:…` without the Docker Hub registry prefix that the official file spells out (Docker Hub is the default registry; the digest is unchanged). Immich's `redis` service runs Valkey.
 
-> **RAM:** this compose adds a machine-learning container to the earlier design; CT101 has a 4 GB budget shared with every other service. The Immich page read for this step did not state RAM requirements (not confirmed) — watch `docker stats` after the first photo uploads. Hardware acceleration is **not configured** in this guide (the `extends:` lines in the compose stay commented out).
+> **RAM:** this compose adds a machine-learning container to the earlier design; CT101 has an 8 GB budget (4 GB until the host's RAM upgrade — Phase 5 Step 5.5.1) shared with every other service. Immich's requirements page states "Minimum 6GB, recommended 8GB" ([Immich — Requirements](https://docs.immich.app/install/requirements)) — watch `docker stats` after the first photo uploads. Hardware acceleration is **not configured** in this guide (the `extends:` lines in the compose stay commented out).
 
 #### 6.5.2: Start Immich
 
@@ -715,7 +797,9 @@ You're now in Immich ✅
 2. Log in with the account from 6.5.4 and turn on the app's automatic backup for the albums you choose.
 3. Photos are therefore stored by Immich under `UPLOAD_LOCATION`. **Back up the database and `library/` together** — see [Step 6.12.1](#6121-automated-backups-to-backblaze-b2-restic).
 
-#### 6.5.6: ⚠️ Storage Limitation Warning (until the ZFS pool exists)
+#### 6.5.6: ⚠️ Storage Limitation Warning (Path B only — until the ZFS pool exists)
+
+Skip this on Path A (6.5.0): the library is already on the pool.
 
 | Upload rate | Duration on 100 GB |
 |---|---|
@@ -728,6 +812,8 @@ You're now in Immich ✅
 ---
 
 ### Step 6.6: Set Up Stirling-PDF
+
+> 💬 **In plain words:** Set up Stirling-PDF, a toolbox for merging, splitting and editing PDF files without uploading them to a website.
 
 > **Goal:** PDF manipulation tool (merge, split, rotate, extract, etc.).
 > **Lightweight:** ~200 MB Docker image, minimal resource usage.
@@ -771,7 +857,7 @@ networks:
 EOF
 ```
 
-> The volumes and port follow [Stirling-PDF's Docker install page](https://docs.stirlingpdf.com/Server/Install/Docker/) (read 2026-10-19). That page recommends **4 GB of memory** for the standard image — as much as CT101's whole budget. The environment variables above were not on that page, and whether a lighter image exists for v3 is **not confirmed**. Watch memory (`docker stats`) and raise CT101's RAM, or run this service on demand, if it competes with Immich.
+> The volumes and port follow [Stirling-PDF's Docker install page](https://docs.stirlingpdf.com/Server/Install/Docker/) (read 2026-10-19). That page recommends **4 GB of memory** for the standard image — as much as CT101's whole budget while it is still at 4 GB, half of it at 8 GB. The environment variables above were not on that page, and whether a lighter image exists for v3 is **not confirmed**. Watch memory (`docker stats`) and raise CT101's RAM, or run this service on demand, if it competes with Immich.
 
 #### 6.6.2: Start Stirling-PDF
 
@@ -791,6 +877,8 @@ You see the Stirling-PDF dashboard with tools: Merge PDFs, Split PDF, Rotate pag
 ---
 
 ### Step 6.7: Set Up Uptime Kuma (Monitoring)
+
+> 💬 **In plain words:** Set up Uptime Kuma, a watchman that keeps checking every service and warns you if one stops, or if the disk is getting full.
 
 > **Goal:** Monitor service uptime + get alerts when anything goes down.
 > **Critical for NVMe-only:** Alert when disk reaches 70% capacity.
@@ -851,13 +939,12 @@ For each row below: click **Add New Monitor** → set **Monitor Type** to `HTTP(
 | Friendly Name | Monitor Type | URL |
 |---|---|---|
 | Vaultwarden | HTTP(s) | `http://192.168.6.101:8080/alive` |
-| AdGuard Home | HTTP(s) | `http://192.168.6.100:3000` |
 | Immich | HTTP(s) | `http://192.168.6.101:2283/api/server/ping` |
 | Stirling-PDF | HTTP(s) | `http://192.168.6.101:8081/health` |
 | Syncthing | HTTP(s) | `http://192.168.6.101:8384` |
 | Memos | HTTP(s) | `http://192.168.6.101:5230` |
 | Traefik | HTTP(s) | `https://traefik.yourdomain.com` |
-| Proxmox | HTTP(s) | `https://192.168.6.10:8006` |
+| Proxmox | HTTP(s) | `https://homelab.yourdomain.com:8006` |
 
 **After adding all monitors, they should all show "UP" ✅**
 
@@ -890,6 +977,8 @@ chmod +x /opt/uptime-kuma/check-disk.sh
 ---
 
 ### Step 6.8: Set Up Syncthing (File Sync)
+
+> 💬 **In plain words:** Set up Syncthing, which keeps a folder on your phone and a folder on the server identical.
 
 > **Goal:** Sync files from your phone and other devices to the server automatically. Replaces Google Drive/iCloud for documents and photos. Uses P2P encrypted sync — no account required, works on your LAN without internet.
 > **RAM usage:** ~50 MB idle.
@@ -1010,13 +1099,14 @@ FUTO's guide (Syncthing chapter, "Don't trust local or global discovery") explai
 
 #### 6.8.8: Add OPNsense DNS Override for Syncthing
 
-1. Open OPNsense web UI → **Services** → **DNS Resolver** → **Host Overrides**
-2. Click **+ Add**:
+1. Open OPNsense web UI (`https://router.yourdomain.com`) → **Services** → **Unbound DNS** → **Overrides**
+2. Add a host override:
    - **Host:** `syncthing`
    - **Domain:** `yourdomain.com`
-   - **IP Address:** `192.168.6.100` ← Traefik (CT100), not CT101
+   - **Type:** `A`
+   - **IP:** `192.168.6.100` ← Traefik (CT100), not CT101
    - **Description:** `Syncthing via Traefik`
-3. Click **Save** → **Apply Changes**
+3. Click **Save** → **Apply**
 
 The Traefik HTTPS route (`https://syncthing.yourdomain.com`) is configured in Step 6.10.
 
@@ -1025,6 +1115,8 @@ The Traefik HTTPS route (`https://syncthing.yourdomain.com`) is configured in St
 ---
 
 ### Step 6.9: Set Up Memos (Quick Notes)
+
+> 💬 **In plain words:** Set up Memos, a simple notes board for quick thoughts and lists.
 
 > **Goal:** Self-hosted quick note app — replaces Google Keep. Runs as a single lightweight container. Accessible from any browser on your LAN.
 > **RAM usage:** ~50 MB.
@@ -1099,13 +1191,14 @@ You are now in Memos. You can start writing notes immediately. ✅
 
 #### 6.9.5: Add OPNsense DNS Override for Memos
 
-1. Open OPNsense web UI → **Services** → **DNS Resolver** → **Host Overrides**
-2. Click **+ Add**:
+1. Open OPNsense web UI (`https://router.yourdomain.com`) → **Services** → **Unbound DNS** → **Overrides**
+2. Add a host override:
    - **Host:** `memos`
    - **Domain:** `yourdomain.com`
-   - **IP Address:** `192.168.6.100` ← Traefik (CT100), not CT101
+   - **Type:** `A`
+   - **IP:** `192.168.6.100` ← Traefik (CT100), not CT101
    - **Description:** `Memos via Traefik`
-3. Click **Save** → **Apply Changes**
+3. Click **Save** → **Apply**
 
 The Traefik HTTPS route (`https://memos.yourdomain.com`) is configured in Step 6.10.
 
@@ -1114,6 +1207,8 @@ The Traefik HTTPS route (`https://memos.yourdomain.com`) is configured in Step 6
 ## DNS & Reverse Proxy Configuration
 
 ### Step 6.10: Configure Traefik Routes
+
+> 💬 **In plain words:** Tell the receptionist (Traefik) where each new app lives, so it can be opened by name.
 
 > **Goal:** Define HTTPS routes for all CT101 services in Traefik's file provider config on CT100.
 > **Why file provider, not labels:** Traefik runs on CT100 and reads only its own Docker daemon. Labels on CT101 containers are on a completely separate Docker daemon — invisible to Traefik. The file provider (a YAML config file on disk) is the correct approach for cross-host routing.
@@ -1182,13 +1277,6 @@ http:
         certResolver: cloudflare
       service: memos-svc
 
-    adguard:
-      rule: "Host(`adguard.yourdomain.com`)"
-      entryPoints: [websecure]
-      tls:
-        certResolver: cloudflare
-      service: adguard-svc
-
   services:
     vault-svc:
       loadBalancer:
@@ -1224,12 +1312,6 @@ http:
       loadBalancer:
         servers:
           - url: "http://192.168.6.101:5230"
-
-    adguard-svc:
-      loadBalancer:
-        servers:
-          # AdGuard runs as a systemd service on CT100 — use CT100's own IP, not loopback
-          - url: "http://192.168.6.100:3000"
 EOF
 ```
 
@@ -1254,9 +1336,7 @@ From your laptop browser:
 https://traefik.yourdomain.com
 ```
 
-**Expected:** Traefik dashboard → **HTTP** → **Routers** → shows `vault`, `portainer`, `immich`, `pdf`, `status`, `syncthing`, `memos`, `adguard` → all green
-
-> **Note:** The `adguard` router proxies to `http://192.168.6.100:3000` — AdGuard's web UI runs as a systemd service on CT100. Using CT100's IP (not `127.0.0.1`) avoids 502 Bad Gateway errors when Traefik resolves the backend. DNS on port 53 is not affected by Traefik.
+**Expected:** Traefik dashboard → **HTTP** → **Routers** → shows `vault`, `portainer`, `immich`, `pdf`, `status`, `syncthing`, `memos` → all green
 
 If a router is missing or red: check `services.yml` YAML indentation. YAML requires exactly 2 spaces per indentation level — no tabs. Fix and re-save; Traefik will reload within seconds.
 
@@ -1280,7 +1360,7 @@ For any new service deployed to CT101, append to `services.yml` on CT100:
           - url: "http://192.168.6.101:PORT"
 ```
 
-Also add a OPNsense host override: **Services** → **DNS Resolver** → **Host Overrides** → `new-service` → `yourdomain.com` → `192.168.6.100`.
+Also add an OPNsense host override: **Services** → **Unbound DNS** → **Overrides** → `new-service` → `yourdomain.com` → `A` → `192.168.6.100`.
 
 The CT101 `docker-compose.yml` for the new service needs **no Traefik labels and no proxy network** — the service just needs to listen on `192.168.6.101:PORT`.
 
@@ -1288,15 +1368,16 @@ The CT101 `docker-compose.yml` for the new service needs **no Traefik labels and
 
 ### Step 6.11: Test DNS & Access Services
 
+> 💬 **In plain words:** Open every app by its name in a browser and check that it loads with a padlock.
+
 #### 6.11.1: Add Missing OPNsense DNS Overrides
 
-Before testing, confirm all services have a OPNsense DNS override pointing at Traefik (`192.168.6.100`). Go to OPNsense → **Services** → **DNS Resolver** → **Host Overrides** and verify the following entries exist:
+Before testing, confirm all services have a OPNsense DNS override pointing at Traefik (`192.168.6.100`). Go to OPNsense → **Services** → **Unbound DNS** → **Overrides** and verify the following entries exist:
 
 | Host | Domain | IP Address |
 |---|---|---|
 | `vault` | `yourdomain.com` | `192.168.6.100` |
 | `portainer` | `yourdomain.com` | `192.168.6.100` |
-| `adguard` | `yourdomain.com` | `192.168.6.100` | ← already added in Phase 5 |
 | `immich` | `yourdomain.com` | `192.168.6.100` |
 | `pdf` | `yourdomain.com` | `192.168.6.100` |
 | `status` | `yourdomain.com` | `192.168.6.100` |
@@ -1331,7 +1412,6 @@ Test each URL from your laptop browser:
 |---|---|
 | `https://vault.yourdomain.com` | Vaultwarden login page |
 | `https://portainer.yourdomain.com` | Portainer login |
-| `https://adguard.yourdomain.com` | AdGuard Home dashboard (proxied by Traefik → CT100:3000) |
 | `https://immich.yourdomain.com` | Immich web UI |
 | `https://pdf.yourdomain.com` | Stirling-PDF dashboard |
 | `https://status.yourdomain.com` | Uptime Kuma dashboard |
@@ -1346,6 +1426,8 @@ If you see a certificate warning: the cert may still be generating (wait 2 minut
 ---
 
 ### Step 6.12: Backup Strategy
+
+> 💬 **In plain words:** Write down what gets backed up, where, and how often. Backups that are never tested are only hopes.
 
 > **Summary:** What gets backed up, where, and how often. Three layers: consistent application backups to B2 (offsite), a scheduled Proxmox job for the containers (on the ZFS pool), and manual exports.
 >
@@ -1446,6 +1528,8 @@ crontab -e     # on the Proxmox host; % must be escaped in cron
 
 ### Step 6.13: Updating the Services
 
+> 💬 **In plain words:** Learn how to update each app safely. Every app has an exact version number, so nothing changes until you decide.
+
 Every image in this phase is pinned to an exact tag, so nothing changes until you change it. The tags below were the latest releases on 2026-10-19:
 
 | Service | Tag in this guide | Look up the newest release |
@@ -1498,10 +1582,6 @@ Phase 6 — Core Services
 [ ] Immich: /opt/immich/backup-to-b2.sh runs and `restic -r b2:homelab-backups:/immich snapshots` shows a snapshot (after the pool exists, if you wait for it)
 [ ] Scheduled Proxmox backup job exists (Datacenter → Backup), target tank-backups, keep-weekly=8 (after the pool exists)
 
---- AdGuard Home (set up in Phase 5, already done) ---
-[ ] AdGuard Home still running: http://192.168.6.100:3000
-[ ] https://adguard.yourdomain.com resolves to 192.168.6.100 (OPNsense override from Phase 5)
-
 --- Immich ---
 [ ] Immich running: http://192.168.6.101:2283 (4 containers: server, machine-learning, redis, database)
 [ ] Immich admin account created
@@ -1513,7 +1593,7 @@ Phase 6 — Core Services
 --- Uptime Kuma ---
 [ ] Uptime Kuma running: http://192.168.6.101:3001
 [ ] Admin account created
-[ ] All 7 monitors added (Vaultwarden, AdGuard, Immich, Stirling-PDF, Syncthing, Memos, Traefik, Proxmox)
+[ ] All 7 monitors added (Vaultwarden, Immich, Stirling-PDF, Syncthing, Memos, Traefik, Proxmox)
 [ ] All monitors showing UP (Syncthing and Memos may show DOWN until Steps 6.8/6.9 complete)
 
 --- Syncthing ---
@@ -1529,15 +1609,14 @@ Phase 6 — Core Services
 [ ] OPNsense DNS override added: memos.yourdomain.com → 192.168.6.100
 
 --- Traefik Routes ---
-[ ] /opt/traefik/config/services.yml on CT100 populated with all 8 routes (vault, portainer, immich, pdf, status, syncthing, memos, adguard)
-[ ] Traefik dashboard shows all 8 routers green: https://traefik.yourdomain.com
+[ ] /opt/traefik/config/services.yml on CT100 populated with all 7 routes (vault, portainer, immich, pdf, status, syncthing, memos)
+[ ] Traefik dashboard shows all 7 routers green: https://traefik.yourdomain.com
 
 --- DNS & HTTPS ---
 [ ] nslookup vault.yourdomain.com returns 192.168.6.100
 [ ] nslookup memos.yourdomain.com returns 192.168.6.100
 [ ] nslookup syncthing.yourdomain.com returns 192.168.6.100
 [ ] https://vault.yourdomain.com → Vaultwarden ✅ (valid HTTPS cert)
-[ ] https://adguard.yourdomain.com → AdGuard Home ✅
 [ ] https://immich.yourdomain.com → Immich ✅
 [ ] https://pdf.yourdomain.com → Stirling-PDF ✅
 [ ] https://status.yourdomain.com → Uptime Kuma ✅
@@ -1604,7 +1683,7 @@ python3 -c "import yaml; yaml.safe_load(open('/opt/traefik/config/services.yml')
 
 **Solutions:**
 1. Immich Admin → **Administration** → **Machine Learning** → disable if not needed for now
-2. Alternatively: reduce CT101 RAM allocation isn't recommended; 4 GB is already minimal
+2. Alternatively: raise CT101's RAM — 8 GB is the planned size once the host has 32 GB (Phase 5 Step 5.5.1); do not go below 4 GB
 
 ---
 
@@ -1638,7 +1717,7 @@ restic -r b2:homelab-backups:/vaultwarden init
 1. `nslookup vault.yourdomain.com` → verify it returns `192.168.6.100` (Traefik host, not CT101 directly)
 2. Check Traefik dashboard → **HTTP** → **Routers** → verify `vault` router rule shows `Host(\`vault.yourdomain.com\`)`
 3. Check `services.yml` on CT100: `cat /opt/traefik/config/services.yml | grep -A2 vault`
-4. In OPNsense → DNS Resolver → Host Overrides → all service entries should have Domain = `yourdomain.com` and IP = `192.168.6.100`
+4. In OPNsense → Services → Unbound DNS → Overrides → all service entries should have Domain = `yourdomain.com` and IP = `192.168.6.100`
 
 ---
 
@@ -1713,12 +1792,12 @@ docker compose restart
 
 ---
 
-*Last updated: 2026-10-19*
+*Last updated: 2026-12-20*
 *Based on: HP EliteDesk 800 G4 SFF (i5-8500, 16GB DDR4, 500GB NVMe)*
-*CT101: 192.168.6.101 (4GB RAM, 50GB), Docker services*
+*CT101: 192.168.6.101 (8GB RAM — 4GB until the RAM upgrade; 50GB with HDDs, 130GB without), Docker services*
 *Immich: v1.91+ (pgvecto-rs, no Typesense)*
 *B2 backup path: `b2:homelab-backups/vaultwarden/`*
-*New in this revision: Syncthing (step 6.8), Memos (step 6.9); AdGuard Home moved to Phase 5 (CT100 system service)*
+*New in this revision: Syncthing (step 6.8), Memos (step 6.9)*
 
 ---
 
@@ -1736,3 +1815,10 @@ docker compose restart
 | 2026-10-19 | Docker is installed from Docker's official apt repository with the Compose plugin (`docker compose` everywhere; the `version:` key removed from compose files); every image pinned to an exact tag checked on 2026-10-19; Immich rewritten on the official v3.3.3 compose (four containers, port 2283, `.env` with the database password, database on local disk, phone upload through the Immich app); Stirling-PDF compose updated to the current image and volumes; Syncthing hardened (global discovery off, fixed server address, Send Only camera folder); new Step 6.13 (updating, no Immich downgrades). |
 | 2026-10-19 | Container and Proxmox addresses moved to the OPT1 subnet (`192.168.6.101` for CT101, `192.168.6.100` for Traefik/CT100, `192.168.6.10` for Proxmox). |
 | 2026-10-19 | Object Lock described honestly: planned, untested with restic, and the B2 key may need `deleteFiles` for pruning; the Next Steps now describe the real Phase 7 (Tailscale) instead of a Cloudflare Tunnel / Nginx PM guide that was never written. |
+| 2026-12-18 | OPNsense menu paths use the current Services → Unbound DNS → Overrides (was "DNS Resolver → Host Overrides"); host override steps list Type `A` and **Apply**. |
+| 2026-12-20 | The OPNsense web UI address is now `https://router.yourdomain.com` (set up in Phase 2 Step 2.9) instead of `https://192.168.5.1`; DNS server, ping and ACL references keep the IP. |
+| 2026-12-20 | The Proxmox web UI address is now `https://homelab.yourdomain.com` (certificate and port redirect from Phase 4 Step 4.9) instead of `https://192.168.6.10:8006`; SSH, scripts, diagrams and ACL tests keep the IP. |
+| 2026-12-20 | AdGuard Home removed from the guide: its URL-map row, Uptime Kuma monitor, Traefik route and service, host-override row, test URL and checklist lines are gone; route and router counts are now 7. |
+| 2026-12-20 | Step 6.5.0 added: choose a storage path before installing Immich — Path A (hard drives installed: create the pool first, bind-mount `tank/immich` at `/opt/immich/library`, import right away) or Path B (no drives: library on the NVMe, ~100 GB, move later). The database stays on the NVMe on both, per Immich's requirements page; 6.5.6 now applies to Path B only. |
+| 2026-12-20 | CT101 RAM is now 8 GB after the planned 32 GB host upgrade (4 GB until then): the Immich RAM note quotes Immich's requirements page (was "not confirmed"); Stirling-PDF note, troubleshooting tip and footer updated. |
+| 2026-12-20 | Added "The Story in Plain Words" (an everyday analogy for this phase, with a story-to-real-thing table) and an "In plain words" line under every step, for readers without an IT background. No technical content changed. |
