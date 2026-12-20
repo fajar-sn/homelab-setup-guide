@@ -6,7 +6,7 @@
 **Prerequisite:** [Phase 6 — Core Services](phase-6-core-services.md) complete; all services accessible on LAN at `*.yourdomain.com`. [Phase 2 Step 2.7](phase-2-opnsense-installation.md#step-27-remote-access-via-tailscale-opnsense-subnet-router--optional-do-this-now-to-manage-the-rest-of-this-guide-from-anywhere) done (OPNsense is the Tailscale subnet router for `192.168.5.0/24`), family members already invited in [Step 2.7.8](phase-2-opnsense-installation.md#278-invite-family-members-optional-do-this-now-too) if you did that, DNS/ad-blocking over Tailscale configured in [Step 2.7.9](phase-2-opnsense-installation.md#279-configure-dns-in-tailscale-admin-extends-ad-blocking-to-tailscale-clients).
 **Outcome:** Access all `*.yourdomain.com` internal services from any device, anywhere, via Tailscale — no public IP required, zero open ports. Family members can reach the same services from their own devices.
 **Next:** Phase 8 — Dev & CI/CD *(not yet written)*
-**Created:** 2026-05-01 · **Last updated:** 2026-10-19 (see [Changelog](#changelog))
+**Created:** 2026-05-01 · **Last updated:** 2026-12-20 (see [Changelog](#changelog))
 
 ---
 
@@ -26,6 +26,28 @@
 ---
 
 ## Phase 7 Overview
+
+### The Story in Plain Words
+
+*New to IT? Read this first. Each step below also opens with an "In plain words" line. For single terms, see the [Plain-Language Glossary](../README.md#plain-language-glossary).*
+
+Your internet provider gives the whole neighbourhood **one shared street address** (*CGNAT*). Letters can go out, but nobody outside can address a letter to *your* house. That is why the usual way to "call home" (opening a door in the router and waiting for calls) does not work here.
+
+*Tailscale* gets around this with a **matchmaker**. Your home router and your phone each **phone the matchmaker** (outgoing calls are always allowed). The matchmaker checks that both are on your invite list and introduces them. From then on they talk **through a sealed tunnel** (*encryption*) that nobody else can see into: directly when possible, otherwise through a relay that passes the sealed messages along without being able to read them. No door is ever opened to the street, and strangers cannot even find it.
+
+You do not need a key card for every flat. The **guard at the gate** (OPNsense, set up as a *subnet router* in Phase 2) lets tunnel members into the whole complex, so from your phone you can reach every service as if you were at home.
+
+Most of this was already set up in Phase 2. This phase **checks it still works** now that real services exist, puts the app on your own devices, and asks a family member to try it. Last, you write a **house rulebook** (*ACLs*): which members may enter which rooms.
+
+| In the story | The real thing |
+|---|---|
+| Shared street address | IndiHome CGNAT (no public IP) |
+| Matchmaker | Tailscale coordination servers |
+| Sealed tunnel | WireGuard encryption |
+| Invite list | Your Tailscale network (tailnet) |
+| Guard who lets members into the whole complex | OPNsense as Tailscale subnet router |
+| House rulebook | Tailscale ACLs |
+| Membership card that expires | Device key expiry (180 days) |
 
 ### What is Tailscale?
 
@@ -94,6 +116,8 @@ The same `vault.yourdomain.com` URL that works at home works over Tailscale — 
 
 ## Step 7.1: Create Tailscale Account
 
+> 💬 **In plain words:** Make your Tailscale account: the membership office that keeps the list of your devices.
+
 > Skip this step if you already created an account back in [Phase 2 Step 2.7](phase-2-opnsense-installation.md#step-27-remote-access-via-tailscale-opnsense-subnet-router--optional-do-this-now-to-manage-the-rest-of-this-guide-from-anywhere) — you're reusing the same account, not creating a second one.
 
 ### 7.1.1: Sign Up
@@ -123,6 +147,8 @@ Keep this tab open — you'll use it throughout this phase.
 
 ## Step 7.2: Confirm the Subnet Router Is Active
 
+> 💬 **In plain words:** Check that the router from Phase 2 is still on duty and still lets tunnel members into your home networks.
+
 OPNsense is already doing the subnet-router work from Phase 2. Before moving on, confirm it's still healthy rather than redoing it:
 
 1. OPNsense: **VPN → Tailscale → Status → General** → `BackendState` should read `Running`
@@ -135,6 +161,8 @@ If any of these don't match, go back to [Phase 2 Step 2.7](phase-2-opnsense-inst
 ---
 
 ## Step 7.3: Configure DNS in Tailscale Admin
+
+> 💬 **In plain words:** Check that devices on the tunnel use your home's directory, so home names work and ads stay blocked even when you are away.
 
 This is already done — [Phase 2 Step 2.7.9](phase-2-opnsense-installation.md#279-configure-dns-in-tailscale-admin-extends-ad-blocking-to-tailscale-clients) set up `192.168.5.1` as a global Tailscale nameserver with Override DNS servers on, specifically so it wouldn't have to wait until this phase — ad-blocking over Tailscale has been active since Phase 2, before Proxmox even existed.
 
@@ -162,6 +190,8 @@ If you skipped Step 2.7.9 back in Phase 2, go do it now — full instructions (i
 ---
 
 ## Step 7.4: Install Tailscale on Client Devices
+
+> 💬 **In plain words:** Install the Tailscale app on your laptop and phones. Each device gets its own membership card.
 
 Install Tailscale on every device you want to use for remote access. Sign in with the **same account** on every device you personally own.
 
@@ -204,6 +234,8 @@ Without this, Windows won't route `192.168.5.x` or `192.168.6.x` traffic through
 
 ## Step 7.5: Test Family Access
 
+> 💬 **In plain words:** Ask a family member to open one of your services from their own phone, to prove their invite works.
+
 Family members should already be invited and connected — that's [Phase 2 Step 2.7.8](phase-2-opnsense-installation.md#278-invite-family-members-optional-do-this-now-too), done before any of these services even existed. This step just confirms real services are now reachable for them too, and covers what to do if you skipped Step 2.7.8 until now.
 
 ### 7.5.1: If You Haven't Invited Them Yet
@@ -223,6 +255,8 @@ If DNS doesn't resolve for them, fall back to the raw LAN IP (e.g. `http://192.1
 ---
 
 ## Step 7.6: Test Remote Access
+
+> 💬 **In plain words:** Leave home (or switch off Wi-Fi) and test step by step: tunnel on, router reachable, names found, apps open.
 
 > **Important:** This test must be done from outside your home LAN to be meaningful.
 >
@@ -287,19 +321,21 @@ If DNS returns `192.168.6.100` → split-DNS is working. ✅
 | `http://pdf.yourdomain.com` | Stirling-PDF dashboard |
 | `http://status.yourdomain.com` | Uptime Kuma dashboard |
 | `http://portainer.yourdomain.com` | Portainer login |
-| `https://192.168.6.10:8006` | Proxmox web dashboard |
+| `https://homelab.yourdomain.com` | Proxmox web dashboard |
 
 ### 7.6.5: Test SSH over Tailscale
 
 ```powershell
-ssh root@192.168.6.10
+ssh root@homelab.yourdomain.com
 ```
 
-Or using the Proxmox host's own Tailscale-reachable LAN IP directly — same command, since Proxmox has no separate `100.x.x.x` address (it isn't running Tailscale itself; it's reached via OPNsense's advertised route).
+The name resolves through OPNsense (Step 7.3's global nameserver) to `192.168.6.10`, which Tailscale reaches through OPNsense's advertised route. Proxmox has no `100.x.x.x` address of its own, because it doesn't run Tailscale itself. If DNS over Tailscale isn't working, `ssh root@192.168.6.10` does the same thing.
 
 ---
 
 ## Step 7.7: Security Hardening
+
+> 💬 **In plain words:** Lock things down: decide who may reach what, and make sure the tunnel comes back on its own after a power cut.
 
 ### 7.7.1: Understand What is Exposed
 
@@ -352,7 +388,7 @@ By default, all devices on your Tailscale account can reach all other devices. T
 ```
 
 **What it means**
-- **`group:owner`** reaches everything, including OPNsense (`https://192.168.5.1`) and Proxmox (`:8006`).
+- **`group:owner`** reaches everything, including OPNsense (`https://router.yourdomain.com`) and Proxmox (`https://homelab.yourdomain.com`, port 8006).
 - **`group:family`** reaches only OPNsense's DNS (port 53 — the Global nameserver from [Step 7.3](#step-73-configure-dns-in-tailscale-admin) needs it) and Traefik on ports 80/443. Every web service you share is behind that one address.
 - Leaving out `proto` allows both TCP and UDP, which DNS needs.
 - Because all services share Traefik's IP and port, ACLs **cannot** separate one service from another. To keep a family member out of a specific service, restrict that service's router in Traefik, or do not give them an account.
@@ -392,8 +428,8 @@ Perform all tests from **outside your home network** (phone on mobile data, or l
 [ ] http://immich.yourdomain.com → Immich web UI ✅
 [ ] http://pdf.yourdomain.com → Stirling-PDF ✅
 [ ] http://status.yourdomain.com → Uptime Kuma ✅
-[ ] https://192.168.6.10:8006 → Proxmox dashboard ✅
-[ ] SSH root@192.168.6.10 works over Tailscale ✅
+[ ] https://homelab.yourdomain.com → Proxmox dashboard ✅
+[ ] ssh root@homelab.yourdomain.com works over Tailscale ✅
 
 [ ] Tailscale installed on your laptop ✅
 [ ] Tailscale installed on your phone ✅
@@ -459,7 +495,7 @@ Disconnect and reconnect Tailscale on your client device — DNS config changes 
 Subnet routing works, but DNS isn't forwarding to OPNsense. Confirm:
 
 1. Tailscale admin DNS page → nameserver `192.168.5.1` is present (Step 7.3)
-2. OPNsense → Services → DNS Resolver → Host Overrides — all entries use Domain = `yourdomain.com` (not `lan`)
+2. OPNsense → Services → Unbound DNS → Overrides — all entries use Domain = `yourdomain.com` (not `lan`)
 3. Disconnect/reconnect Tailscale on client to reload DNS settings
 
 ---
@@ -502,7 +538,7 @@ If it's stuck on `NeedsLogin` or `Stopped` after a reboot, re-check **VPN → Ta
 *Hostname: homelab.yourdomain.com (short: homelab)*
 *LAN: 192.168.5.0/24, servers (OPT1): 192.168.6.0/24 | Subnet router: OPNsense (192.168.5.1) — configured in Phase 2*
 *Tailscale: free/personal tier — https://login.tailscale.com/admin*
-*Last updated: 2026-10-19*
+*Last updated: 2026-12-20*
 
 ---
 
@@ -517,3 +553,8 @@ If it's stuck on `NeedsLogin` or `Stopped` after a reboot, re-check **VPN → Ta
 | 2026-10-19 | Step 7.7.3 (ACLs) promoted from optional to baseline: a copy-ready group-based policy adapted from Tailscale's samples (owner full access; family DNS + Traefik only) with a test; updated the access-control note. |
 | 2026-10-19 | Server-side addresses moved to the OPT1 subnet (Traefik `192.168.6.100`, Proxmox `192.168.6.10`); the Tailscale subnet-route text, checks and diagrams now list both `192.168.5.0/24` and `192.168.6.0/24`; the OPNsense LAN address and the global nameserver stay on `192.168.5.1`. |
 | 2026-10-19 | Removed the optional self-hosted OpenVPN section (former Steps 7.8–7.13): it needs a public IP, which contradicts this guide's CGNAT/zero-open-ports design (owner decision D-17). Replaced the stale "Nginx PM" wording with Traefik. |
+| 2026-12-18 | OPNsense menu path updated to Services → Unbound DNS → Overrides (was "DNS Resolver → Host Overrides"). |
+| 2026-12-20 | The OPNsense web UI address is now `https://router.yourdomain.com` (set up in Phase 2 Step 2.9) instead of `https://192.168.5.1`; DNS server, ping and ACL references keep the IP. |
+| 2026-12-20 | The Proxmox web UI address is now `https://homelab.yourdomain.com` (certificate and port redirect from Phase 4 Step 4.9) instead of `https://192.168.6.10:8006`; SSH, scripts, diagrams and ACL tests keep the IP. |
+| 2026-12-20 | Step 7.6.5 and the checklist SSH to `homelab.yourdomain.com`, with the IP as a fallback when DNS over Tailscale isn't working. |
+| 2026-12-20 | Added "The Story in Plain Words" (an everyday analogy for this phase, with a story-to-real-thing table) and an "In plain words" line under every step, for readers without an IT background. No technical content changed. |
