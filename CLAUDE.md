@@ -16,7 +16,7 @@ This is a documentation-only repository: a personal homelab build guide (HP Elit
 
 ## Conventions
 
-- **Phase doc template** — when editing or adding a phase doc, keep the existing structure: H1 title → H2 subtitle → `## Table of Contents` → `## Phase N Overview` → numbered `### Step N.M: <Title>` sections (with `#### N.M.x` sub-steps for command/config blocks) → `## Testing & Verification Checklist` → `## Troubleshooting` (`### Problem: ...` entries) → `## Next Steps`.
+- **Phase doc template** — when editing or adding a phase doc, keep the existing structure: H1 title → H2 subtitle → `## Table of Contents` → `## Phase N Overview` (opening with `### The Story in Plain Words`: an everyday analogy for the phase, written for readers without an IT background, ending in a "In the story | The real thing" table) → numbered `### Step N.M: <Title>` sections, each opening with a `> 💬 **In plain words:** ...` line (with `#### N.M.x` sub-steps for command/config blocks) → `## Testing & Verification Checklist` → `## Troubleshooting` (`### Problem: ...` entries) → `## Next Steps`.
 - **Keep README in sync** — if a phase doc's scope or status changes, update the corresponding row in README's phase table and any cross-referenced descriptions.
 - **Shell snippets inside docs are instructions for the reader**, meant to run on the actual Proxmox host / LXC containers / Docker services being documented — not commands to execute against this repository itself.
 - **Commit messages** follow `type(scope): description` (e.g. `docs(phase-3): ...`, `feat(implementation): ...`), with the scope typically matching the phase file or doc name being changed.
