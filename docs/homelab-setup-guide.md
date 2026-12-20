@@ -3,7 +3,7 @@
 **Stack: DevOps-grade homelab with CI/CD, monitoring, and cloud staging**
 **Current phase: drives and HBA installed; the ZFS pool on the Proxmox host is not created yet (see §14)**
 
-**Created:** 2026-04-26 · **Last updated:** 2026-10-19 (see [Changelog](#changelog))
+**Created:** 2026-04-26 · **Last updated:** 2026-12-20 (see [Changelog](#changelog))
 
 ---
 
@@ -92,22 +92,34 @@
 ├─────────────────────────────────────────┼──────────┤
 │  Proxmox OS                             │   2 GB   │
 │  NAS VM: none (ZFS runs on the host)    │   0 GB   │
-│  LXC: Core Services                     │   4 GB   │
+│  ZFS ARC (limit set in §14.3)           │  ~3.2 GB │
+│  LXC: Core Services                     │   8 GB   │
 │  LXC: Dev & CI/CD  (SonarQube = 4GB)   │   6 GB   │
 │  LXC: Monitoring                        │   2 GB   │
 │  LXC: Network Services                  │   1 GB   │
 │  LXC: Tunnel/Access                     │   0.5 GB │
-│  Buffer / overhead                      │   0.5 GB │
+│  LXC: Media (Jellyfin, planned)         │   4 GB   │
+│  Free for Staging / AI Stack + buffer   │  ~5.3 GB │
 ├─────────────────────────────────────────┼──────────┤
-│  TOTAL                                  │  16 GB ✅ │
+│  TOTAL                                  │  32 GB   │
 └─────────────────────────────────────────┴──────────┘
 
-✅ 16GB is enough — there is no NAS VM (ZFS runs on the host).
-⚠️ You CANNOT run all LXCs simultaneously at full load.
-   Run Dev LXC and Monitoring LXC on-demand, not 24/7.
-   ZFS on the host also uses RAM for its ARC (see §14.3) — stay at 16GB until a need appears (D-27).
-⚠️ Syncthing + Memos add ~100MB to Core LXC — negligible, 4GB budget unchanged.
-⚠️ Home Assistant HaOS VM needs 2–4GB → plan 32GB if it runs alongside the Dev/CI and Monitoring LXCs; 16GB is enough without them.
+Owner decision 2026-12-20: upgrade to 32GB (replaces "stay at 16GB until a need appears", D-27).
+The need: Immich asks for more than 4GB, and Jellyfin is added.
+   Max for this model: 64GB, 4 slots × 16GB (HP-branded datasheet, Crucial and HP Community —
+   HP's own QuickSpecs not opened). Check what is fitted now before buying: `dmidecode -t memory`.
+⚠️ Until the upgrade is fitted, this table does not fit: run Core Services at 4GB (Phase 5 Step 5.5.1),
+   and do not deploy Jellyfin.
+⚠️ ZFS ARC: ~3.2GB is the Proxmox default (10% of RAM) only if the installer wrote it — this host was
+   installed on ext4, so set the limit yourself (§14.3).
+⚠️ Core Services 8GB = Immich's recommended RAM ("Minimum 6GB, recommended 8GB" —
+   docs.immich.app/install/requirements), shared with the other CT101 services.
+⚠️ Media 4GB: Jellyfin says "at least 8GB is recommended for the average deployment" but
+   "For a Linux server running without a GUI, 4GB may be enough"
+   (jellyfin.org/docs/general/administration/hardware-selection). Measure and raise if needed.
+⚠️ Syncthing + Memos add ~100MB to Core LXC — negligible.
+⚠️ Home Assistant HaOS VM needs 2–4GB and is not in this table; it comes out of the free ~5.3GB.
+⚠️ Not in this budget yet (planned 2026-12-20, sizes unknown — measure after deploying): the Staging LXC (CT103, own apps + cloudflared) and the AI Stack LXC (CT104, Open WebUI, 9Router, Hermes, Open Design; no local models). See README "Planned Additions".
 ```
 
 ---
@@ -248,7 +260,7 @@ The Exploit — 3 steps:
 
 ### Option B: Cloudflare Tunnel (Free, Public URLs)
 
-> **Status (owner decision, 2026-10-19): optional — not part of this build.** No phase sets it up and nothing in the core stack depends on it. FUTO's guide opens no public ports for anything; this option is kept only for a possible dev/staging use. If you ever add it, the tunnel agent would point at Traefik, and Vaultwarden and Immich stay private (Tailscale only).
+> **Status (owner decision, 2026-12-20): planned for staging only (Phase 8).** It was optional (2026-10-19); it is now planned for one use: public test URLs for staging builds of your own apps in the **Staging LXC (CT103)**. `cloudflared` runs **inside CT103** and points only at the staging apps — **not at Traefik on CT100**, so no public traffic reaches the proxy that serves Vaultwarden and Immich, which stay private (Tailscale only). FUTO's guide opens no public ports for anything; the difference is recorded in README's "Deviations from FUTO" table.
 
 ```
   ┌───────────────┐        ┌──────────────────┐
@@ -259,13 +271,13 @@ The Exploit — 3 steps:
                                     │ pushes down existing pipe
                                     ▼
                            ┌──────────────────┐
-                           │ cloudflared LXC  │◄── dials OUT to Cloudflare
-                           │ (inside your LAN)│
+                           │ cloudflared in   │◄── dials OUT to Cloudflare
+                           │ CT103 (Staging)  │
                            └────────┬─────────┘
                                     │
                                     ▼
-                           Traefik
-                           → your services
+                           staging apps in CT103 only
+                           (not Traefik, not CT101)
 ```
 
 | | Detail |
@@ -368,7 +380,7 @@ The Exploit — 3 steps:
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
 │               HP EliteDesk 800 G4 SFF                                   │
-│       i5-8500 (6C/6T 3.0GHz) │ 16GB DDR4-2666 │ Intel UHD 630         │
+│       i5-8500 (6C/6T 3.0GHz) │ 16GB DDR4-2400 │ Intel UHD 630         │
 │                                                                         │
 │  ┌───────────────────────────────────────────────────────────────────┐  │
 │  │                       PROXMOX VE                                  │  │
@@ -422,7 +434,7 @@ The Exploit — 3 steps:
 │  │  │  RAM: 1GB  [Mixed]            │  │  RAM: 0.5GB           │    │  │
 │  │  │  ┌───────────────────────┐    │  │  Tailscale router     │    │  │
 │  │  │  │ Traefik               │    │  │  → WireGuard (Ph.12)  │    │  │
-│  │  │  │ cloudflared (optional)│    │  └───────────────────────┘    │  │
+│  │  │  │ (cloudflared → CT103) │    │  └───────────────────────┘    │  │
 │  │  │  └───────────────────────┘    │                               │  │
 │  │  │  DNS: Unbound Blocklist (OPNsense)   │                               │  │
 │  │  └───────────────────────────────┘                               │  │
@@ -491,12 +503,12 @@ Private access (Tailscale):
                         Immich               Vaultwarden  Proxmox
                         (photos)             (passwords)  :8006
 
-Public URL access (Cloudflare Tunnel — OPTIONAL, not part of this build):
+Public URL access (Cloudflare Tunnel — planned, staging only, Phase 8):
 ┌────────────┐     ┌──────────────────┐     ┌──────────────────────┐
-│  Browser   │────►│ Cloudflare Edge  │────►│ cloudflared LXC      │
-│ (anyone)   │     │ dev.domain.com   │     │ → Traefik            │
-└────────────┘     └──────────────────┘     │   → dev service      │
-                                            │   → staging service  │
+│  Browser   │────►│ Cloudflare Edge  │────►│ CT103 Staging LXC    │
+│ (testers)  │     │ dev.domain.com   │     │ cloudflared          │
+└────────────┘     └──────────────────┘     │   → staging apps     │
+                                            │ (no Traefik in path) │
                                             └──────────────────────┘
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -556,8 +568,8 @@ Which slot and bays are used, and how the drives are powered: Phase 1 Step 1.5
 |---|---|---|
 | CPU | Intel Core i5-8500, 6C/6T, 3.0GHz | ✅ |
 | iGPU | Intel UHD 630 | QuickSync is available; Immich hardware acceleration is not configured in this guide |
-| RAM | 16GB DDR4-2666 UDIMM | Sufficient (D-27) |
-| RAM (later) | Stay at 16GB; plan 32GB only if the HAOS VM runs alongside heavier services | Optional (D-27) |
+| RAM | 16GB DDR4 UDIMM: 2 × 8GB (Kingston KM0VW4-HYA in DIMM2, Adata AO2P26KC8T1-BXGSHC in DIMM4), both running at 2400 MT/s; DIMM1 and DIMM3 empty; board maximum 64GB, 4 slots (`dmidecode -t memory` on the host, 2026-12-20) | Fitted now |
+| RAM (planned) | 32GB (owner decision 2026-12-20); max 64GB, 4 × 16GB — see §3 RAM Situation | Planned |
 | Virtualization | VT-x + VT-d | ✅ |
 | PSU | 250W | ✅ |
 
@@ -715,17 +727,17 @@ Cron (crontab -e):
 | Config mgmt | Ansible CLI | ✅ Install now |
 | Metrics | Prometheus + exporters | ✅ Install now (30d retention) |
 | Dashboards | Grafana | ✅ Install now |
-| DNS Primary | Unbound Blocklist (OPNsense) | ✅ Already active — no action needed |
-| DNS Backup | AdGuard Home (LXC) | ✅ Install as fallback |
+| DNS + ad blocking | Unbound Blocklist (OPNsense) | ✅ Already active — the network's only DNS server |
 | Reverse proxy | Traefik | ✅ Install now |
 | Remote (Phase 2) | Tailscale | ✅ Install now |
-| Public URLs | Cloudflare Tunnel | ⏸ Optional — not part of this build |
+| Public URLs | Cloudflare Tunnel (inside CT103) | ⏳ Phase 8 — staging apps only |
 | Remote (Phase 12) | WireGuard on VPS | ⏳ Month 3–6 |
 | SMB/NFS shares | Samba + NFS on the Proxmox host | ⏳ After the pool exists (§14.5) |
 | File sync | Syncthing | ✅ Install now — phone/device → server sync, replaces Google Drive |
 | Quick notes | Memos | ✅ Install now — Google Keep replacement (~50MB RAM) |
 | Knowledge mgmt | Obsidian (client) + Syncthing | ✅ Zero server RAM — sync Obsidian vault via Syncthing |
 | Home automation | Home Assistant (HaOS VM) | ⏳ After the IoT VLAN setup (16GB is enough alone; plan 32GB if it runs with heavier services) |
+| Media server | Jellyfin (own LXC, iGPU transcoding) | ⏳ After the 32GB upgrade and the ZFS pool — videos on `tank/media` |
 | Office suite | OnlyOffice | ⏳ Run on-demand, not 24/7 — plan 32GB if it runs alongside the HAOS VM and heavier services |
 | File sharing (LAN) | Samba | ⏳ After the pool exists — serve files from the ZFS pool (§14.5) |
 | IoT network isolation | OPNsense VLAN + managed switch | ⏳ Before Home Assistant — mandatory security step |
@@ -747,10 +759,10 @@ Cron (crontab -e):
 | **Stirling-PDF** | ✅ Keep | Lightweight, Docker-native |
 | **Tailscale** | ✅ Phase 2 | Replace with WireGuard in Phase 12 |
 | **Vaultwarden** | ✅ Keep | 50MB RAM. **Backup daily — non-negotiable** |
-| **Cloudflare Tunnel** | ⏸ Optional | Public URLs for dev/staging — not part of this build |
+| **Cloudflare Tunnel** | ⏳ Phase 8 | Public URLs for staging builds only; `cloudflared` runs in the Staging LXC (CT103), not through Traefik |
 | **Traefik** | ✅ Replace NPM | Docker-native auto-discovery, CNCF-listed, GitOps-compatible |
-| **AdGuard Home** | ✅ Add as backup | Secondary DNS — fallback if Unbound Blocklist fails |
-| **Unbound Blocklist** | ✅ Already active | Primary DNS blocking on OPNsense |
+| **AdGuard Home** | ❌ Skip | A "backup" DNS can't help: when OPNsense is down, LAN devices can't reach the server subnet, and devices pointed at it lose the internal names (Phase 5 Step 5.6.1) |
+| **Unbound Blocklist** | ✅ Already active | The only DNS blocking, on OPNsense |
 | **Grafana + Prometheus** | ✅ Keep | 30-day retention on NVMe |
 | **Uptime Kuma** | ✅ Keep | Monitor disk usage alert at 70% |
 | **Teleport** | ❌ Replace | Tailscale SSH handles this at zero cost |
@@ -847,7 +859,7 @@ networks:
   proxy:
     external: true
 ```
-Apply the same label pattern to: Immich, Stirling-PDF, Uptime Kuma, AdGuard Home, Portainer, Grafana, Jenkins, SonarQube.
+Apply the same label pattern to: Immich, Stirling-PDF, Uptime Kuma, Portainer, Grafana, Jenkins, SonarQube.
 
 > **In this build Traefik runs in CT100 and the apps in CT101 — two Docker daemons.** Traefik's Docker provider only sees containers on its own daemon, so the routes are defined in a file on CT100 (Phase 5 Step 5.8), and the label pattern above applies only to services that run next to Traefik.
 
@@ -865,8 +877,8 @@ Apply the same label pattern to: Immich, Stirling-PDF, Uptime Kuma, AdGuard Home
       d. Test: curl -H "Host: service.yourdomain.com" http://[Traefik IP]
       e. Once confirmed working, remove the NPM proxy host for it
 
-[ ] Step 3 — Migrate cloudflared to point to Traefik
-    Update cloudflared tunnel config: upstream → http://[Traefik LXC IP]:80
+[ ] Step 3 — (No longer applies, 2026-12-20) cloudflared does not point at Traefik:
+    it runs inside the Staging LXC (CT103) and points only at the staging apps.
 
 [ ] Step 4 — Stop and remove NPM
     docker compose down   (in NPM directory)
@@ -876,38 +888,28 @@ Apply the same label pattern to: Immich, Stirling-PDF, Uptime Kuma, AdGuard Home
     Run both in parallel during migration (NPM on port 81 admin, Traefik on 80/443).
 ```
 
-### DNS Setup — Unbound Blocklist Primary + AdGuard Home Backup
+### DNS Setup — Unbound + Blocklist on OPNsense, No Second Resolver
 ```
-The Unbound Blocklist (Services → Unbound DNS → Blocklist) is the PRIMARY DNS filter on OPNsense.
-AdGuard Home runs in the Network Services LXC (CT100) as a systemd service, as a SECONDARY/BACKUP
-(Phase 5 Step 5.6).
+OPNsense Unbound is the network's ONLY DNS server. DHCP hands it out on every subnet.
 
-DNS chain (normal):
+DNS chain:
 OPNsense Unbound  → resolves all client queries
-Unbound Blocklist → intercepts and blocks ads + malicious domains
+Unbound Blocklist → intercepts and blocks ads + malicious domains (Phase 2 Step 2.6.4, refreshed daily by cron)
+Unbound Overrides → answers the internal *.yourdomain.com names (Phase 5 Step 5.6)
                  → forwards clean queries upstream via DNS over TLS to 1.1.1.1 / 9.9.9.9 (Phase 2 Step 2.6.6 — encrypted, not plain port 53)
 
-DNS chain (fallback — if OPNsense/Unbound Blocklist has issues; per device, set by hand):
-Device → AdGuard Home on CT100 (port 53; admin UI :3000)
-       → forwards to its DNS-over-HTTPS upstreams
-       → still blocks ads via its own blocklists
+Why no backup resolver (AdGuard Home / Pi-hole in a container):
+  - OPNsense is also the router between the LAN (192.168.5.x) and the server subnet (192.168.6.x).
+    If it's down, LAN devices can't reach a resolver on the server subnet anyway.
+  - A device pointed at a second resolver loses the internal names and uses different blocklists.
+  - FUTO's guide also runs a single blocker on the router.
+  Removed from this guide on 2026-12-20.
 
-AdGuard Home config (as built in Phase 5):
-  Install: systemd service in CT100 — not Docker, because DNS must not depend on the Docker daemon's health
-  Upstream DNS: https://dns10.quad9.net/dns-query and https://dns.cloudflare.com/dns-query
-                (DNS-over-HTTPS, Phase 5 Step 5.6.10)
-  Blocklists: not configured in Phase 5. For parity with the Unbound Blocklist you can add the same
-              Hagezi lists (Phase 2 Step 2.6.4)
-  ⚠️  Do NOT set AdGuard as default DNS on OPNsense —
-      only point individual devices to it when the Unbound Blocklist is down.
-      Running both as active resolvers = DNS loops.
-
-Local overrides → add in OPNsense (Phase 5 Step 5.6.11), using your real domain, not a .lan name:
-  Services → DNS Resolver → Host Overrides
+Local overrides → add in OPNsense (Phase 5 Step 5.6.2), using your real domain, not a .lan name:
+  Services → Unbound DNS → Overrides
   homelab.yourdomain.com    → 192.168.6.10    (Proxmox)
   vault / immich / pdf / status / portainer / syncthing / memos / traefik .yourdomain.com
                             → 192.168.6.100   (Traefik — the "front door" for every service)
-  adguard.yourdomain.com    → 192.168.6.100   (AdGuard, direct on CT100)
 ```
 
 ---
@@ -1432,7 +1434,7 @@ Post-install:
 
     Domain usage plan:
       yourdomain.com          → main site (future)
-      dev.yourdomain.com      → CI/CD staging preview (optional Cloudflare Tunnel, not part of this build)
+      dev.yourdomain.com      → staging apps in CT103 (Cloudflare Tunnel, Phase 8)
       vault.yourdomain.com    → Vaultwarden (Tailscale-only, not public)
       immich.yourdomain.com   → Immich (Tailscale-only, not public)
       status.yourdomain.com   → Uptime Kuma (optional public)
@@ -1463,13 +1465,12 @@ Post-install:
 [ ] Create Network Services LXC (1GB RAM)
 [ ] Install Traefik (Docker) — see NPM → Traefik guide in Section 8
 [ ] Add local DNS overrides in OPNsense:
-    Services → DNS Resolver → Host Overrides
+    Services → Unbound DNS → Overrides
     → homelab.yourdomain.com  → 192.168.6.10
     → vault.yourdomain.com    → [Traefik LXC IP]
     → immich.yourdomain.com   → [Traefik LXC IP]
     → pdf.yourdomain.com      → [Traefik LXC IP]
     → status.yourdomain.com   → [Traefik LXC IP]
-    → adguard.yourdomain.com  → [Network Services LXC IP]  (AdGuard runs in CT100)
 [ ] Point your domain subdomains in Cloudflare DNS:
     → homelab.yourdomain.com  → (not exposed — Tailscale only; a Cloudflare Tunnel is optional)
     → dev.yourdomain.com      → CI/CD staging preview
@@ -1489,7 +1490,6 @@ Post-install:
 [ ] ⚠️ Set up monthly offline backup for Vaultwarden:
     Vaultwarden Admin Panel → Export Vault → Encrypted JSON
     → Copy exported file to USB drive → store securely offline
-[ ] AdGuard Home (backup DNS, port 53 + UI :3000) — already done in Phase 5: CT100, systemd service
 [ ] Deploy Immich (new photos only — do NOT import full library yet)
 [ ] Deploy Stirling-PDF
 [ ] Deploy Uptime Kuma
@@ -1513,11 +1513,11 @@ Post-install:
     Zero server config needed — Syncthing handles all sync
 
 [ ] Configure Traefik Docker labels for:
-    vault, immich, pdf, status, adguard, memos .yourdomain.com
+    vault, immich, pdf, status, memos .yourdomain.com
     (this build uses a routes file on CT100, not labels — Phase 5 Step 5.8 and Phase 6 Step 6.10)
 
 [ ] Add OPNsense DNS overrides for new services:
-    Services → DNS Resolver → Host Overrides
+    Services → Unbound DNS → Overrides
     memos.yourdomain.com     → [Traefik LXC IP]
     syncthing.yourdomain.com → [Traefik LXC IP]
 ```
@@ -1530,13 +1530,14 @@ Post-install:
 [x] Configure global DNS + ad-blocking over Tailscale — done in Phase 2, Step 2.7.9 (Unbound/DNSBL applies to Tailscale clients since Phase 2, not just the home LAN)
 [ ] Install Tailscale on your own devices
 [ ] Test remote access: Vaultwarden + Immich via Tailscale (yours and wife's devices — she was already invited in Phase 2)
-[ ] (Optional — not part of this build) Deploy cloudflared in Network Services LXC
-[ ] (Optional) Point dev.yourdomain.com → Traefik → dev service
 ```
 
 ### Phase 8 — Dev & CI/CD (Week 2)
 ```
 [ ] Create Dev & CI/CD LXC (6GB RAM)
+[ ] Create Staging LXC (CT103) for your own apps' staging builds (size TBD)
+[ ] Deploy cloudflared inside CT103; point dev.yourdomain.com → staging apps only (not Traefik)
+[ ] Block CT103 → rest of the server subnet in OPNsense (it is the only public-facing container)
 [ ] Deploy SonarQube + PostgreSQL (Docker Compose)
 
 [ ] --- Path A: Jenkins (legacy CI/CD learning) ---
@@ -1689,7 +1690,7 @@ Post-install:
 | Where ZFS runs | On the Proxmox host; Samba and NFS are served from the host. No storage VM. |
 | Pool layout | One 2-way **mirror** of both installed drives, created from the start (no single-disk stage). |
 | Encryption | **None.** A drive-retirement wipe procedure replaces it (§14.9). A failed drive cannot be wiped — that is the accepted cost. |
-| RAM | Stay at 16 GB. See the ARC note in §14.3. |
+| RAM | 32 GB planned (2026-12-20; was "stay at 16 GB"). See the ARC note in §14.3. |
 | Offsite backup | Still mandatory (restic → Backblaze B2). A mirror protects against one failed drive, not against deletion, ransomware or fire. |
 
 **Why not a TrueNAS VM** (TrueNAS hardware guide, as recorded in the audit §6.3): virtualizing TrueNAS "is not safe for regular deployment… when storing production or critical data" and is "intended only for use as a development environment". It also lists 8 GB as the minimum RAM. Host-side ZFS needs no VM and, with a mirror on both drives, nothing is passed through.
@@ -1804,7 +1805,7 @@ Why each part (sources in the box at the top of this section):
 - **No encryption option:** the pool cannot be encrypted later (the audit §6.3 records `zfsprops(7)`: encryption "must be specified at dataset creation time"). Reason for none: the Proxmox wiki calls native ZFS encryption "experimental" with "checksum errors when using Snapshots or ZVOLs".
 - **Mount point:** `zpool-create(8)`: the default mount point is `/pool`, so the pool mounts at `/tank`.
 
-**ARC note.** The Proxmox wiki says ZFS uses 10 % of host memory, clamped to 16 GiB, for the ARC by default (about 1.6 GiB on this 16 GB host) and that this value "is written to /etc/modprobe.d/zfs.conf during installation"; before Proxmox VE 8.1 the limit was not set and ZFS's own default applied, "62.5% starting on ZFS 2.3.0 or 50% for older versions". This host was installed on ext4 (Phase 4), so I am **guessing** the installer wrote no `zfs.conf` — **check before creating the pool:** `cat /etc/modprobe.d/zfs.conf; cat /sys/module/zfs/parameters/zfs_arc_max` (a value of `0` means ZFS's own default, up to about half of RAM — 8–10 GB here, which the RAM table in §3 does not budget). The wiki recommends "2 GiB Base + 1 GiB/TiB-Storage" — about 5.6 GiB for ~3.6 TiB. If the limit is `0`, set one: `options zfs zfs_arc_max=<bytes>` in `/etc/modprobe.d/zfs.conf`, then `update-initramfs -u -k all` and reboot (the initramfs step is **not confirmed** — follow the wiki's "Limit ZFS Memory Usage" steps). This guide picks no number: measure first, but do not leave it unset.
+**ARC note.** The Proxmox wiki says ZFS uses 10 % of host memory, clamped to 16 GiB, for the ARC by default (about 1.6 GiB on 16 GB, 3.2 GiB after the planned 32 GB upgrade) and that this value "is written to /etc/modprobe.d/zfs.conf during installation"; before Proxmox VE 8.1 the limit was not set and ZFS's own default applied, "62.5% starting on ZFS 2.3.0 or 50% for older versions". This host was installed on ext4 (Phase 4), so I am **guessing** the installer wrote no `zfs.conf` — **check before creating the pool:** `cat /etc/modprobe.d/zfs.conf; cat /sys/module/zfs/parameters/zfs_arc_max` (a value of `0` means ZFS's own default, up to about half of RAM — 8–10 GB here, which the RAM table in §3 does not budget). The wiki recommends "2 GiB Base + 1 GiB/TiB-Storage" — about 5.6 GiB for ~3.6 TiB. If the limit is `0`, set one: `options zfs zfs_arc_max=<bytes>` in `/etc/modprobe.d/zfs.conf`, then `update-initramfs -u -k all` and reboot (the initramfs step is **not confirmed** — follow the wiki's "Limit ZFS Memory Usage" steps). This guide picks no number: measure first, but do not leave it unset.
 
 **Proxmox backup target.** Create the datasets in §14.4, then add a directory storage so `vzdump` writes to the pool:
 
@@ -1991,10 +1992,10 @@ A mirror uses the second drive entirely for redundancy, not extra space.
 
 ### Priority 2 (Optional): RAM
 
-> Not needed for the storage plan. 16GB stays (D-27); plan 32GB only if the Home Assistant OS VM runs alongside heavier services.
+> **Planned (owner decision 2026-12-20):** upgrade to 32GB so Immich gets 8GB and Jellyfin fits (see §3 RAM Situation). Check what is fitted first (`dmidecode -t memory`): if both slots of a 2 × 8GB set are used, adding a 2 × 8GB kit in the free slots also reaches 32GB; the model has 4 slots and takes up to 16GB per slot (HP Community, HP-branded datasheet — QuickSpecs not opened).
 
-**Spec if you do buy:** DDR4, UDIMM (desktop), non-ECC, 2666MHz (PC4-21300), 2 x 16GB kit.
-**Search:** `RAM DDR4 2666 16GB UDIMM desktop`, `memori DDR4 PC4-2666`
+**Spec if you do buy:** DDR4, UDIMM (desktop), non-ECC, 2 × 8GB for the empty DIMM1 and DIMM3 slots → 32GB (or 2 × 16GB → 48GB). The fitted RAM runs at 2400 MT/s (the Adata is rated 2667 but runs at the Kingston's 2400 — `dmidecode -t memory` on the host, 2026-12-20), so 2400 MT/s (PC4-19200) or faster is enough.
+**Search:** `RAM DDR4 2400 8GB UDIMM desktop`, `memori DDR4 PC4-2400`
 
 ---
 
@@ -2038,7 +2039,7 @@ A mirror uses the second drive entirely for redundancy, not extra space.
 │  Phase                                 │  Est. Cost (Rp)          │
 ├────────────────────────────────────────┼──────────────────────────┤
 │  NOW: M.2 NVMe 500GB                   │  380,000–650,000         │
-│  OPTIONAL: 32GB RAM kit (used)         │  400,000–700,000         │
+│  PLANNED: 32GB RAM kit (used)          │  400,000–700,000         │
 │  DONE: 2 SAS drives (already bought)   │  —                       │
 │  DONE: HBA + cable (already bought)    │  —                       │
 │  LATER: IoT VLAN hardware (switch+AP)  │  750,000–1,050,000       │
@@ -2064,7 +2065,6 @@ Storage:        500GB M.2 NVMe (OS + guests) + 2x 4TB SAS (installed) → ZFS mi
 
 Services:
   Core:         Immich (new photos only), Vaultwarden, Stirling-PDF, Uptime Kuma
-                AdGuard Home (backup DNS)
                 Syncthing (file sync from phone/devices)
                 Memos (quick notes — Google Keep replacement, :5230)
   Notes PKM:    Obsidian client + Syncthing vault sync (zero server RAM)
@@ -2072,7 +2072,7 @@ Services:
   IaC:          Terraform CLI, Ansible CLI (no RAM cost when idle)
   Monitoring:   Prometheus (30d retention), Grafana
                 Alerts: Telegram bot (primary) + Email/Gmail (backup)
-  DNS/Blocking: Unbound Blocklist on OPNsense (primary) + AdGuard Home LXC (backup)
+  DNS/Blocking: Unbound + Blocklist on OPNsense (the only DNS server)
   Proxy:        Traefik (Docker-native auto-discovery, CNCF-listed)
 
 Deferred (IoT VLAN setup first; plan 32GB RAM if the HAOS VM runs with heavier services):
@@ -2124,3 +2124,9 @@ VPS:            Hetzner Singapore (~€3.29/month) — Phase 12
 | 2026-10-19 | Server-side addresses moved to the OPT1 subnet (`192.168.6.x`): the network diagrams, the VLAN architecture box, the roadmap and the Tailscale route line now show LAN `192.168.5.x` (clients) and OPT1 `192.168.6.x` (servers). |
 | 2026-10-19 | Documentation-drift fixes: the Ubuntu comparison is fair (KVM is a full hypervisor); Object Lock wording matches Phase 6 and says untested with restic; the DNS section matches Phase 5 (CT100, systemd, DoH upstreams, real domain instead of `.lan`); Cloudflare Tunnel is marked optional and not part of this build; the OpenVPN comparison row, diagram entries and roadmap line were removed (D-17). |
 | 2026-10-19 | Final review fixes: Vaultwarden is bind-mounted at `/opt/vaultwarden/vw-data` (matches Phase 6) instead of NFS, NFS kept for the Immich library only; ARC note corrected (check `zfs_arc_max`, the 10% default applies only if the installer wrote it); HA VM and switch wiring now match the server being on OPT1. |
+| 2026-12-18 | OPNsense menu path updated to Services → Unbound DNS → Overrides (was "DNS Resolver → Host Overrides"). |
+| 2026-12-20 | AdGuard Home removed as a backup DNS: the decision tables now say skip and why, the DNS Setup section describes OPNsense as the only DNS server, and the `adguard` override, checklist and stack lines are gone. |
+| 2026-12-20 | Cloudflare Tunnel is now planned for staging only (Phase 8): `cloudflared` runs inside the Staging LXC (CT103) and points at the staging apps, not at Traefik. Updated the Option B status and diagram, the traffic-flow diagram, the status tables, the domain plan, and the Phase 7/8 checklists; the NPM→Traefik "migrate cloudflared" step no longer applies; the RAM budget notes the Staging and AI Stack LXCs are not in it yet. |
+| 2026-12-20 | RAM budget: noted that the Core Services LXC's 4 GB is below Immich's stated 6 GB minimum (4 GB only with machine learning disabled); the owner keeps 4 GB. |
+| 2026-12-20 | RAM plan changed to 32 GB (owner decision, replaces D-27's "stay at 16 GB"): §3 RAM table rebudgeted (Core Services 8 GB per Immich's recommendation, a planned 4 GB Jellyfin LXC, the ZFS ARC as its own row), with what to run until the upgrade is fitted; Confirmed Specs, Priority 2, budget summary, §14 decisions and the ARC note updated; Jellyfin added to the services table. |
+| 2026-12-20 | RAM spec corrected from the host's `dmidecode` output: 2 × 8 GB (DIMM2, DIMM4) running at 2400 MT/s, not DDR4-2666; DIMM1 and DIMM3 empty; board maximum 64 GB. The buying spec is now 2 × 8 GB for the empty slots. |
