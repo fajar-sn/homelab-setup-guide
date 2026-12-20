@@ -4,9 +4,9 @@
 **Target:** Install and configure OPNsense as the router/firewall — the foundation everything else in this guide sits behind
 **Timeframe:** Day 1 (1–2 hours)
 **Prerequisite:** [Phase 1 — Hardware Selection](phase-1-hardware-selection.md) complete — dedicated router hardware on hand (separate box from the Proxmox host), with at least 2 NICs (WAN + LAN)
-**Outcome:** OPNsense running at `https://192.168.5.1`, WAN connected to your ISP modem/ONT, LAN serving `192.168.5.0/24` to your own devices and OPT1 serving `192.168.6.0/24` to the server (Step 2.6.3) — optionally, Tailscale remote access to that LAN already working (Step 2.7), family members already invited (Step 2.7.8), DNSBL ad-blocking already extended to Tailscale clients (Step 2.7.9), all of it before Proxmox even exists
+**Outcome:** OPNsense running at `https://192.168.5.1`, WAN connected to your ISP modem/ONT, LAN serving `192.168.5.0/24` to your own devices and OPT1 serving `192.168.6.0/24` to the server (Step 2.6.3) — optionally, Tailscale remote access to that LAN already working (Step 2.7), family members already invited (Step 2.7.8), DNSBL ad-blocking already extended to Tailscale clients (Step 2.7.9), all of it before Proxmox even exists; your domain's DNS on Cloudflare (Step 2.8) and, optionally, a trusted certificate at `https://router.yourdomain.com` (Step 2.9)
 **Next:** [Phase 3 — Preparation](phase-3-preparation.md)
-**Created:** 2026-09-27 · **Last updated:** 2026-10-19 (see [Changelog](#changelog))
+**Created:** 2026-09-27 · **Last updated:** 2026-12-20 (see [Changelog](#changelog))
 
 ---
 
@@ -20,12 +20,41 @@
 6. [Configure WAN](#step-25-configure-wan)
 7. [Configure LAN & DHCP](#step-26-configure-lan--dhcp)
 8. [Remote Access via Tailscale (OPNsense Subnet Router)](#step-27-remote-access-via-tailscale-opnsense-subnet-router--optional-do-this-now-to-manage-the-rest-of-this-guide-from-anywhere)
-9. [Testing & Verification Checklist](#testing--verification-checklist)
-10. [Troubleshooting](#troubleshooting)
+9. [Move Your Domain's DNS to Cloudflare](#step-28-move-your-domains-dns-to-cloudflare)
+10. [Trusted Certificate for the OPNsense Web UI (Optional)](#step-29-trusted-certificate-for-the-opnsense-web-ui-optional)
+11. [SSH Access to OPNsense (Optional)](#step-210-ssh-access-to-opnsense-optional)
+12. [Testing & Verification Checklist](#testing--verification-checklist)
+13. [Troubleshooting](#troubleshooting)
 
 ---
 
 ## Phase 2 Overview
+
+### The Story in Plain Words
+
+*New to IT? Read this first. Each step below also opens with an "In plain words" line. For single terms, see the [Plain-Language Glossary](../README.md#plain-language-glossary).*
+
+Imagine your home network is a **gated housing complex**, and in this phase you build the **security post at the gate** and hire the guard (*OPNsense*).
+
+The gate has an **outside door facing the street** (*WAN*, towards the internet) and an **inside door facing the complex** (*LAN*, your phones and laptops). There is also a **separate fenced area for the workshop** (*OPT1*), where the server will live later, so a problem in one area does not spread to the other.
+
+The guard does several jobs: **handing every arriving device a house number** (*DHCP* gives out IP addresses), keeping the **residents' directory** that turns names into house numbers (*DNS*), and refusing letters from a **list of known junk-mail senders** (*the ad blocklist*), so ads and trackers never arrive. When the guard asks the outside world for directions, the question goes out in a **sealed envelope** (*DNS over TLS*).
+
+Your internet provider gives the whole neighbourhood **one shared street address** (*CGNAT*), so strangers cannot address a letter to your house. That is good for safety, but it also means you cannot simply "call home". So you give yourself and your family a **private key card** (*Tailscale*) that opens a hidden, invite-only tunnel into the complex from anywhere.
+
+The guard gets a building of their own at the gate, not a room inside the main house. If the main house closes for repairs, the gate is still guarded.
+
+| In the story | The real thing |
+|---|---|
+| Security post and guard | The router box running OPNsense |
+| Outside door / inside door | WAN port / LAN port |
+| Fenced workshop area | OPT1 network for the server (`192.168.6.x`) |
+| Handing out house numbers | DHCP |
+| Residents' directory | DNS (Unbound) |
+| Junk-mail list | DNS blocklist (ad-blocking) |
+| Shared street address | IndiHome CGNAT (no public IP) |
+| Private key card | Tailscale |
+| Official ID badge for the guard's web page | Let's Encrypt certificate (Step 2.9) |
 
 ### What We're Building
 
@@ -60,6 +89,8 @@ Per the official [OPNsense hardware sizing guide](https://docs.opnsense.org/manu
 ---
 
 ### Step 2.1: Create Installation Media
+
+> 💬 **In plain words:** Copy the router's operating system onto a USB stick and check its fingerprint (checksum), so you know nobody changed it on the way.
 
 #### 2.1.1: Download the OPNsense Image
 
@@ -104,6 +135,8 @@ sudo dd if=OPNsense-*.img of=/dev/sdX bs=16k status=progress
 
 ### Step 2.2: Boot the Installer & Install OPNsense
 
+> 💬 **In plain words:** Start the router box from the USB stick and install OPNsense on its own disk. The guard moves into the security post.
+
 #### 2.2.1: Boot from USB
 
 1. Insert the USB drive into the OPNsense box
@@ -141,6 +174,8 @@ Source for this sequence: [OPNsense — Initial Installation & Configuration](ht
 ---
 
 ### Step 2.3: Assign Interfaces (WAN / LAN)
+
+> 💬 **In plain words:** Tell OPNsense which socket faces the internet (WAN) and which faces your home (LAN), so the guard never mixes up the outside and inside doors.
 
 After reboot, the console presents an interface-assignment prompt.
 
@@ -183,6 +218,8 @@ After reboot, the console presents an interface-assignment prompt.
 ---
 
 ### Step 2.4: First Login & Setup Wizard
+
+> 💬 **In plain words:** Open the router's control panel in a web browser and answer the first-time questions (name, password, time zone). This is the guard's first day.
 
 > **Prefer to do this directly at the router PC, without a second laptop yet — the way the FUTO Self-Managed Guide walks through it?** Everything up through a working LAN IP can be done from the OPNsense console itself — monitor/keyboard plugged straight into the Fujitsu S940 — before you ever open a browser from another machine. This is FUTO's exact sequence (their step numbering, "Set Interface IP address" → option 2), applied to OPNsense's equivalent console menu:
 >
@@ -230,7 +267,7 @@ Current OPNsense (25.x) presents this as 5 tabs: **Welcome → General Informati
 
 | Field | Your value | Notes |
 |---|---|---|
-| Hostname | `router` (or similar) | Not the same as `homelab.yourdomain.com` — that's the Proxmox host in Phase 3 |
+| Hostname | `router` (or similar) | Not the same as `homelab.yourdomain.com` — that's the Proxmox host in Phase 4. Step 2.9 uses `router.yourdomain.com` for the web UI's certificate |
 | Domain | `yourdomain.com` | Or `home.arpa` if you don't want to tie this to your real domain |
 | Language | Whatever you prefer | No functional impact |
 | Timezone | Asia/Jakarta | |
@@ -276,6 +313,8 @@ Also on this last screen: **Root password** — set again if you want to change 
 
 ### Step 2.5: Configure WAN
 
+> 💬 **In plain words:** Connect the street side to your internet provider's box so the guard can reach the outside world.
+
 1. **Interfaces → WAN**
 2. Confirm **IPv4 Configuration Type: DHCP**
 3. Under **Status → Interfaces**, confirm WAN shows an IP in the `192.168.100.x` range (or whatever range your ONT hands out)
@@ -287,6 +326,8 @@ Also on this last screen: **Root password** — set again if you want to change 
 ---
 
 ### Step 2.6: Configure LAN & DHCP
+
+> 💬 **In plain words:** Set up the inside of the complex: hand out house numbers automatically (DHCP), give the server its own fenced area (OPT1), and switch on ad-blocking.
 
 #### 2.6.1: Confirm LAN Static IP
 
@@ -399,6 +440,14 @@ Sources: [OPNsense — Kea DHCP](https://docs.opnsense.org/manual/kea.html), [OP
 
 Then back on the list page, click **Apply** once for all five.
 
+**Keep the lists up to date.** OPNsense doesn't refresh downloaded blocklists by itself. Its docs say to add a cron task for the command **Update Unbound DNSBLs**, and that once a day is usually enough ([OPNsense — Unbound DNS](https://docs.opnsense.org/manual/unbound.html)). Without it, the lists stay as they were on the day you applied them, and ads served from domains that appeared later get through, which feels like blocking "wearing off" after weeks or months.
+
+1. **System → Settings → Cron** → **+**.
+2. **Command**: **Update Unbound DNSBLs**. Set the time to once a day at a quiet hour, e.g. minute `30`, hour `3`, the other time fields `*`.
+3. **Description**: `Daily blocklist update` → **Save** → **Apply**.
+
+(The exact form labels other than the command name aren't in the docs page; check them on your screen.)
+
 > **If you're comparing against NetworkChuck's (or another tutorial's) choice of lists:** I checked the actual OPNsense DNSBL catalog ([`Unbound.xml`, opnsense/core](https://github.com/opnsense/core/blob/master/src/opnsense/mvc/app/models/OPNsense/Unbound/Unbound.xml)) to compare properly rather than guess. A combination like *AdGuard List + Hagezi Multi PRO/PRO++ + Hagezi Fake + Hagezi Pop-Up Ads + OISD Ads + OISD Big* has real overlap in it: AdGuard List is already one of the upstream sources Hagezi's Multi tiers aggregate (same redundancy as the note below), and **OISD's own catalog label says it outright** — "Big Blocklist (**incl. Ads**)" — so enabling OISD's Ads list *and* Big list together is blocking the same domains twice, and running OISD Big alongside Hagezi Multi is also mostly-overlapping coverage from a second general-purpose aggregator (same class of redundancy as AdGuard List, just a different vendor). The two **targeted** lists — Fake/scams and Pop-Up Ads — are genuinely worth merging in (Entries 4–5 above): they're a separate catalog category ("Hagezi Targeted Lists"), not part of any Multi tier, so they're additive rather than redundant, and unlike Gambling/Anti-Piracy/Social Networks they block by a narrow, low-false-positive category. If you want stronger blocking than Multi-**NORMAL** provides, stepping up to **PRO** (or **PRO++** if you're fine with occasional allowlist upkeep) is a reasonable choice — that's a real tradeoff, not a mistake, just a stricter default than this guide starts with. One thing a from-scratch list like that commonly misses: it doesn't include anything from "DoH/VPN/TOR/Proxy Bypass" (Entry 3) — without it, Chrome/Android devices can quietly bypass all of the above via DNS-over-HTTPS regardless of which combination of lists you picked.
 
 > **Why Hagezi Normal alone, not stacked with AdGuard List/EasyList/EasyPrivacy/Steven Black/YoYo:** Hagezi's Multi tiers already aggregate those same upstream sources — enabling them alongside Hagezi is pure redundancy (bigger memory footprint in Unbound, zero extra blocking). If Normal ever breaks a legitimate site, step down to **LIGHT**; if you want more coverage, step up to **PRO**/**PRO++** — avoid jumping straight to **ULTIMATE**, which needs regular allowlist maintenance. Community comparisons as of 2026 rate Hagezi as the most actively-maintained option, ahead of OISD/Steven Black, with an active feedback loop for false positives.
@@ -421,7 +470,7 @@ Sources: [Hagezi dns-blocklists — GitHub Discussions on list selection](https:
 
 Source: [OPNsense — Unbound DNS](https://docs.opnsense.org/manual/unbound.html) (current page documents this exact list-based UI — the older single-page "Extended Blocklists" vendor doc I'd previously cited has since been removed, now 404), [opnsense/core — Unbound model source (`dnsbl.blocklist`)](https://github.com/opnsense/core/blob/master/src/opnsense/mvc/app/models/OPNsense/Unbound/Unbound.xml).
 
-> This is also where [Phase 5 — Network Services](phase-5-network-services.md) Step 5.7 picks up — that phase assumes this blocklist is already active and AdGuard Home is a secondary/backup resolver only.
+> This is also where [Phase 5 — Network Services](phase-5-network-services.md) Step 5.7 picks up — that phase assumes this blocklist is already active, and keeps OPNsense as the network's only DNS server.
 
 #### 2.6.5: Verify the Blocklist Actually Works
 
@@ -480,6 +529,8 @@ Two blank-domain entries aren't a conflict — OPNsense groups all entries shari
 ---
 
 ### Step 2.7: Remote Access via Tailscale (OPNsense Subnet Router) — Optional, Do This Now to Manage the Rest of This Guide From Anywhere
+
+> 💬 **In plain words:** Give yourself and your family a private key card, so your phone can reach home from anywhere through an invite-only tunnel, without opening the gate to strangers.
 
 **Why here, and not wait for Phase 7:** Proxmox doesn't exist yet at this point in the guide, and OPNsense is architecturally the right place for the subnet router anyway — it's the first thing that exists, it's always-on, and it already has full visibility of the LAN. Setting it up here means every later phase that's just SSH/HTTPS configuration work (most of Phase 5 and Phase 6) can genuinely be done from anywhere, the moment each device gets an IP on `192.168.5.0/24` — the only things that still require being physically present are the truly physical steps (racking hardware, flashing/booting USB installers, plugging cables). [Phase 7](phase-7-remote-access.md) doesn't repeat this setup on Proxmox — one subnet router is enough (see the correction below) — it covers split-DNS, client devices, and inviting family instead.
 
@@ -593,6 +644,302 @@ Sources: [Tailscale — Using OPNsense with Tailscale](https://tailscale.com/doc
 
 ---
 
+### Step 2.8: Move Your Domain's DNS to Cloudflare
+
+> 💬 **In plain words:** Move your domain name's "phone book entry" to Cloudflare. Later, this lets your server prove it owns the name and get padlock certificates.
+
+> **Assumption:** You already own a domain from RumahWeb (you mentioned this).
+> **Goal:** Point domain to Cloudflare DNS so it can manage your DNS records.
+>
+> **Do it early:** this step only needs a web browser and doesn't depend on the router. Nameserver changes take time to spread, so you can do it before Step 2.1 and let it settle while you install OPNsense. (Until 2026-12-18 this was Phase 3 Step 3.1.)
+
+#### 2.8.1: Log into RumahWeb
+
+1. Go to **rumahweb.com** → **Login**
+2. Navigate to **Domain Management** → select your domain
+3. Under **Nameservers**, note the current nameserver IPs
+
+#### 2.8.2: Create Cloudflare Account
+
+1. Go to **cloudflare.com** → **Sign up**
+2. Enter your email + password
+3. Confirm email
+4. Select **Free Plan**
+
+#### 2.8.3: Add Domain to Cloudflare
+
+1. In Cloudflare dashboard → **Add a domain**
+2. Enter your domain name (e.g., `yourdomain.com`)
+3. Cloudflare will scan existing DNS records (should find 0–3 from RumahWeb)
+4. Cloudflare gives you 2 new nameservers:
+   ```
+   ns1.cloudflare.com
+   ns3.cloudflare.com
+   ```
+
+#### 2.8.4: Update Nameservers on RumahWeb
+
+1. Return to **RumahWeb Domain Management**
+2. Find **Nameserver settings**
+3. Replace old nameservers with Cloudflare's:
+   ```
+   ns1.cloudflare.com
+   ns3.cloudflare.com
+   ```
+4. **Save** (propagation takes 15 min–2 hours)
+
+#### 2.8.5: Verify in Cloudflare
+
+1. Cloudflare dashboard → your domain
+2. Wait for **Status: Active** (usually ~5 min)
+3. You now control DNS for your domain ✅
+
+**Why this matters:** Cloudflare now hosts your domain's DNS. Let's Encrypt certificates are issued through it with the DNS-01 challenge: for OPNsense in Step 2.9, for Proxmox in [Phase 4 Step 4.9](phase-4-proxmox-installation.md#step-49-enable-https-certificate-optional-but-recommended), and for Traefik in Phase 5. A Cloudflare Tunnel for public dev/staging URLs is **optional and not part of this build** — no phase sets it up (design doc §3).
+
+---
+
+---
+
+### Step 2.9: Trusted Certificate for the OPNsense Web UI (Optional)
+
+> 💬 **In plain words:** Give the router's web page an official ID badge, so your browser shows a padlock instead of a scary warning.
+
+> **Goal:** open OPNsense at `https://router.yourdomain.com` with no browser warning, using a Let's Encrypt certificate that renews itself.
+>
+> **Optional:** skipping this step is fine. FUTO's guide leaves the router's web UI on its self-signed certificate and calls that fine on a local network; the connection is still encrypted, you just click through the warning. Nothing later in this guide depends on this step.
+>
+> **Needs:** [Step 2.8](#step-28-move-your-domains-dns-to-cloudflare) done (domain **Active** on Cloudflare).
+
+**Certificates in plain language** (skip this if you already know what a certificate is; Phase 4 points back here):
+
+*A story first.* You type `https://router.yourdomain.com` on your laptop. Before the login page appears, your browser asks the router: "prove you really are `router.yourdomain.com`." The router shows its **certificate**, a kind of digital ID card. The browser looks at who issued the card:
+
+- **Right after installation, the router made its own card** (a *self-signed* certificate). It's like a visitor showing an ID card they printed at home: the browser can't tell it apart from a fake, so it shows "This Connection Is Not Private". The connection is still encrypted, so nobody can read what's sent. The browser just can't confirm *who* is on the other end.
+- **After this step, the card comes from Let's Encrypt**, an issuer every browser already trusts. It's like a passport from a government office: the browser checks the signature, sees the name matches the address you typed, and shows the padlock with no warning.
+
+*The words you'll see:*
+
+| Term | What it means |
+|---|---|
+| **HTTPS** / the padlock | The web page travels encrypted between the device and your browser. |
+| **SSL / TLS** | The encryption behind HTTPS. *SSL* is the old name that people still use; the protocol actually used today is *TLS*. "SSL certificate" and "TLS certificate" mean the same thing. |
+| **Certificate** | The digital ID card. It holds a **name** (`router.yourdomain.com`), an **expiry date**, a public key used to set up the encryption, and the **signature** of whoever issued it. |
+| **Certificate Authority (CA)** | An organization that browsers trust to issue certificates, like a passport office. |
+| **Let's Encrypt** | A free CA run by a nonprofit, the Internet Security Research Group. Its certificates last **90 days** by default, so renewing must be automatic ([Let's Encrypt — FAQ](https://letsencrypt.org/docs/faq/)). |
+| **ACME** | The standard way a machine asks a CA for a certificate with no human involved: request, prove, receive, and later renew ([Let's Encrypt — How It Works](https://letsencrypt.org/how-it-works/)). Think of it as an online renewal form instead of queuing at the office. |
+| **ACME client** | The program that fills in that form for you. On OPNsense it's the ACME client plugin; on Proxmox (Phase 4) it's built into `pvenode`. |
+| **DNS-01 challenge** | How you prove you own the domain. Let's Encrypt gives your machine a code, the machine publishes it as a temporary DNS record at `_acme-challenge.router.yourdomain.com`, and Let's Encrypt looks it up ([Let's Encrypt — Challenge Types](https://letsencrypt.org/docs/challenge-types/)). Only the domain's owner can edit its DNS, so a matching record is the proof. It's like proving you own a house by putting a sign with a given code in its front yard. |
+| **Cloudflare API token** | A limited key that lets the machine create that DNS record at Cloudflare automatically, without your Cloudflare password. |
+
+*Why this matters for your setup:*
+
+- **Behind CGNAT this still works.** Let's Encrypt only checks the public DNS record at Cloudflare. It never connects to your house, so no port has to be open.
+- **The certificate names a hostname, not an IP address.** That's why `https://router.yourdomain.com` gets the padlock, while `https://192.168.5.1` still shows a warning: the name on the card doesn't match what you typed. Let's Encrypt can't issue certificates for private addresses like `192.168.5.1`.
+- **Renewal is automatic, but nobody warns you if it fails.** Step 2.9.10 says how to check it now and then.
+
+**How it works:** the same way as the Proxmox certificate in [Phase 4 Step 4.9](phase-4-proxmox-installation.md#step-49-enable-https-certificate-optional-but-recommended). OPNsense's ACME client plugin proves you own the domain with the **DNS-01** challenge, by creating a temporary TXT record through Cloudflare's API. No inbound port is opened, so CGNAT doesn't matter. The web UI already runs on port 443, so no port redirect is needed.
+
+> **Trade-offs:**
+> 1. **The Cloudflare token lives on the router.** Anyone with root on OPNsense can use it to change your domain's DNS records. Give OPNsense its **own** token, not the one Proxmox uses later, so you can revoke either one alone, and scope it to one zone.
+> 2. **The hostname becomes public.** Publicly trusted certificates are listed in public Certificate Transparency logs, so `router.yourdomain.com` becomes visible to anyone searching them. The private IP is not in the certificate.
+
+> **Who can reach it:** the Tailscale ACL in [Phase 7 Step 7.7.3](phase-7-remote-access.md#773-access-control-lists-acls--baseline) gives family devices only `192.168.5.1:53` (DNS). A name and a certificate don't change that: the web UI stays owner-only.
+
+> **Sources:** OPNsense's documentation site has no page for the ACME client plugin. The menu paths and field labels below come from the plugin's source code ([opnsense/plugins — acme-client](https://github.com/opnsense/plugins/tree/master/security/acme-client), version 4.18). Labels marked *(unconfirmed)* were not found verbatim there, so check them on your screen.
+
+#### 2.9.1: Check That the Name Resolves
+
+The wizard in Step 2.4.2 set the hostname to `router` and the domain to `yourdomain.com`. If you picked another hostname, use yours everywhere below.
+
+From a laptop on the LAN:
+
+```bash
+nslookup router.yourdomain.com 192.168.5.1
+```
+
+- **Returns `192.168.5.1`** (possibly with other OPNsense addresses such as `192.168.6.1`): nothing to add. Unbound creates records for the router's own name unless **System A/AAAA records** is checked under **Services → Unbound DNS → General**; checking that option *stops* them ([OPNsense — Unbound DNS](https://docs.opnsense.org/manual/unbound.html)). Every address it returns is OPNsense, so any of them works.
+- **Returns nothing (`NXDOMAIN`):** add a host override: **Services → Unbound DNS → Overrides** → add a host override with **Host** `router`, **Domain** `yourdomain.com`, **Type** `A`, **IP** `192.168.5.1`, **Description** `OPNsense web UI` → Save → Apply. Run `nslookup` again.
+
+#### 2.9.2: Create a Cloudflare API Token for OPNsense
+
+Follow Cloudflare's [Create API token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/) steps:
+
+1. Cloudflare dashboard → API tokens page:
+   - **Settings layout:** profile icon → **Settings** → **User settings** → **API credentials** → **API tokens**
+   - **Classic layout:** **My Profile** → **API Tokens**
+2. **Create token** → **Token name:** `opnsense-acme-router`
+3. Start from the **Edit zone DNS** template, and make sure the permissions are:
+   - **Zone** → **DNS** → **Edit**
+   - **Zone** → **Zone** → **Read** (add it if the template doesn't include it: the plugin's help text says the token needs "Read" on Zone.Zone and "Edit" on Zone.DNS)
+4. **Zone Resources:** **Include** → **Specific zone** → `yourdomain.com`
+5. **Client IP address filtering:** leave empty (your CGNAT public IP is shared and can change). **Token expiration:** **No expiration** is simplest; if you set one, renewals fail silently once it expires.
+6. **Continue to summary** → **Create token** → copy the token now (Cloudflare shows it only once) into your password manager.
+7. Copy the **Zone ID** and **Account ID**: **Domains** → `yourdomain.com` → **Overview** → **API** section, copy button next to each ([Find account and zone IDs](https://developers.cloudflare.com/fundamentals/account/find-account-and-zone-ids/)).
+
+#### 2.9.3: Install the ACME Client Plugin
+
+**System → Firmware → Plugins** → find **os-acme-client** → **Install**. (The plugin's source names it `acme-client`; OPNsense plugin packages carry the `os-` prefix, as `os-tailscale` does in Step 2.7.) Reload the page when it finishes; a new **Services → ACME Client** menu appears.
+
+#### 2.9.4: Enable the Plugin
+
+**Services → ACME Client → Settings**:
+- **Enable Plugin:** checked
+- **Auto Renewal:** checked (adds the cron job that renews certificates)
+
+Save / Apply.
+
+#### 2.9.5: Add the Let's Encrypt Account
+
+**Services → ACME Client → Accounts** → add:
+
+| Field | Value |
+|---|---|
+| **Enabled** | checked |
+| **Name** | `letsencrypt` |
+| **E-Mail Address** | your email (optional; Let's Encrypt no longer sends expiry emails, see Step 2.9.10) |
+| **ACME CA** | **Let's Encrypt [default]** |
+
+Save. The form warns that the settings below its note must not be changed after the account is registered, so pick the CA now. To test without touching production rate limits, you can create a second account with **ACME CA** = **Let's Encrypt Test CA** (staging; browsers won't trust its certificates).
+
+#### 2.9.6: Add the Cloudflare Challenge Type
+
+**Services → ACME Client → Challenge Types** → add:
+
+| Field | Value |
+|---|---|
+| **Enabled** | checked |
+| **Name** | `cloudflare-dns` |
+| **Challenge Type** | **DNS-01** |
+| **DNS Service** | **CloudFlare.com** |
+| **CF Account ID** | your Account ID (Step 2.9.2) |
+| **CF API Token** | the token from Step 2.9.2 |
+| **CF Zone ID (Optional)** | your Zone ID: it limits this challenge type to your one domain |
+| **DNS Sleep Time** | `120` (**required with this guide's blocklists**, see below) |
+
+Leave **E-Mail** and **Key** empty: they are for Cloudflare's global API key, which you are not using. Save.
+
+> **Why DNS Sleep Time must be set:** with it empty, acme.sh checks that the TXT record is live by asking public DNS-over-HTTPS resolvers (`cloudflare-dns.com`, `dns.google`, `doh.pub`, `dns.alidns.com`). The **DoH/VPN/TOR/Proxy Bypass** blocklist from Step 2.6.4 (Entry 3) answers those names with `0.0.0.0` on purpose, so the check fails with `Error checking DNS` and the certificate shows "validation failed". Setting a sleep time makes acme.sh wait that many seconds and skip the check ([acme.sh source](https://github.com/acmesh-official/acme.sh/blob/master/acme.sh): the check only runs when `Le_DNSSleep` is empty). Don't allowlist those resolvers instead: that reopens the DoH bypass for every device on the network.
+
+#### 2.9.7: Add an Automation That Restarts the Web UI
+
+The web UI only picks up a renewed certificate after it restarts.
+
+**Services → ACME Client → Automations** → add:
+- **Enabled:** checked
+- **Name:** `restart-webui`
+- **Run Command:** **Restart OPNsense Web UI** *(unconfirmed)*
+
+Save.
+
+#### 2.9.8: Add and Issue the Certificate
+
+**Services → ACME Client → Certificates** → add:
+
+| Field | Value |
+|---|---|
+| **Enabled** | checked |
+| **Common Name** | `router.yourdomain.com` |
+| **Description** | `OPNsense web UI` |
+| **Alt Names** | empty |
+| **ACME Account** | `letsencrypt` |
+| **Challenge Type** | `cloudflare-dns` |
+| **Auto Renewal** | checked |
+| **Automations** | `restart-webui` |
+
+Leave **Key Length** and the other fields at their defaults. Save.
+
+Then issue it from the **Commands** column of the certificates list (the plugin's help text calls it the "issue" button; exact label *(unconfirmed)*). Watch **Services → ACME Client → Log Files** → **ACME Log** tab until it reports success. The certificate is imported into OPNsense's certificate store with the suffix "ACME Client" in its name.
+
+#### 2.9.9: Use the Certificate for the Web UI
+
+**System → Settings → Administration**, both fields on the same page ([OPNsense — Settings, Administration](https://docs.opnsense.org/manual/settingsmenu.html)):
+
+| Field | Set to | Why |
+|---|---|---|
+| **SSL Certificate** | the ACME certificate for `router.yourdomain.com` | by default this field holds the self-signed certificate |
+| **Alternate Hostnames** | `router.yourdomain.com` | documented as hostnames that avoid false positives in the referrer/DNS rebinding check. Without it, opening the UI by this name shows "A potential DNS Rebind attack has been detected" unless the system's hostname is exactly `router` (check **System → Settings → General**: a default install keeps `OPNsense`) |
+
+Save. The web UI restarts. Reload the tab at `https://router.yourdomain.com`.
+
+> **Don't disable the DNS rebind check** to get past that page. Adding the name to Alternate Hostnames fixes it while keeping the protection. If you're already locked out by name, open `https://192.168.5.1` (accept the name-mismatch warning once) and add the alternate hostname there.
+
+#### 2.9.10: Verify
+
+1. Open `https://router.yourdomain.com`: no warning, and the padlock shows a certificate issued by Let's Encrypt.
+2. Or from the laptop:
+   ```bash
+   echo | openssl s_client -connect router.yourdomain.com:443 -servername router.yourdomain.com 2>/dev/null | openssl x509 -noout -subject -issuer -dates
+   # issuer should name Let's Encrypt; notAfter is about 90 days away
+   ```
+3. `https://192.168.5.1` still works, now with a name-mismatch warning, because the certificate is for the name. Keep it as your fallback if DNS is ever broken.
+
+> **No expiry emails.** Let's Encrypt stopped sending expiration emails on 2025-06-04 ([announcement](https://letsencrypt.org/2025/01/22/ending-expiration-emails/)). If renewal fails, nothing warns you by email: re-run the `openssl` check now and then (`notAfter` should stay more than about 30 days away), and look at **Services → ACME Client → Log Files** if it doesn't.
+
+✅ OPNsense web UI has a trusted certificate at `https://router.yourdomain.com`.
+
+---
+
+### Step 2.10: SSH Access to OPNsense (Optional)
+
+> 💬 **In plain words:** Make a staff entrance that only opens with a personal key file on your laptop, for typing commands straight into the router.
+
+**What it's for:** a shell on the router, for things the web UI doesn't show, such as raw log files when a plugin's log page is empty. You don't need it for anything else in this guide.
+
+SSH is off by default. This step turns it on with **key-only login** and **only on the LAN interface**. Field names come from [OPNsense — Settings, Administration](https://docs.opnsense.org/manual/settingsmenu.html) and [OPNsense — Local users](https://docs.opnsense.org/manual/how-tos/user-local.html).
+
+#### 2.10.1: Get Your Public Key (on Your Laptop)
+
+```bash
+# Do you already have a key?
+ls ~/.ssh/id_ed25519.pub
+
+# If "No such file": create one (a passphrase is a good idea)
+ssh-keygen -t ed25519
+
+# macOS: copy the PUBLIC key to the clipboard
+pbcopy < ~/.ssh/id_ed25519.pub
+```
+
+> Paste only the `.pub` file anywhere. The file without `.pub` is your private key and never leaves the laptop.
+
+#### 2.10.2: Add the Key to the Root User
+
+1. **System → Access → Users** → edit **root**.
+2. Paste the key into **Authorized keys** (the docs describe it as the key "for ssh console access").
+3. **Save**.
+
+> **Root or a separate user?** The OPNsense docs discourage root login and suggest logging in as another user and switching to root. For a single-owner home router, root with a key on the LAN only is a common compromise (my opinion, not OPNsense's advice). For a separate user instead: create one under **System → Access → Users**, paste the key into its **Authorized keys**, and make sure its **Login shell** is not `/sbin/nologin`.
+
+#### 2.10.3: Turn On SSH
+
+**System → Settings → Administration** → section **Secure Shell**:
+
+| Field | Set to | Why |
+|---|---|---|
+| **Secure Shell Server** | checked | turns SSH on |
+| **Permit Root Login** | checked (only if you log in as root) | |
+| **Permit password login** | **unchecked** | key only; with this off, each user needs authorized keys |
+| **SSH port** | `22` (default) | |
+| **Listen Interfaces** | **LAN** | answers only on `192.168.5.1`. Left empty, it listens on every interface, which the docs say to use "with extreme care" |
+
+**Save**.
+
+#### 2.10.4: Connect
+
+```bash
+ssh root@192.168.5.1
+```
+
+Answer `yes` to the host-key prompt the first time. You should land in the same numbered menu as on the physical console; **8) Shell** gives a command prompt. (Menu number from OPNsense's console, not checked in the docs.)
+
+> **Who can reach it:** anything on the LAN, and over Tailscale only `group:owner`, because the baseline ACL gives family devices nothing on the router except DNS ([Phase 7 Step 7.7.3](phase-7-remote-access.md#773-access-control-lists-acls--baseline)).
+>
+> **Only need it once?** Uncheck **Secure Shell Server** again when you're done.
+
+✅ `ssh root@192.168.5.1` opens the OPNsense console menu with no password prompt.
+
+---
+
 ## Testing & Verification Checklist
 
 ```
@@ -605,6 +952,7 @@ Sources: [Tailscale — Using OPNsense with Tailscale](https://tailscale.com/doc
 [ ] That device resolves DNS (nslookup opnsense.org)
 [ ] Services → Unbound DNS → Blocklists shows at least one entry, checkbox in the Enable column checked
 [ ] Services → Unbound DNS → General shows Enable DNSSEC Support checked
+[ ] System → Settings → Cron has a daily "Update Unbound DNSBLs" task (Step 2.6.4)
 [ ] dig +dnssec opnsense.org @192.168.5.1 shows the `ad` flag (or nslookup dnssec-failed.org fails to resolve)
 
 [ ] (If you did Step 2.6.3) Status → Interfaces: OPT1 shows 192.168.6.1/24, OPT2 shows 192.168.7.1/24
@@ -620,6 +968,14 @@ Sources: [Tailscale — Using OPNsense with Tailscale](https://tailscale.com/doc
 [ ] (If you did Step 2.7.8) Family member invited, device approved, ping 192.168.5.1 succeeds from their device
 [ ] (If you did Step 2.7.9) Tailscale admin DNS page shows 192.168.5.1 under Global nameservers, Override DNS servers on
 [ ] (If you did Step 2.7.9) nslookup g.doubleclick.net returns NXDOMAIN/0.0.0.0 from a Tailscale-connected device outside your home Wi-Fi
+
+[ ] Domain uses Cloudflare's nameservers; Cloudflare shows Status: Active (Step 2.8)
+[ ] (If you did Step 2.9) nslookup router.yourdomain.com 192.168.5.1 returns an OPNsense address
+[ ] (If you did Step 2.9) https://router.yourdomain.com opens with no certificate warning
+[ ] (If you did Step 2.9) Services → ACME Client → Settings has Auto Renewal checked
+
+[ ] (If you did Step 2.10) ssh root@192.168.5.1 logs in with the key, no password prompt
+[ ] (If you did Step 2.10) Permit password login is unchecked; Listen Interfaces is LAN
 ```
 
 ---
@@ -682,6 +1038,88 @@ Sources: [Huawei ONT Bridge Mode Introduction](https://forum.huawei.com/enterpri
 3. If the routes still don't appear in the admin console, confirm Apply was clicked (Save alone isn't enough), then toggle the Tailscale service off and on under **VPN → Tailscale → Settings**
 4. On Windows/Linux clients, confirm route acceptance is on (Step 2.7.7)
 
+### Problem: Ads come back after days, weeks, months or years
+
+**Cause:** one of three things:
+- **the device bypasses OPNsense**, so the blocklists never see its queries;
+- **OPNsense is asked but no longer blocks**, because the lists are stale or not loaded;
+- **the ads are ones DNS can't block**, so nothing is actually broken.
+
+**Check first: who answers, and what they say.** Run this on a device that shows ads:
+
+```bash
+nslookup g.doubleclick.net
+```
+
+| What you see | Meaning | Go to |
+|---|---|---|
+| `Server: 192.168.5.1` and `0.0.0.0` or NXDOMAIN | OPNsense is blocking. The ads you see are ones DNS can't block | Fix C |
+| `Server: 192.168.5.1` and a real IP | OPNsense is asked but the blocklist isn't working | Fix A |
+| `Server:` anything else (e.g. `192.168.100.1`, `8.8.8.8`, `100.100.100.100` without Tailscale DNS set up) | the device bypasses OPNsense | Fix B |
+
+**Fix A: OPNsense answers but doesn't block.**
+1. **Services → Unbound DNS → Blocklists → Tester** → `g.doubleclick.net`. It should report `"action": "Block"` ([Step 2.6.5](#265-verify-the-blocklist-actually-works)).
+2. On the **Blocklists** list, check every entry still has **Enabled** checked, then click **Apply**.
+3. Check **System → Settings → Cron** has the daily **Update Unbound DNSBLs** task from [Step 2.6.4](#264-enable-the-unbound-blocklist-primary-ad-blocking-dns). Without it, the lists never refresh and miss newer ad domains. This is the most likely cause when blocking fades over weeks or months.
+4. After a firmware update, look in **System → Log Files → General** (search `unbound`) for download or start errors. A failed list download during an update is a possible cause; this guide hasn't confirmed it.
+
+**Fix B: the device bypasses OPNsense.** Most likely first:
+1. **It's on the Huawei ONT's own Wi-Fi.** Traffic on that network never passes through OPNsense. Turn off the ONT's Wi-Fi in its web UI (`192.168.100.1`), or at least tell every device to forget that network, and use an access point plugged in behind OPNsense.
+2. **Private DNS / secure DNS is on.** Menu paths vary by version:
+   - Android: **Settings → Network & internet → Private DNS** → **Off** or **Automatic**.
+   - Chrome: **Settings → Privacy and security → Security → Use secure DNS** → off, or set to your current service provider.
+   - iPhone/iPad/Mac: turn off **iCloud Private Relay**, for all networks in the iCloud settings or for just your home Wi-Fi in that network's settings.
+
+   The DoH bypass list from Step 2.6.4 blocks many of these, but not every provider.
+3. **Tailscale on that device:** with Tailscale on, the server should be `100.100.100.100`, forwarding to `192.168.5.1`. If ads appear only with Tailscale on, re-check [Step 2.7.9](#279-configure-dns-in-tailscale-admin-extends-ad-blocking-to-tailscale-clients) in the Tailscale admin console.
+4. **DNS typed in by hand** in the device's Wi-Fi or network settings: set it back to automatic so it takes `192.168.5.1` from DHCP.
+
+**Fix C: ads DNS can't block.**
+- **YouTube, Instagram, Facebook and TikTok** serve ads from the same domains as the videos and posts, so blocking them would break the apps. No DNS setting fixes this. In a browser, a content-blocking extension (e.g. uBlock Origin) can; inside the phone apps, nothing at the network level can.
+- **A new ad domain not in the lists yet:** add it to the entry's **Blocklist Domains** (plain domains, no regular expressions) or **Wildcard Domains** (blocks all subdomains), then **Apply**. You can also block a domain from **Reporting → Unbound DNS**, and it then appears in **Blocklist Domains** ([OPNsense — Unbound DNS](https://docs.opnsense.org/manual/unbound.html)).
+
+---
+
+### Problem: ACME certificate won't issue (Step 2.9)
+
+**Cause:** Cloudflare refused the API call (wrong token, Account ID or Zone ID, or a token missing a permission), or Let's Encrypt checked before the TXT record was visible.
+
+**Solutions:**
+1. Read **Services → ACME Client → Log Files** → **ACME Log** tab for the actual error. If it's empty, acme.sh's own lines (tagged `acme.sh`) may be in OPNsense's main system log instead: **System → Log Files → General**, or over SSH `grep -i acme /var/log/system/system_YYYYMMDD.log | tail -n 30` with today's date in the file name.
+2. In Cloudflare → **API Tokens**, check the token has **Zone → DNS → Edit** and **Zone → Zone → Read** on `yourdomain.com`, and isn't expired or IP-restricted.
+3. Re-check the **CF Account ID** and **CF Zone ID** against the domain's **Overview** → **API** section.
+4. If the log shows `Failed to connect to cloudflare-dns.com` (or `dns.google`, `doh.pub`) with `IPv4: 0.0.0.0`, followed by `Error checking DNS`: the DoH bypass blocklist (Step 2.6.4) is blocking acme.sh's propagation check. Set **DNS Sleep Time** to `120` on the challenge type (Step 2.9.6) and issue again. The same fix applies if the log says the TXT record wasn't found.
+5. If the **ACME Log** tab is empty, read the log files directly over SSH ([Step 2.10](#step-210-ssh-access-to-opnsense-optional)). Choose **8) Shell**, then find the files changed in the last 30 minutes and read the newest one:
+   ```sh
+   find /var/log /var/etc/acme-client -iname '*log*' -mmin -30
+   tail -n 60 /path/from/the/find/output
+   ```
+   OPNsense's root shell is `csh`, not `sh`, so Bourne-style redirections such as `2>/dev/null` fail with `find: 2: unknown primary or operator`. Leave them out, or type `sh` first.
+
+---
+
+### Problem: Browser still warns at `https://router.yourdomain.com` after Step 2.9
+
+**Cause:** the web UI still uses the self-signed certificate, or the name doesn't resolve to OPNsense.
+
+**Solutions:**
+1. **System → Settings → Administration** → **SSL Certificate** must show the ACME certificate, not the self-signed one. Save again.
+2. `nslookup router.yourdomain.com 192.168.5.1` must return an OPNsense address (Step 2.9.1).
+3. "A potential DNS Rebind attack has been detected": add `router.yourdomain.com` to **Alternate Hostnames** (Step 2.9.9), using `https://192.168.5.1` to get in.
+4. Run the `openssl s_client` check from Step 2.9.10. If the issuer isn't Let's Encrypt, the web UI hasn't restarted with the new certificate yet: save the Administration page again, or check that the `restart-webui` automation is attached to the certificate.
+
+---
+
+### Problem: `ssh root@192.168.5.1` fails (Step 2.10)
+
+**Cause:** SSH isn't on, it listens on another interface, or the key on the router doesn't match the laptop's.
+
+**Solutions:**
+1. `Connection refused` or a timeout: check **Secure Shell Server** is checked and **Listen Interfaces** includes **LAN**, then Save again.
+2. `Permission denied (publickey)`: check the user's **Authorized keys** holds the whole single line from `~/.ssh/id_ed25519.pub`. For root, also check **Permit Root Login**.
+3. Run `ssh -v root@192.168.5.1` to see which key the laptop offers.
+4. Locked out entirely: the physical console and the web UI still work; turn on **Permit password login** temporarily, fix the key, then turn it off.
+
 ---
 
 ## Next Steps
@@ -689,7 +1127,6 @@ Sources: [Huawei ONT Bridge Mode Introduction](https://forum.huawei.com/enterpri
 **Phase 2 complete!** OPNsense is running as the router/firewall for the whole homelab.
 
 **Phase 3 — Preparation:**
-- Point your domain's nameservers to Cloudflare
 - Enable VT-x in BIOS on the Proxmox box
 - Download the Proxmox VE ISO and flash it to USB
 
@@ -697,7 +1134,7 @@ See: [phase-3-preparation.md](phase-3-preparation.md)
 
 ---
 
-*Last updated: 2026-10-19*
+*Last updated: 2026-12-20*
 *Sources: [OPNsense — Initial Installation & Configuration](https://docs.opnsense.org/manual/install.html), [OPNsense — Hardware sizing & setup](https://docs.opnsense.org/manual/hardware.html), [OPNsense — Unbound DNS](https://docs.opnsense.org/manual/unbound.html), [OPNsense — Interface configuration](https://docs.opnsense.org/manual/interfaces.html), [Netgate — Assign Interfaces](https://docs.netgate.com/pfsense/en/latest/install/assign-interfaces.html), [OPNsense — Virtual Private Networking](https://docs.opnsense.org/manual/vpnet.html), [OPNsense — WebGUI access / console menu](https://docs.opnsense.org/troubleshooting/webgui.html), [Netgate — Console Menu Basics](https://docs.netgate.com/pfsense/en/latest/config/console-menu.html), [Tailscale — overlapping subnet routes](https://tailscale.com/docs/reference/troubleshooting/network-configuration/lan-traffic-overlapping-subnets), [OPNsense — DHCP](https://docs.opnsense.org/manual/dhcp.html), [OPNsense — Kea DHCP](https://docs.opnsense.org/manual/kea.html), [OPNsense forum — ISC DHCP deprecated](https://forum.opnsense.org/index.php?topic=51317.0), [OPNsense — Dnsmasq DNS & DHCP](https://docs.opnsense.org/manual/dnsmasq.html), [OPNsense — Firewall Rules](https://docs.opnsense.org/manual/firewall.html), [Netgate — Configuring an OPT interface as an additional LAN](https://docs.netgate.com/pfsense/en/latest/solutions/xg-1537/opt-lan.html), [opnsense/core — Kea DHCPv4 model source](https://github.com/opnsense/core/blob/master/src/opnsense/mvc/app/models/OPNsense/Kea/KeaDhcpv4.php), [opnsense/core — Unbound model source](https://github.com/opnsense/core/blob/master/src/opnsense/mvc/app/models/OPNsense/Unbound/Unbound.xml), [Hagezi dns-blocklists — list selection discussion](https://github.com/hagezi/dns-blocklists/discussions/8909), [Pi-hole forum — Chromium DoH bypass](https://discourse.pi-hole.net/t/chromium-bypasses-pi-hole-by-tunneling-via-doh-solution-is-to-block-dns-google/71330), [Tailscale — Using OPNsense with Tailscale](https://tailscale.com/docs/install/opnsense), [Tailscale — Set up high availability](https://tailscale.com/docs/how-to/set-up-high-availability), [OPNsense forum — Unbound DNSBL tester](https://forum.opnsense.org/index.php?topic=20580.0), [Apple Support — Safari Extensions settings](https://support.apple.com/guide/safari/extensions-sfri32153/mac), [hagezi/dns-blocklists — multi.txt (Normal tier) source](https://github.com/hagezi/dns-blocklists/blob/main/adblock/multi.txt), [Turtlecute33/adblocktest — README (DNS-only score expectations)](https://github.com/Turtlecute33/adblocktest/blob/master/README.md), [Tailscale — Using Tailscale with your firewall](https://tailscale.com/docs/integrations/firewalls), [hagezi/dns-blocklists — doh-vpn-proxy-bypass.txt source](https://github.com/hagezi/dns-blocklists/blob/main/adblock/doh-vpn-proxy-bypass.txt), [opnsense/core — dnsbl.py passlist matching logic](https://github.com/opnsense/core/blob/master/src/opnsense/scripts/unbound-dnsbl/lib/dnsbl.py), [opnsense/plugins — security/tailscale form source](https://github.com/opnsense/plugins/blob/master/security/tailscale/src/opnsense/mvc/app/controllers/OPNsense/Tailscale/forms/authentication.xml), [Tailscale — subnet routers (auto-accept on Android/iOS/macOS)](https://tailscale.com/docs/features/subnet-routers)*
 *Network: ONT/Huawei modem → OPNsense (192.168.5.1) → everything else*
 
@@ -715,3 +1152,13 @@ See: [phase-3-preparation.md](phase-3-preparation.md)
 | 2026-10-19 | OPT1 is now the required server subnet (`192.168.6.0/24`): the overview, diagram, gateway note and static-reservation note say where the Proxmox host and containers live; Step 2.6.3 is no longer optional for OPT1 (OPT2 stays optional); the OPNsense LAN address and LAN DHCP are unchanged. |
 | 2026-10-19 | Corrected the ISC DHCP claim (deprecated, not gone; Dnsmasq default since 25.7, ISC moves to a plugin in 26.1); made the first-login password agree with the installer step; the Tailscale/VPN notes no longer promise a Cloudflare Tunnel or compare against self-hosted OpenVPN. |
 | 2026-10-19 | Removed two stale statements that put the Proxmox host and containers on `192.168.5.x`. |
+| 2026-12-18 | Added Step 2.8 (move the domain's DNS to Cloudflare, moved here from Phase 3 Step 3.1, with a note that it can be done first) and optional Step 2.9 (Let's Encrypt certificate for the web UI at `router.yourdomain.com` with the ACME client plugin, Cloudflare DNS-01 and its own zone-scoped token; labels from the plugin's source, unconfirmed ones marked); checklist, troubleshooting and Next Steps updated; the wizard table now says the Proxmox host is in Phase 4. |
+| 2026-12-20 | Step 2.9.8 and its troubleshooting entry point to the **ACME Log** tab, where acme.sh's errors appear; the default System Log tab doesn't show why validation failed. |
+| 2026-12-20 | Added optional Step 2.10 (SSH with key-only login, listening on LAN only), with checklist lines and a troubleshooting entry; the ACME troubleshooting entry now says how to read the log files over SSH when the ACME Log tab is empty. |
+| 2026-12-20 | ACME troubleshooting fix 5: removed `2>/dev/null` from the `find` command, because OPNsense's root shell (`csh`) rejects it; added a note on this. |
+| 2026-12-20 | Step 2.9.6: **DNS Sleep Time** is now `120` instead of the default, because with it empty acme.sh checks propagation through public DoH resolvers that the Step 2.6.4 DoH bypass blocklist sinks to `0.0.0.0` (found on a real install: `Error checking DNS`). Troubleshooting updated with that log signature and where acme.sh's lines actually appear. |
+| 2026-12-20 | Step 2.9.9: adding `router.yourdomain.com` to **Alternate Hostnames** is now part of the step, not a conditional note, because a hostname left at the default `OPNsense` triggers the DNS rebind page (found on a real install); troubleshooting entry added. |
+| 2026-12-20 | Step 2.9: added "Certificates in plain language" for non-IT readers: a story about the browser checking the router's ID card, a glossary (HTTPS, SSL/TLS, certificate, CA, Let's Encrypt, ACME, ACME client, DNS-01, Cloudflare API token) with Let's Encrypt sources, and why it works behind CGNAT, why the IP still warns, and why renewal needs checking. |
+| 2026-12-20 | Step 2.6.4: added a daily cron task for **Update Unbound DNSBLs**, which OPNsense's docs say is needed for blocklists to refresh; checklist line added. New troubleshooting entry for ads coming back after days, weeks or months: an `nslookup` check splits it into lists not blocking, a device bypassing OPNsense, or ads DNS can't block, each with fixes. |
+| 2026-12-20 | The Phase 5 cross-reference no longer mentions AdGuard Home, which was removed from the guide. |
+| 2026-12-20 | Added "The Story in Plain Words" (an everyday analogy for this phase, with a story-to-real-thing table) and an "In plain words" line under every step, for readers without an IT background. No technical content changed. |
