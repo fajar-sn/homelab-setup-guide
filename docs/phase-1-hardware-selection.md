@@ -1,14 +1,14 @@
 # Homelab Setup Guide — Phase 1
 ## Hardware Selection
 
-> 🚧 **Draft.** Steps 1.1–1.6 are written from decided choices and cited sources. Items marked **TBD** are facts only the owner can supply (exact HBA model, how the drives are mounted and cabled, the router box's CPU/RAM). Decided so far: **ZFS lives on the Proxmox host (no TrueNAS VM)**, **16 GB RAM until a need appears**, **no encryption at rest, plus a written drive-retirement wipe procedure**. The README and the design doc still describe the older TrueNAS-VM plan until they are updated to match.
+> 🚧 **Draft.** Steps 1.1–1.6 are written from decided choices and cited sources. Items marked **TBD** are facts only the owner can supply (exact HBA model, how the drives are mounted and cabled, the router box's CPU/RAM). Decided so far: **ZFS lives on the Proxmox host (no TrueNAS VM)**, **32 GB RAM** (2026-12-20; was 16 GB until a need appeared), **no encryption at rest, plus a written drive-retirement wipe procedure**. The README and the design doc still describe the older TrueNAS-VM plan until they are updated to match.
 
 **Target:** Choose and acquire the hardware this guide runs on — a router box, a server and storage — using general criteria first, then record the actual build and why it was chosen
 **Timeframe:** Planning and purchasing time, not an install day (hours of research; delivery times vary)
 **Prerequisite:** None — this is the first phase
 **Outcome:** Router box, server and storage chosen, bought and physically on hand, ready for [Phase 2 — OPNsense Installation](phase-2-opnsense-installation.md)
 **Next:** [Phase 2 — OPNsense Installation](phase-2-opnsense-installation.md)
-**Created:** 2026-10-19 · **Last updated:** 2026-10-19 (see [Changelog](#changelog))
+**Created:** 2026-10-19 · **Last updated:** 2026-12-20 (see [Changelog](#changelog))
 
 ---
 
@@ -24,6 +24,29 @@
 ---
 
 ## Phase 1 Overview
+
+### The Story in Plain Words
+
+*New to IT? Read this first. Each step below also opens with an "In plain words" line. For single terms, see the [Plain-Language Glossary](../README.md#plain-language-glossary).*
+
+Think of this phase as **shopping for a small family restaurant** before you cook anything.
+
+You need three things. A **front door with a doorman** (the *router box*), who decides who may come in and who may not. A **kitchen** (the *server*), where all the cooking happens: the more counter space it has (*RAM*), the more cooks can work at the same time. And a **storeroom** (the *drives*), for things you want to keep for years, like family photos.
+
+In the storeroom you keep **two identical shelves with the same stock on both** (a *mirror*). If one shelf collapses, nothing is lost. To carry boxes to the head chef (*ZFS*, the system that looks after your files), you hire a **plain delivery helper** (an *HBA* card) who hands every box over unopened. You avoid a "clever" helper (a *hardware RAID card*) who repacks boxes in its own way, because then the chef cannot see when a box is damaged.
+
+Last, you **check every delivery when it arrives**, the way you would check eggs for cracks. Used drives come with a health record, and you read it before you trust them with anything.
+
+| In the story | The real thing |
+|---|---|
+| Doorman at the front door | Router box running OPNsense (Phase 2) |
+| Kitchen | Server running Proxmox (Phase 4) |
+| Counter space | RAM (memory) |
+| Two identical shelves | Two drives in a ZFS mirror |
+| Plain delivery helper | HBA card in IT mode |
+| Checking the eggs | Reading the drives' SMART health data (Step 1.6) |
+
+### What This Phase Covers
 
 This guide uses two separate machines: a dedicated **router box** that runs OPNsense ([Phase 2](phase-2-opnsense-installation.md)), and a **server** that runs Proxmox VE ([Phase 4](phase-4-proxmox-installation.md)) with the services on top. Storage (an HBA and drives) attaches to the server, and ZFS runs on the Proxmox host itself.
 
@@ -41,13 +64,15 @@ Hardware information is also spread across other documents; this phase is the pl
 | Hardware & storage tables | [README — Hardware & Storage](../README.md#hardware--storage) |
 | Server specs and layout | [Design doc §5 — Your Hardware](homelab-setup-guide.md#5-your-hardware-hp-elitedesk-800-g4-sff) |
 | Router minimum specs | [Phase 2 — Minimum Hardware](phase-2-opnsense-installation.md#minimum-hardware) |
-| Hardware check before install | [Phase 3 Step 3.5](phase-3-preparation.md#step-35-hardware-verification-checklist) |
+| Hardware check before install | [Phase 3 Step 3.4](phase-3-preparation.md#step-34-hardware-verification-checklist) |
 
 **Labels used below:** *Fact* has a source named next to it. *Opinion* is a judgment call. *Guess* is unverified.
 
 ---
 
 ### Step 1.1: How to Choose Hardware (General Criteria)
+
+> 💬 **In plain words:** Decide what each machine must be able to do before looking at prices, like writing a shopping list before going to the market.
 
 Choose by role. What matters for each:
 
@@ -72,6 +97,8 @@ Choose by role. What matters for each:
 
 ### Step 1.2: Router Box
 
+> 💬 **In plain words:** Pick the box that will guard your front door: a small, quiet computer with at least two network sockets, one facing the internet and one facing your home.
+
 **What the router box does:** runs OPNsense — firewall, DHCP, DNS, and the Tailscale subnet router — as a separate machine from the Proxmox host.
 
 **Opinion — why a separate box:** the network keeps working while you reboot, upgrade or break the Proxmox host.
@@ -87,12 +114,14 @@ Choose by role. What matters for each:
 
 ### Step 1.3: Server
 
+> 💬 **In plain words:** Pick the main machine that will run all your services. What matters most: it can run several "virtual computers" at once, and it has room to grow.
+
 **What the server does:** runs Proxmox VE, the LXC containers (network services, core services) and ZFS storage, and — later — a Home Assistant OS VM.
 
 **Choose by:**
-- **Virtualization.** VT-x is needed for virtual machines such as the planned Home Assistant OS VM (general knowledge, not confirmed here); the BIOS step is in [Phase 3 Step 3.2](phase-3-preparation.md#step-32-bios-configuration). VT-d is only needed for device passthrough; with ZFS on the host there is no HBA passthrough, so it is optional here.
+- **Virtualization.** VT-x is needed for virtual machines such as the planned Home Assistant OS VM (general knowledge, not confirmed here); the BIOS step is in [Phase 3 Step 3.1](phase-3-preparation.md#step-31-bios-configuration). VT-d is only needed for device passthrough; with ZFS on the host there is no HBA passthrough, so it is optional here.
 - **Expansion.** A free PCIe slot for the HBA. Check whether the slot is low-profile only.
-- **RAM.** Count idle use plus ZFS cache plus every VM and service you will run together. Decision for this build: **stay at 16 GB and upgrade only when a need appears** (for example when the Home Assistant OS VM and heavier services run together). The Home Assistant docs list 2 GB RAM, 2 vCPU and 32 GB disk as the VM minimum (audit fact-check, 2026-10-11).
+- **RAM.** Count idle use plus ZFS cache plus every VM and service you will run together. Decision for this build: **upgrade to 32 GB** (owner decision 2026-12-20, replacing "stay at 16 GB until a need appears"). The need: Immich recommends 8 GB ("Minimum 6GB, recommended 8GB" — [Immich — Requirements](https://docs.immich.app/install/requirements)) and a Jellyfin media server is planned. The EliteDesk 800 G4 SFF takes up to 64 GB in 4 slots (4 × 16 GB, per an HP-branded datasheet and HP Community; HP's QuickSpecs not opened). The budget is in [design doc §3](homelab-setup-guide.md#ram-situation-no-nas-vm). The Home Assistant docs list 2 GB RAM, 2 vCPU and 32 GB disk as the VM minimum (audit fact-check, 2026-10-11).
 - **Disk.** One NVMe for the OS and guests. Data goes on the ZFS pool, not the NVMe.
 - **Power supply.** Check headroom for the drives you add; see Step 1.4.
 
@@ -101,11 +130,13 @@ Choose by role. What matters for each:
 - Power: a **250 W** supply (80 PLUS Platinum).
 - Storage: two 3.5" bays, one 2.5" bay, three SATA 3.0 ports; two M.2 2280 slots and one M.2 2230 slot (for WLAN).
 - CPU: Intel Core i5-8500 (6 cores / 6 threads, 3.0 GHz) supports AES-NI and VT-d; **no ECC**.
-- Memory: two UDIMM slots; 16 GB DDR4-2666 fitted ([design doc §5](homelab-setup-guide.md#5-your-hardware-hp-elitedesk-800-g4-sff)).
+- Memory: four UDIMM slots, 64 GB maximum; 16 GB fitted as 2 × 8 GB (DIMM2 and DIMM4) running at 2400 MT/s, DIMM1 and DIMM3 empty (`dmidecode -t memory` on the host, 2026-12-20; [design doc §5](homelab-setup-guide.md#5-your-hardware-hp-elitedesk-800-g4-sff)).
 
 ---
 
 ### Step 1.4: Storage (HBA and Drives)
+
+> 💬 **In plain words:** Pick the storage: drives built to run day and night, plus a plain connector card that hands them straight to the system without hiding anything.
 
 **Decisions for this build**
 - **ZFS runs on the Proxmox host**, with Samba/NFS configured on the host (or in an LXC with a bind mount — unverified). There is **no TrueNAS VM** and **no HBA passthrough**.
@@ -132,12 +163,14 @@ Choose by role. What matters for each:
 
 ### Step 1.5: Your Actual Build
 
+> 💬 **In plain words:** Write down exactly what was bought and why, so you (or a friend) can repeat or repair it later.
+
 | Role | Part | Notes |
 |---|---|---|
 | **Router box** | Fujitsu Futro S940 | Intel Pentium Silver J5005 @ 1.50 GHz (4 cores / 4 threads), 4 GB RAM, 128 GB SSD — owner-reported |
 | **Router NICs** | HPE 366FLR, 4× RJ45 Intel I350 (`igb0`–`igb3`), fitted through a FlexibleLOM→PCIe adapter bracket | Onboard Realtek RTL8111G (`re0`) left unused — source: [Phase 2 Step 2.3](phase-2-opnsense-installation.md#step-23-assign-interfaces-wan--lan) |
 | **Server** | HP EliteDesk 800 G4 SFF, Intel Core i5-8500 | Facts in Step 1.3 |
-| **Server RAM** | 16 GB DDR4-2666 UDIMM | Staying at 16 GB until a need appears |
+| **Server RAM** | 16 GB DDR4 UDIMM (2 × 8 GB at 2400 MT/s, 2 slots free) | Upgrade to 32 GB planned (2026-12-20) |
 | **Server OS disk** | 500 GB NVMe | Owner-reported |
 | **HBA** | LSI SAS2008-based card (`lspci`: Broadcom / LSI SAS2008 Fusion-MPT SAS-2 [Falcon], `1000:0072`, rev 03). Purchase listing: "LSI SAS2008 6Gbps SAS HBA 9220-8i P20 IT Mode", 8 internal ports on two SFF-8087 connectors, PCIe 2.0 x8 | **IT mode is the seller's claim, not verified** (see Step 1.4). The listing photo shows a full-height bracket; this server takes low-profile cards only — the fitted bracket is **to be confirmed** by the owner |
 | **HBA cable** | Mini-SAS SFF-8087 → 2 × SFF-8482 breakout, 40 cm, used (per the purchase listing; the listing text is inconsistent, e.g. it also says "8084") | Used together with the HBA above (owner). Whether the cable carries drive power: **TBD** |
@@ -152,7 +185,9 @@ Choose by role. What matters for each:
 
 ### Step 1.6: Verify Hardware on Arrival
 
-Do these read-only checks before you trust any part. (BIOS-level checks for the server remain in [Phase 3 Step 3.5](phase-3-preparation.md#step-35-hardware-verification-checklist).)
+> 💬 **In plain words:** Check the delivery before you trust it. For used drives this is like reading a used car's mileage and service book.
+
+Do these read-only checks before you trust any part. (BIOS-level checks for the server remain in [Phase 3 Step 3.4](phase-3-preparation.md#step-34-hardware-verification-checklist).)
 
 **Router box** (after installing OPNsense in Phase 2):
 - All four Intel ports appear as `igb0`–`igb3`, and the Realtek port as `re0`.
@@ -229,7 +264,7 @@ See: [phase-2-opnsense-installation.md](phase-2-opnsense-installation.md)
 
 ---
 
-*Last updated: 2026-10-19*
+*Last updated: 2026-12-18*
 
 ---
 
@@ -243,3 +278,7 @@ See: [phase-2-opnsense-installation.md](phase-2-opnsense-installation.md)
 | 2026-10-19 | Recorded `sg_readcap -l` results: both drives are not protection-formatted (`prot_en=0`) with 512-byte logical and physical blocks. |
 | 2026-10-19 | Step 1.4 now links the host-side ZFS runbook (design doc §14) and states which gate is still open. |
 | 2026-10-19 | Corrected the ZFS ARC default (10% limit only if the installer wrote it; ZFS's own default is about 50–62.5% of RAM). |
+| 2026-12-18 | Links to Phase 3 updated after its steps were renumbered (BIOS is now Step 3.1, the hardware checklist Step 3.4). |
+| 2026-12-20 | RAM decision changed to 32 GB (Immich's recommended 8 GB for CT101 plus a planned Jellyfin LXC); added the model's 64 GB / 4-slot maximum with sources. |
+| 2026-12-20 | Server RAM corrected from the host's `dmidecode` output: four slots (not two), 64 GB maximum, 2 × 8 GB fitted at 2400 MT/s (not DDR4-2666); the decision column shows the planned 32 GB upgrade. |
+| 2026-12-20 | Added "The Story in Plain Words" (an everyday analogy for this phase, with a story-to-real-thing table) and an "In plain words" line under every step, for readers without an IT background. No technical content changed. |
