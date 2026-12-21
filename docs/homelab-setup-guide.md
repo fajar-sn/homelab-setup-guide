@@ -1418,13 +1418,13 @@ Post-install:
 
 ## 13. Full Roadmap
 
-> **Phase 2 (router setup) lives in its own doc:** `docs/phase-2-opnsense-installation.md` covers OPNsense
+> **Phase 2 (router setup) lives in its own doc:** `docs/phase-2-opnsense-installation/` covers OPNsense
 > installation, interface assignment, LAN/OPT1/OPT2 + Kea DHCP, Unbound DNSBL ad-blocking, and — as of this
 > writing — Tailscale-on-OPNsense (subnet router), family invites, and ad-blocking extended to Tailscale
 > clients, all as optional early steps. The phases below assume OPNsense is already installed and reachable
 > at `192.168.5.1`.
 >
-> **Phase 1 (hardware selection) also lives in its own doc:** `docs/phase-1-hardware-selection.md` (draft skeleton).
+> **Phase 1 (hardware selection) also lives in its own doc:** `docs/phase-1-hardware-selection/` (draft skeleton).
 > That is why the roadmap below starts at Phase 3.
 
 ### Phase 3 — Preparation (Day 1)
@@ -1544,11 +1544,11 @@ Post-install:
 [ ] Open the shares from each device's file manager over Tailscale; FileBrowser Quantum only if wanted
 [ ] Host-side restic → B2 from ZFS snapshots; restore test per device
 ```
-See docs/phase-7-storage-device-backup.md.
+See docs/phase-7-storage-device-backup/.
 
 ### Phase 8 — Remote Access (Day 4–5)
 ```
-[x] Install Tailscale on OPNsense           — done in Phase 2, see docs/phase-2-opnsense-installation.md Step 2.7
+[x] Install Tailscale on OPNsense           — done in Phase 2, see docs/phase-2-opnsense-installation/ Step 2.7
 [x] Enable subnet routing (192.168.5.0/24, 192.168.6.0/24)  — done in Phase 2, Step 2.7.6 (Advertised Routes)
 [x] Invite wife's Tailscale account          — done in Phase 2, Step 2.7.8 (nothing to reach yet at that point, but the account/device mechanics were already set up)
 [x] Configure global DNS + ad-blocking over Tailscale — done in Phase 2, Step 2.7.9 (Unbound/DNSBL applies to Tailscale clients since Phase 2, not just the home LAN)
@@ -1703,7 +1703,7 @@ See docs/phase-7-storage-device-backup.md.
 
 ## 14. HDD Migration Plan
 
-> **Status (2026-10-19):** the two used SAS drives and the HBA are installed (see [Phase 1 Step 1.5](phase-1-hardware-selection.md#step-15-your-actual-build)). **No pool exists yet and nothing below has been run.** ZFS runs on the **Proxmox host** — there is no TrueNAS VM and no HBA passthrough. Anything marked ⚠️ **DESTRUCTIVE** erases data and comes only after the pre-flight and burn-in sections.
+> **Status (2026-10-19):** the two used SAS drives and the HBA are installed (see [Phase 1 Step 1.5](phase-1-hardware-selection/05-actual-build.md#step-15-your-actual-build)). **No pool exists yet and nothing below has been run.** ZFS runs on the **Proxmox host** — there is no TrueNAS VM and no HBA passthrough. Anything marked ⚠️ **DESTRUCTIVE** erases data and comes only after the pre-flight and burn-in sections.
 >
 > **Sources** used for this section: OpenZFS man pages `zpoolprops(7)`, `zpool-create(8)`, `zfsprops(7)`, `zed(8)`, `zpool-scrub(8)`, `zpool-replace(8)`; the [Proxmox ZFS on Linux wiki](https://pve.proxmox.com/wiki/ZFS_on_Linux); `smartd.conf(5)`; `sg_format(8)` and `sg_sanitize(8)` (sg3_utils); `exports(5)`; the [Proxmox Linux Container wiki](https://pve.proxmox.com/wiki/Linux_Container) (bind mounts). Where a flag or value was not on those pages, the text says **not confirmed**.
 
@@ -1875,7 +1875,7 @@ zfs list -r tank
 - **Container side — Vaultwarden (an SQLite database): use a bind mount, not NFS.** `pct set 101 -mp0 /tank/vaultwarden,mp=/opt/vaultwarden/vw-data` ([Proxmox Linux Container wiki](https://pve.proxmox.com/wiki/Linux_Container)). The mount point must be `/opt/vaultwarden/vw-data`: Phase 6 keeps the data there and the backup script reads that path, so a different path would leave the script backing up a stale copy. The wiki warns of permission problems from user mapping in unprivileged containers (check ownership after mounting), no ACLs, and that bind-mount contents are **not included in `vzdump` backups** — they need their own backup (restic). SQLite on NFS is a locking and corruption risk (general knowledge — sqlite.org "How To Corrupt An SQLite Database File"; not re-read this session), which is why the vault does not use the NFS export.
 - **Container side — Immich photo library (files, not a database): NFS.** Mount with `192.168.6.10:/tank/immich /opt/immich/library nfs defaults,_netdev 0 0`. Whether an **unprivileged** LXC may mount NFS is **not confirmed**; the bind-mount form above works for this dataset too. The Immich database stays on local disk (`/opt/immich/postgres`).
 
-**Samba — on the host** (FUTO also serves Samba from the host OS). The full setup — per-person Time Machine and File History shares, a read-only view of the Syncthing data, the `archive` share, and the reasons for each parameter — is in [Phase 7 Step 7.3](phase-7-storage-device-backup.md#step-73-samba-shares-on-the-host). Never expose SMB (port 445) to the internet; reach it remotely only through Tailscale.
+**Samba — on the host** (FUTO also serves Samba from the host OS). The full setup — per-person Time Machine and File History shares, a read-only view of the Syncthing data, the `archive` share, and the reasons for each parameter — is in [Phase 7 Step 7.3](phase-7-storage-device-backup/03-samba-shares-host.md#step-73-samba-shares-on-the-host). Never expose SMB (port 445) to the internet; reach it remotely only through Tailscale.
 
 ---
 
@@ -1950,7 +1950,7 @@ Prometheus   → tank/prometheus      (Phase 10)
 
 Wait 24 hours with everything stable before deleting the old copies on the NVMe. Once the mirror exists, the NVMe-only retention limits can be raised (Prometheus to 365 days, Jenkins to the last 30 builds) — decide the numbers when you get there.
 
-**Snapshots — decided 2026-12-21: sanoid.** Set up in [Phase 7 Step 7.2](phase-7-storage-device-backup.md#step-72-automatic-snapshots-with-sanoid) (Debian 13 package 2.2.0-2, a systemd timer every 15 minutes, keep rules per dataset). Manual snapshots still work for one-off moments, such as before a risky change: `zfs snapshot tank/vaultwarden@$(date +%F)` and `zfs list -t snapshot`.
+**Snapshots — decided 2026-12-21: sanoid.** Set up in [Phase 7 Step 7.2](phase-7-storage-device-backup/02-automatic-snapshots-sanoid.md#step-72-automatic-snapshots-with-sanoid) (Debian 13 package 2.2.0-2, a systemd timer every 15 minutes, keep rules per dataset). Manual snapshots still work for one-off moments, such as before a risky change: `zfs snapshot tank/vaultwarden@$(date +%F)` and `zfs list -t snapshot`.
 
 **Home Assistant:** the HAOS VM steps that used to sit in this section are in [§12 IoT VLAN & Home Automation](#12-iot-vlan--home-automation).
 
@@ -2025,13 +2025,13 @@ A mirror uses the second drive entirely for redundancy, not extra space.
 
 ### Priority 3 (Already bought): Data drives
 
-> Two used 4 TB SAS drives are installed (see [Phase 1 Step 1.5](phase-1-hardware-selection.md#step-15-your-actual-build)). Nothing to buy. For a replacement later: same capacity or larger, CMR (not shingled), rated for 24/7 use — run the pre-flight in [§14.1](#141-pre-flight-read-only) on it first.
+> Two used 4 TB SAS drives are installed (see [Phase 1 Step 1.5](phase-1-hardware-selection/05-actual-build.md#step-15-your-actual-build)). Nothing to buy. For a replacement later: same capacity or larger, CMR (not shingled), rated for 24/7 use — run the pre-flight in [§14.1](#141-pre-flight-read-only) on it first.
 
 ---
 
 ### Priority 4 (Already bought): HBA and cable
 
-> An LSI SAS2008 HBA and an SFF-8087 → 2 x SFF-8482 breakout cable are installed (see [Phase 1 Step 1.5](phase-1-hardware-selection.md#step-15-your-actual-build)). No PCIe SATA card or external enclosure is needed.
+> An LSI SAS2008 HBA and an SFF-8087 → 2 x SFF-8482 breakout cable are installed (see [Phase 1 Step 1.5](phase-1-hardware-selection/05-actual-build.md#step-15-your-actual-build)). No PCIe SATA card or external enclosure is needed.
 
 ---
 
@@ -2157,3 +2157,4 @@ VPS:            Hetzner Singapore (~€3.29/month) — Phase 13
 | 2026-12-21 | A new Phase 7 — Storage & Device Backup is inserted; Remote Access becomes Phase 8 and the planned phases 8–12 become 9–13 (roadmap, tables and diagrams renumbered; past changelog rows keep the old numbers). §14.5's Samba paragraph now points to Phase 7 Step 7.3; §14.10's snapshot open item is closed (sanoid, Phase 7 Step 7.2); §3 notes the optional FileBrowser Quantum and the host-side sanoid/Samba; the roadmap gets a Phase 7 block, and "Install Tailscale on your own devices" is marked done in Phase 2. |
 | 2026-12-21 | Obsidian gets a browser copy (owner decision): the LinuxServer `obsidian` image on CT101, on the Syncthing vault, LAN/Tailscale only (Phase 6 Step 6.10). Updated the services and decision tables, the notes-stack RAM comparison and diagram, the RAM-budget notes (RAM not published or measured), the Phase 6 roadmap checklist and DNS list, and the budget summary; the Traefik-routes pointer is now Phase 6 Step 6.11. |
 | 2026-12-21 | Example pins bumped to the latest releases: Traefik v3.8.3, Vaultwarden 1.38.0, Syncthing v2.2.0-ls241. |
+| 2026-12-21 | Phase docs moved into folders (`docs/phase-N-<slug>/README.md` plus one file per step); links and path mentions updated. |

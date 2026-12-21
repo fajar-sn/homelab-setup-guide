@@ -74,7 +74,7 @@ Traefik reads its route file (/opt/traefik/config/vault.yml) → forwards to CT1
 | Container | ID | IP | RAM | Disk | Purpose |
 |---|---|---|---|---|---|
 | Network Services | CT100 | 192.168.6.100 | 1 GB | 20 GB | Traefik (Docker) |
-| Core Services | CT101 | 192.168.6.101 | 8 GB (4 GB until the RAM upgrade) | 50 GB with HDDs / 130 GB without | Docker workloads (all user-facing services); disk depends on where the Immich library lives ([Phase 6 Step 6.5.0](docs/phase-6-core-services.md#650-choose-your-storage-path-hdd-or-no-hdd)) |
+| Core Services | CT101 | 192.168.6.101 | 8 GB (4 GB until the RAM upgrade) | 50 GB with HDDs / 130 GB without | Docker workloads (all user-facing services); disk depends on where the Immich library lives ([Phase 6 Step 6.5.0](docs/phase-6-core-services/05-immich.md#650-choose-your-storage-path-hdd-or-no-hdd)) |
 | Dev & CI/CD *(planned)* | CT102 | 192.168.6.102 | TBD | TBD | Jenkins, SonarQube, GitHub Actions runner (Phase 9) |
 | Staging *(planned)* | CT103 | 192.168.6.103 | TBD | TBD | Staging builds of your own apps; the only container with a public URL (Cloudflare Tunnel) |
 | AI Stack *(planned)* | CT104 | 192.168.6.104 | TBD | TBD | Open WebUI, 9Router, Hermes Agent, Open Design |
@@ -156,14 +156,14 @@ Planned sizes are TBD: measure RAM use after each one is deployed. The host has 
 
 | Phase | Description | Guide | Status |
 |---|---|---|---|
-| **Phase 1** | Hardware Selection — how to choose the router box, server and storage (general criteria), plus the actual build and why it was chosen | [phase-1-hardware-selection.md](docs/phase-1-hardware-selection.md) | 🚧 Draft (some facts TBD) |
-| **Phase 2** | OPNsense Installation — router/firewall setup, the first install step once the hardware is on hand; Tailscale remote access (required: subnet router + the app on your own devices) + optional family invites + ad-blocking extended to Tailscale clients; domain DNS → Cloudflare; optional Let's Encrypt certificate for the web UI | [phase-2-opnsense-installation.md](docs/phase-2-opnsense-installation.md) | ✅ Written |
-| **Phase 3** | Preparation — BIOS VT-x, download ISO, flash USB, hardware checks | [phase-3-preparation.md](docs/phase-3-preparation.md) | ✅ Written |
-| **Phase 4** | Proxmox Installation — install, network bridge, updates, storage, optional Let's Encrypt certificate for the web UI | [phase-4-proxmox-installation.md](docs/phase-4-proxmox-installation.md) | ✅ Written |
-| **Phase 5** | Network Services — LXC containers (Debian 13), OPNsense split-DNS, Traefik (Docker) | [phase-5-network-services.md](docs/phase-5-network-services.md) | ✅ Written |
-| **Phase 6** | Core Services — Docker, Portainer, Vaultwarden, Immich, Stirling-PDF, Uptime Kuma, Syncthing, Memos, Obsidian (web UI) | [phase-6-core-services.md](docs/phase-6-core-services.md) | ✅ Written |
-| **Phase 7** | Storage & Device Backup — sanoid snapshots, per-person Samba shares, Time Machine (Mac), File History (Windows), Syncthing with server-side versioning (Linux laptop, Android), file access over Tailscale, optional FileBrowser Quantum, host-side restic → B2 | [phase-7-storage-device-backup.md](docs/phase-7-storage-device-backup.md) | 🚧 Draft (not yet run end-to-end) |
-| **Phase 8** | Remote Access — testing your services and family access from outside the home, and the access rules (ACLs) (subnet router, the app on your devices, family invites, and DNS/ad-blocking over Tailscale all set up in Phase 2) | [phase-8-remote-access.md](docs/phase-8-remote-access.md) | ✅ Written |
+| **Phase 1** | Hardware Selection — how to choose the router box, server and storage (general criteria), plus the actual build and why it was chosen | [phase-1-hardware-selection/](docs/phase-1-hardware-selection/README.md) | 🚧 Draft (some facts TBD) |
+| **Phase 2** | OPNsense Installation — router/firewall setup, the first install step once the hardware is on hand; Tailscale remote access (required: subnet router + the app on your own devices) + optional family invites + ad-blocking extended to Tailscale clients; domain DNS → Cloudflare; optional Let's Encrypt certificate for the web UI | [phase-2-opnsense-installation/](docs/phase-2-opnsense-installation/README.md) | ✅ Written |
+| **Phase 3** | Preparation — BIOS VT-x, download ISO, flash USB, hardware checks | [phase-3-preparation/](docs/phase-3-preparation/README.md) | ✅ Written |
+| **Phase 4** | Proxmox Installation — install, network bridge, updates, storage, optional Let's Encrypt certificate for the web UI | [phase-4-proxmox-installation/](docs/phase-4-proxmox-installation/README.md) | ✅ Written |
+| **Phase 5** | Network Services — LXC containers (Debian 13), OPNsense split-DNS, Traefik (Docker) | [phase-5-network-services/](docs/phase-5-network-services/README.md) | ✅ Written |
+| **Phase 6** | Core Services — Docker, Portainer, Vaultwarden, Immich, Stirling-PDF, Uptime Kuma, Syncthing, Memos, Obsidian (web UI) | [phase-6-core-services/](docs/phase-6-core-services/README.md) | ✅ Written |
+| **Phase 7** | Storage & Device Backup — sanoid snapshots, per-person Samba shares, Time Machine (Mac), File History (Windows), Syncthing with server-side versioning (Linux laptop, Android), file access over Tailscale, optional FileBrowser Quantum, host-side restic → B2 | [phase-7-storage-device-backup/](docs/phase-7-storage-device-backup/README.md) | 🚧 Draft (not yet run end-to-end) |
+| **Phase 8** | Remote Access — testing your services and family access from outside the home, and the access rules (ACLs) (subnet router, the app on your devices, family invites, and DNS/ad-blocking over Tailscale all set up in Phase 2) | [phase-8-remote-access/](docs/phase-8-remote-access/README.md) | ✅ Written |
 | **Phase 9** | Dev & CI/CD — Jenkins, SonarQube, GitHub webhooks, Terraform, Ansible (CT102); staging LXC for your own apps with a public Cloudflare Tunnel (CT103) | *(not yet written)* | 🔲 Planned |
 | **Phase 10** | Monitoring — Prometheus, Grafana, node_exporter, cAdvisor, Telegram alerts | *(not yet written)* | 🔲 Planned |
 | **Phase 11** | Hardening — 2FA everywhere, SSH key-only, DNSSEC, B2 restore drill | *(not yet written)* | 🔲 Planned |
@@ -283,7 +283,7 @@ ssh-copy-id root@192.168.6.101
 
 > `ssh-copy-id` appends your public key to `~/.ssh/authorized_keys` on the remote host — it does not overwrite existing keys. All previously authorized devices remain working.
 >
-> If password authentication has already been disabled on the server (hardened setup), you will need to append the key manually from a device that already has access — see [Step 5.2.5 in Phase 5](docs/phase-5-network-services.md#525-add-keys-for-additional-devices).
+> If password authentication has already been disabled on the server (hardened setup), you will need to append the key manually from a device that already has access — see [Step 5.2.5 in Phase 5](docs/phase-5-network-services/02-add-ssh-key-proxmox.md#525-add-keys-for-additional-devices).
 
 #### Option B — Reuse your existing key from another device
 
@@ -366,13 +366,13 @@ docker ps
 
 ### 3. Verify Tailscale is active on OPNsense
 
-Tailscale runs on OPNsense (the `os-tailscale` plugin), not on the Proxmox host — see [Phase 2 Step 2.7](docs/phase-2-opnsense-installation.md#step-27-remote-access-via-tailscale-opnsense-subnet-router).
+Tailscale runs on OPNsense (the `os-tailscale` plugin), not on the Proxmox host — see [Phase 2 Step 2.7](docs/phase-2-opnsense-installation/07-remote-access-tailscale.md#step-27-remote-access-via-tailscale-opnsense-subnet-router).
 
 OPNsense web GUI → **VPN → Tailscale → Status → General** → `BackendState` should read `Running`.
 
 If it shows `NeedsLogin` or `Stopped`:
 1. **VPN → Tailscale → Settings** → confirm **Enabled** is still checked → **Apply**
-2. If `BackendState` still isn't `Running`, re-authenticate — see [Phase 2 Step 2.7.2](docs/phase-2-opnsense-installation.md#272-authenticate)
+2. If `BackendState` still isn't `Running`, re-authenticate — see [Phase 2 Step 2.7.2](docs/phase-2-opnsense-installation/07-remote-access-tailscale.md#272-authenticate)
 
 Then re-check that the subnet route is still advertised: **VPN → Tailscale → Settings → Advertised Routes** should list `192.168.5.0/24` and `192.168.6.0/24`. If one is missing, re-add it and re-approve it in **https://login.tailscale.com/admin/machines** (find the OPNsense node → route settings).
 
@@ -467,7 +467,7 @@ For the full roadmap checklist, see [docs/homelab-setup-guide.md § Full Roadmap
 
 ### HDD Migration Plan
 
-The two used SAS drives and the HBA are installed (see [Phase 1 Step 1.5](docs/phase-1-hardware-selection.md#step-15-your-actual-build)). The pool is **one ZFS 2-way mirror created on the Proxmox host** — no TrueNAS VM, no HBA passthrough, no encryption (a drive-retirement wipe procedure replaces it). Full runbook: [docs/homelab-setup-guide.md § HDD Migration Plan](docs/homelab-setup-guide.md#14-hdd-migration-plan).
+The two used SAS drives and the HBA are installed (see [Phase 1 Step 1.5](docs/phase-1-hardware-selection/05-actual-build.md#step-15-your-actual-build)). The pool is **one ZFS 2-way mirror created on the Proxmox host** — no TrueNAS VM, no HBA passthrough, no encryption (a drive-retirement wipe procedure replaces it). Full runbook: [docs/homelab-setup-guide.md § HDD Migration Plan](docs/homelab-setup-guide.md#14-hdd-migration-plan).
 
 **What is blocked until the pool exists:**
 - Full Immich photo library import (new photos only for now)
@@ -533,7 +533,7 @@ Plan: [§17 of the FUTO audit](docs/plans/2026-10-11-12-42-plan-futo-audit-and-f
 
 ### Client-Device Backup (Samba + restic on the host)
 
-**Now written as [Phase 7 — Storage & Device Backup](docs/phase-7-storage-device-backup.md)** (draft, not yet run end-to-end). Decisions and the options that were rejected: [docs/plans/2026-11-02-19-08-plan-client-device-backup.md](docs/plans/2026-11-02-19-08-plan-client-device-backup.md) §9. Still blocked on the ZFS pool existing.
+**Now written as [Phase 7 — Storage & Device Backup](docs/phase-7-storage-device-backup/README.md)** (draft, not yet run end-to-end). Decisions and the options that were rejected: [docs/plans/2026-11-02-19-08-plan-client-device-backup.md](docs/plans/2026-11-02-19-08-plan-client-device-backup.md) §9. Still blocked on the ZFS pool existing.
 
 ---
 
@@ -603,3 +603,4 @@ Each row: the topic, what FUTO does, what this guide does instead, and why. The 
 | 2026-12-21 | New **Phase 7 — Storage & Device Backup** (draft) inserted; Remote Access becomes **Phase 8** and the planned phases 8–12 become **9–13** (phase table, architecture diagram, container table, planned technologies and Planned Additions renumbered; past changelog rows keep their old numbers). Phase 2's Tailscale step is now required, so the Phase 2 row no longer calls it optional. sanoid and Samba moved from "Planned" into the Backup & Storage table; the Client-Device Backup section now links to Phase 7. Deviations from FUTO: rows for automatic snapshots, laptop/desktop backup and the optional web file access. |
 | 2026-12-21 | Obsidian in the browser (new Phase 6 Step 6.10; Phase 6 steps after it renumbered to 6.11–6.14): added to the architecture diagram, tech stack, Phase 6 row, dashboard URLs, restart container list, service address table and `.env` files; the `vzdump` row now points to Phase 6 Step 6.13. Deviations from FUTO: new "Notes" row (FUTO uses Nextcloud Notes). |
 | 2026-12-21 | Request-flow diagram: Traefik reads a per-service route file (`/opt/traefik/config/vault.yml`) instead of one `services.yml`. |
+| 2026-12-21 | Phase docs are now folders: each `docs/phase-N-<slug>/` has a README (overview, checklist, troubleshooting, changelog) and one file per step; the phase table and all links point there. |

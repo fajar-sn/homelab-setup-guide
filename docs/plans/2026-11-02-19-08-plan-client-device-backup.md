@@ -2,7 +2,7 @@
 
 **Date:** November 2, 2026
 **Updated:** December 21, 2026 — owner decisions and verified facts added in §9 (scope widened to sync, backup and remote access, plus a Linux laptop).
-**Status:** Decisions C1–C5 made (§9.1, all approved by the owner 2026-12-21). **Written into the guide on 2026-12-21** as the new [Phase 7 — Storage & Device Backup](../phase-7-storage-device-backup.md) (draft); Phase 2 Step 2.7 (Tailscale) made required. Nothing has been run on the hardware yet.
+**Status:** Decisions C1–C5 made (§9.1, all approved by the owner 2026-12-21). **Written into the guide on 2026-12-21** as the new [Phase 7 — Storage & Device Backup](../phase-7-storage-device-backup/README.md) (draft); Phase 2 Step 2.7 (Tailscale) made required. Nothing has been run on the hardware yet.
 > **Numbering:** this plan was written before the 2026-12-21 renumbering — its "Phase 7" means Remote Access, now Phase 8.
 
 > **Numbering:** new phase numbers (Phase 6 = Core Services, design doc §14 = HDD/ZFS runbook).
