@@ -1,7 +1,7 @@
 # Homelab Setup Guide — Phase 6
 ## Core Services
 
-**Target:** Deploy all personal services in CT101 via Docker — Portainer, Vaultwarden, Immich, Stirling-PDF, Uptime Kuma, Syncthing, Memos
+**Target:** Deploy all personal services in CT101 via Docker — Portainer, Vaultwarden, Immich, Stirling-PDF, Uptime Kuma, Syncthing, Memos, Obsidian (web UI)
 **Timeframe:** Day 2–3 (4–6 hours)
 **Prerequisite:** [Phase 5 — Network Services](phase-5-network-services.md) complete (CT101 running, Traefik ready at 192.168.6.100:443)
 **Outcome:** All personal services accessible via `*.yourdomain.com` internal HTTPS URLs through Traefik
@@ -22,12 +22,13 @@
 8. [Set Up Uptime Kuma](#step-67-set-up-uptime-kuma-monitoring)
 9. [Set Up Syncthing](#step-68-set-up-syncthing-file-sync)
 10. [Set Up Memos](#step-69-set-up-memos-quick-notes)
-11. [Configure Traefik Routes](#step-610-configure-traefik-routes)
-12. [Test DNS & Access Services](#step-611-test-dns--access-services)
-13. [Backup Strategy](#step-612-backup-strategy)
-14. [Updating the Services](#step-613-updating-the-services)
-15. [Testing & Verification Checklist](#testing--verification-checklist)
-16. [Troubleshooting](#troubleshooting)
+11. [Set Up Obsidian in the Browser](#step-610-set-up-obsidian-in-the-browser-notes-web-ui)
+12. [Check All Traefik Routes](#step-611-check-all-traefik-routes)
+13. [Test DNS & Access Services](#step-612-test-dns--access-services)
+14. [Backup Strategy](#step-613-backup-strategy)
+15. [Updating the Services](#step-614-updating-the-services)
+16. [Testing & Verification Checklist](#testing--verification-checklist)
+17. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -49,6 +50,7 @@ The shops you move in:
 - A **night watchman** (*Uptime Kuma*) who keeps checking every door and warns you when one gets stuck, or when the storeroom is getting full.
 - A **courier** (*Syncthing*) who keeps the same folder on your phone and on the server matching.
 - A **notice board for sticky notes** (*Memos*).
+- A **spare desk with your notebook on it** (*Obsidian in the browser*): the courier keeps the same notebook here as on your phone and laptop, so you can write in it from any computer in the house. The desk has a lock, and it is never put out on the street.
 
 For each new shop you **tell the receptionist which room it is in** (a *Traefik route*), so visitors can find it by name. Then you write down **how each shop is backed up**, and how to **update** it. Every box has an exact model number (a *pinned version*), so nothing changes by surprise. You decide when to upgrade.
 
@@ -61,7 +63,8 @@ For each new shop you **tell the receptionist which room it is in** (a *Traefik 
 | Photo album / PDF toolbox / sticky notes | Immich / Stirling-PDF / Memos |
 | Night watchman | Uptime Kuma |
 | Courier | Syncthing |
-| Telling the receptionist the room | Traefik route in `services.yml` |
+| Spare desk with your notebook | Obsidian desktop app streamed to a browser (LinuxServer image), on the Syncthing vault folder |
+| Telling the receptionist the room | Traefik route file in `/opt/traefik/config/` |
 | Exact model number | Pinned image tag |
 
 ### Services Being Deployed
@@ -75,6 +78,7 @@ For each new shop you **tell the receptionist which room it is in** (a *Traefik 
 | **Uptime Kuma** | Docker | 3001 (internal) | CT101 | Service uptime monitoring |
 | **Syncthing** | Docker | 8384 (internal) | CT101 | File sync — phone/devices to server |
 | **Memos** | Docker | 5230 (internal) | CT101 | Quick notes (Google Keep replacement) |
+| **Obsidian (web UI)** | Docker | 3000 (internal) | CT101 | The Obsidian app in a browser, on the Syncthing vault |
 
 ### URL Access Map (After Phase 6)
 
@@ -87,6 +91,7 @@ For each new shop you **tell the receptionist which room it is in** (a *Traefik 
 | `https://portainer.yourdomain.com` | Portainer | CT101:9000 → Traefik |
 | `https://syncthing.yourdomain.com` | Syncthing | CT101:8384 → Traefik |
 | `https://memos.yourdomain.com` | Memos | CT101:5230 → Traefik |
+| `https://obsidian.yourdomain.com` | Obsidian (web UI) | CT101:3000 → Traefik |
 
 > **All `*.yourdomain.com` URLs route through Traefik at 192.168.6.100 — not directly to CT101. OPNsense resolves them internally via split-DNS. All routes are HTTPS with auto-renewed Let's Encrypt certs via Cloudflare DNS challenge.**
 
@@ -174,8 +179,8 @@ cd /opt/portainer
 cat > docker-compose.yml << 'EOF'
 services:
   portainer:
-    # Pinned. Latest release when written: 2.45.2 (checked 2026-10-19, github.com/portainer/portainer/releases)
-    image: portainer/portainer-ce:2.45.2
+    # Pinned. Latest release when written: 2.45.6 (checked 2026-12-21, Portainer's in-app update notice; github.com/portainer/portainer/releases)
+    image: portainer/portainer-ce:2.45.6
     container_name: portainer
     restart: always
     ports:
@@ -205,11 +210,42 @@ http://192.168.6.101:9000
 ```
 
 **First-time setup:**
-1. Set admin username + password (min 12 chars)
-2. Choose **Get Started** (local Docker environment)
-3. You'll see all running containers on CT101 ✅
+1. Get the one-time **setup token** from the log. Portainer 2.43 / 2.39.4 and newer ask for it before they let anyone create the first admin, so nobody else on the network can claim the instance first ([Portainer FAQ](https://docs.portainer.io/faqs/installing/setup-token)):
+   ```bash
+   docker logs portainer 2>&1 | grep setup_token=
+   ```
+2. Set admin username + password (min 12 chars), paste the value after `setup_token=` into **Setup token**, click **Create user**. Do this within **5 minutes** of the container starting (same FAQ); if you miss it, see Troubleshooting.
+3. **Set up Edge Compute** screen → leave the toggle off → **Skip**. Edge Compute is for managing Docker hosts Portainer cannot reach directly (remote sites, behind NAT); CT101 is local, so you don't need it.
+4. Choose **Get Started** (local Docker environment)
+5. You'll see all running containers on CT101 ✅
 
-> **Route via Traefik:** Once Traefik is running, add the `portainer` route to `/opt/traefik/config/services.yml` on CT100 (covered in Step 6.10).
+#### 6.2.1: Route via Traefik (`portainer.yourdomain.com`)
+
+> 💬 **In plain words:** Tell the receptionist (Traefik) which room Portainer is in, so you can open it as `https://portainer.yourdomain.com`.
+
+1. **DNS:** OPNsense web UI (`https://router.yourdomain.com`) → **Services** → **Unbound DNS** → **Overrides** → add **Host** `portainer`, **Domain** `yourdomain.com`, **Type** `A`, **IP** `192.168.6.100` (Traefik on CT100, not CT101), **Description** `Portainer via Traefik` → **Save** → **Apply**.
+2. **Route:** on CT100, give the service its own file. Traefik loads every file in `/opt/traefik/config/` (`--providers.file.directory=/config`, Phase 5 Step 5.8.5) and reloads on save, so no restart is needed:
+```bash
+ssh root@192.168.6.100
+cat > /opt/traefik/config/portainer.yml << 'EOF'
+http:
+  routers:
+    portainer:
+      rule: "Host(`portainer.yourdomain.com`)"
+      entryPoints: [websecure]
+      tls:
+        certResolver: cloudflare
+      service: portainer-svc
+  services:
+    portainer-svc:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.6.101:9000"
+EOF
+sed -i 's/yourdomain\.com/example.net/g' /opt/traefik/config/portainer.yml   # put your real domain in place of example.net
+```
+3. **Check:** open `https://portainer.yourdomain.com` on your laptop → Portainer loads with a padlock ✅. The first load can take a little longer while Traefik gets the certificate. If it fails: `docker logs traefik 2>&1 | tail -20` on CT100, and see Troubleshooting → "502 Bad Gateway".
+4. **Applying changes:** you never need to restart Traefik for this file. It reloads on save; watch it with `docker logs -f traefik` (Ctrl+C to stop). A failed certificate is retried after a delay; to retry right away after a fix, run `cd /opt/traefik && docker compose up -d --force-recreate`. Only edits to `/opt/traefik/docker-compose.yml` or `.env` need that recreate (`docker restart` keeps the old `.env` values).
 
 ---
 
@@ -220,6 +256,8 @@ http://192.168.6.101:9000
 > **Goal:** Self-hosted password manager. Critical service — MUST be backed up to Backblaze B2.
 
 #### 6.3.1: Create Docker Compose for Vaultwarden
+
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
 
 ```bash
 mkdir -p /opt/vaultwarden
@@ -292,8 +330,8 @@ echo "vw-data/" >> .gitignore
 cat > docker-compose.yml << 'EOF'
 services:
   vaultwarden:
-    # Pinned. Latest release when written: 1.37.4 (checked 2026-10-19, github.com/dani-garcia/vaultwarden/releases)
-    image: vaultwarden/server:1.37.4
+    # Pinned. Latest release when written: 1.38.0 (checked 2026-12-21, github.com/dani-garcia/vaultwarden/releases)
+    image: vaultwarden/server:1.38.0
     container_name: vaultwarden
     restart: always
     ports:
@@ -322,6 +360,8 @@ EOF
 
 #### 6.3.2: Start Vaultwarden
 
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
+
 ```bash
 docker compose up -d
 ```
@@ -329,6 +369,8 @@ docker compose up -d
 Wait ~10 seconds for startup.
 
 #### 6.3.3: Verify Vaultwarden Running
+
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
 
 ```bash
 docker ps | grep vaultwarden
@@ -338,11 +380,43 @@ docker ps | grep vaultwarden
 
 > ⚠️ **Do NOT access Vaultwarden via `http://192.168.6.101:8080` directly.** Vaultwarden requires a secure context (HTTPS) for its Web Crypto API — opening it over plain HTTP will show the error *"You need to enable HTTPS!"* and the UI will not function.
 >
-> The correct URL is `https://vault.yourdomain.com` — this becomes available after Step 6.10 (Traefik routes). Continue to Step 6.3.4 for now and return to create your account once Traefik is configured.
+> The correct URL is `https://vault.yourdomain.com` — set it up in the next sub-step, 6.3.3b, before you create your account.
+
+#### 6.3.3b: Route via Traefik (`vault.yourdomain.com`)
+
+> 🖥️ **Run on:** 1 in the **OPNsense web UI**, 2 on **CT100 `network-svc`** shell (`ssh root@192.168.6.100`, prompt `root@network-svc`), 3 in **your laptop's browser**. When done, type `exit` to leave CT100 — the next sub-step runs on CT101 again.
+
+> 💬 **In plain words:** Tell the receptionist (Traefik) which room Vaultwarden is in, so you can open it as `https://vault.yourdomain.com`.
+
+1. **DNS:** OPNsense web UI (`https://router.yourdomain.com`) → **Services** → **Unbound DNS** → **Overrides** → add **Host** `vault`, **Domain** `yourdomain.com`, **Type** `A`, **IP** `192.168.6.100` (Traefik on CT100, not CT101), **Description** `Vaultwarden via Traefik` → **Save** → **Apply**.
+2. **Route:** on CT100, give the service its own file. Traefik loads every file in `/opt/traefik/config/` (`--providers.file.directory=/config`, Phase 5 Step 5.8.5) and reloads on save, so no restart is needed:
+```bash
+ssh root@192.168.6.100
+cat > /opt/traefik/config/vault.yml << 'EOF'
+http:
+  routers:
+    vault:
+      rule: "Host(`vault.yourdomain.com`)"
+      entryPoints: [websecure]
+      tls:
+        certResolver: cloudflare
+      service: vault-svc
+  services:
+    vault-svc:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.6.101:8080"
+EOF
+sed -i 's/yourdomain\.com/example.net/g' /opt/traefik/config/vault.yml   # put your real domain in place of example.net
+```
+3. **Check:** open `https://vault.yourdomain.com` on your laptop → Vaultwarden loads with a padlock ✅. The first load can take a little longer while Traefik gets the certificate. If it fails: `docker logs traefik 2>&1 | tail -20` on CT100, and see Troubleshooting → "502 Bad Gateway".
+4. **Applying changes:** you never need to restart Traefik for this file. It reloads on save; watch it with `docker logs -f traefik` (Ctrl+C to stop). A failed certificate is retried after a delay; to retry right away after a fix, run `cd /opt/traefik && docker compose up -d --force-recreate`. Only edits to `/opt/traefik/docker-compose.yml` or `.env` need that recreate (`docker restart` keeps the old `.env` values).
 
 #### 6.3.4: Create Your Account (First-Time Setup)
 
-> **Do this after Step 6.10 (Traefik routes).** Vaultwarden only works over HTTPS.
+> 🖥️ **Run on:** **your laptop's browser**; the admin-page commands in it run on **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
+
+> **Do this after Step 6.3.3b (Traefik route).** Vaultwarden only works over HTTPS.
 
 **Step 1 — Create account via the web UI:**
 
@@ -389,7 +463,37 @@ Enter the **admin password** you chose in Step 6.3.1 (not the argon2 hash — th
 - Master password: (your chosen password)
 - Admin panel: `https://vault.yourdomain.com/admin` + your admin password (not the hash)
 
+#### 6.3.4b: Move Your Homelab Passwords into Vaultwarden
+
+> 🖥️ **Run on:** **your laptop's browser** (`https://vault.yourdomain.com`) or the Bitwarden app/browser extension pointed at it.
+
+> 💬 **In plain words:** Now that the safe exists, put every key you made in the earlier phases into it, so they stop living on sticky notes and text files.
+
+For each row, click **New** → **Login** (or **Secure note** for tokens) → fill in the name, username, password and the **URI** (the address you log in at) → **Save**. Put them in a folder such as `Homelab` so they are easy to find.
+
+| Secret | Created in | Item type | URI / note |
+|---|---|---|---|
+| OPNsense `root` password | Phase 2 Step 2.2.3 | Login | `https://router.yourdomain.com` |
+| Cloudflare account login | Phase 2 | Login | `https://dash.cloudflare.com` |
+| Cloudflare API token `opnsense-acme-router` | Phase 2 Step 2.9.2 | Secure note | which zone and permissions it has |
+| Tailscale account (the login provider you signed in with) | Phase 2 Step 2.7 | Login | `https://login.tailscale.com` |
+| Proxmox `root` password | Phase 4 Step 4.2.5 | Login | `https://homelab.yourdomain.com` |
+| Cloudflare API token for Proxmox ACME | Phase 4 Step 4.9.1 | Secure note | — |
+| SSH key passphrase (only if you set one) | Phase 5 Step 5.1 | Secure note | the key's file name, e.g. `~/.ssh/id_ed25519` |
+| CT100 and CT101 `root` passwords | Phase 5 Steps 5.4 and 5.5 | Login (one each) | `ssh root@192.168.6.100` / `.101` |
+| Cloudflare API token for Traefik | Phase 5 Step 5.8.4 | Secure note | lives in `/opt/traefik/.env` on CT100 |
+| Portainer `admin` password | Phase 6 Step 6.2 | Login | `https://portainer.yourdomain.com` |
+| Vaultwarden admin-panel password (not the hash) | Phase 6 Step 6.3.1 | Login | `https://vault.yourdomain.com/admin` |
+
+**From here on, save each new login the moment you create it** — you will meet these later in this phase: Backblaze account and B2 application key (6.4.1, 6.4.3), restic password (6.4.5), Immich database password and your Immich account (6.5.1, 6.5.4), Uptime Kuma admin (6.7.3), Syncthing GUI password (6.8.4), Memos account (6.9.4) and the Obsidian web login (6.10.2).
+
+> ⚠️ **Some secrets must also live outside Vaultwarden.** If the server dies, Vaultwarden dies with it, and you need these to bring it back: the **Vaultwarden master password**, the **restic password** and the **B2 application key**. Step 6.4.5 explains why and where (paper, plus a password manager you don't self-host — FUTO's advice). In my opinion the **Proxmox and OPNsense root passwords** belong on that off-server list too, because you need them to repair the box when the vault is down; the guide's sources don't say this.
+
+When everything is saved, delete any plain-text notes you kept them in (only after you have checked each item opens and the password works).
+
 #### 6.3.5: Offline USB Backup (Emergency Recovery)
+
+> 🖥️ **Run on:** **your laptop's browser** (Vaultwarden web vault), then a USB drive on your laptop.
 
 > **Why:** If Backblaze B2 is unavailable or the backup job fails, you need a physical backup accessible offline.
 
@@ -417,10 +521,14 @@ Enter the **admin password** you chose in Step 6.3.1 (not the argon2 hash — th
 
 #### 6.4.1: Create Backblaze B2 Account
 
+> 🖥️ **Run on:** **Backblaze website** in your laptop's browser.
+
 1. Go to **backblaze.com** → **Sign up** → create account
 2. Verify email
 
 #### 6.4.2: Create B2 Bucket with Object Lock
+
+> 🖥️ **Run on:** **Backblaze website** in your laptop's browser.
 
 1. B2 dashboard → **Buckets** → **Create a Bucket**
 2. Bucket name: `homelab-backups`
@@ -435,6 +543,8 @@ Enter the **admin password** you chose in Step 6.3.1 (not the argon2 hash — th
 > **Also check (not confirmed against restic's docs):** pruning needs the B2 `deleteFiles` capability, and the application key in Step 6.4.3 lists only `listBuckets`, `listFiles`, `readFiles` and `writeFiles`. With that key `forget --prune` may fail regardless of Object Lock. Decide deliberately: either add `deleteFiles` to the key, or prune with a separate, rarely used key.
 
 #### 6.4.3: Generate B2 Application Key
+
+> 🖥️ **Run on:** **Backblaze website** in your laptop's browser.
 
 1. B2 dashboard → **Account** → **Application Keys**
 2. Click **Create New Application Key**
@@ -452,6 +562,8 @@ Application Key:        [copy this]
 
 #### 6.4.4: Install restic in Core Services Container
 
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
+
 SSH into container 101:
 
 ```bash
@@ -461,6 +573,8 @@ sqlite3 --version
 ```
 
 #### 6.4.5: Configure B2 credentials as environment variables
+
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
 
 ```bash
 cat > /etc/restic-b2.env << 'EOF'
@@ -500,6 +614,8 @@ EOF
 
 #### 6.4.6: Initialise the restic repository
 
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
+
 ```bash
 source /etc/restic-b2.env
 restic -r b2:homelab-backups:/vaultwarden init
@@ -513,6 +629,8 @@ Losing your password means that your data is irrecoverably lost!
 ```
 
 #### 6.4.7: Create backup script
+
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
 
 ```bash
 cat > /opt/vaultwarden/backup-to-b2.sh << 'SCRIPT'
@@ -560,6 +678,8 @@ chmod +x /opt/vaultwarden/backup-to-b2.sh
 
 #### 6.4.8: Schedule daily backup via cron
 
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
+
 ```bash
 crontab -e
 ```
@@ -572,6 +692,8 @@ Add at the end:
 Save: Ctrl+O → Enter → Ctrl+X
 
 #### 6.4.9: Test backup manually and verify
+
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
 
 ```bash
 # Run backup
@@ -599,10 +721,12 @@ rm -rf /tmp/vw-restore
 > 💬 **In plain words:** Set up Immich, your own family photo album, like Google Photos but stored on your server.
 
 > **Goal:** Self-hosted photo management (like Google Photos). Phones upload with the **official Immich mobile app** (owner decision D-09). This differs from FUTO's model (Syncthing plus a read-only external library) — see the README's Deviations table.
-> **Version note:** this step follows the **official Immich v3.3.3 `docker-compose.yml` and `example.env`** (released 2026-10-14, read 2026-10-19). Immich's own file warns to use the compose file of the release you install, because the one on `main` may not be compatible — so download it from the release, do not copy it from elsewhere. Source: [Immich — Docker Compose install](https://docs.immich.app/install/docker-compose).
+> **Version note:** this step follows the **official Immich v4.0.0 `docker-compose.yml` and `example.env`** (released 2026-12-18, read 2026-12-21; v4 breaking changes only matter when upgrading an existing install — [v4 migration guide](https://immich.app/blog/v4-migration)). Immich's own file warns to use the compose file of the release you install, because the one on `main` may not be compatible — so download it from the release, do not copy it from elsewhere. Source: [Immich — Docker Compose install](https://docs.immich.app/install/docker-compose).
 > **Storage:** where the photo library lives depends on whether you have hard drives — pick a path in [6.5.0](#650-choose-your-storage-path-hdd-or-no-hdd) before you start. The **database always stays on local disk** (the NVMe): Immich's `example.env` says "Network shares are not supported for the database".
 
 #### 6.5.0: Choose Your Storage Path (HDD or No HDD)
+
+> 🖥️ **Run on:** Path A: **Proxmox host** shell (`ssh root@192.168.6.10`, prompt `root@homelab`) for the pool and `pct` commands, then **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`) for the checks. Path B: nothing to run.
 
 Immich keeps two kinds of data, and they have different needs ([Immich — Requirements](https://docs.immich.app/install/requirements)):
 
@@ -640,19 +764,21 @@ So the only question is where the **library** goes:
    ```
 
    If ownership shows as `nobody`/`nogroup`, fix it before starting Immich (the exact fix depends on your ID mapping and is **not confirmed** here).
-4. Continue with 6.5.1 **unchanged**: `UPLOAD_LOCATION=/opt/immich/library` now points at the pool, and the backup script in Step 6.12.1 reads the same paths.
+4. Continue with 6.5.1 **unchanged**: `UPLOAD_LOCATION=/opt/immich/library` now points at the pool, and the backup script in Step 6.13.1 reads the same paths.
 
-> **Backups on Path A:** bind-mount contents are **not included in `vzdump` backups** (Proxmox Linux Container wiki, as recorded in design doc §14.5). The library is still covered by the restic job in [Step 6.12.1](#6121-automated-backups-to-backblaze-b2-restic), which reads `/opt/immich/library` directly — check its first snapshot.
+> **Backups on Path A:** bind-mount contents are **not included in `vzdump` backups** (Proxmox Linux Container wiki, as recorded in design doc §14.5). The library is still covered by the restic job in [Step 6.13.1](#6131-automated-backups-to-backblaze-b2-restic), which reads `/opt/immich/library` directly — check its first snapshot.
 
 **Path B:** skip to 6.5.1. Read the warning in 6.5.6, and follow design doc §14.10 when you add drives.
 
 #### 6.5.1: Download the official compose file and create `.env`
 
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
+
 ```bash
 mkdir -p /opt/immich
 cd /opt/immich
-wget -O docker-compose.yml https://github.com/immich-app/immich/releases/download/v3.3.3/docker-compose.yml
-wget -O .env.example https://github.com/immich-app/immich/releases/download/v3.3.3/example.env
+wget -O docker-compose.yml https://github.com/immich-app/immich/releases/download/v4.0.0/docker-compose.yml
+wget -O .env.example https://github.com/immich-app/immich/releases/download/v4.0.0/example.env
 cp .env.example .env
 chmod 600 .env
 echo ".env" >> .gitignore
@@ -675,15 +801,15 @@ nano .env
 UPLOAD_LOCATION=/opt/immich/library
 DB_DATA_LOCATION=/opt/immich/postgres
 TZ=Asia/Jakarta
-IMMICH_VERSION=v3.3.3
+IMMICH_VERSION=v4.0.0
 DB_PASSWORD=<paste the generated password here>
 DB_USERNAME=postgres
 DB_DATABASE_NAME=immich
 ```
 
-> `IMMICH_VERSION` pins the exact release (`v3.3.3`, checked 2026-10-19). Immich's `example.env` ships `IMMICH_VERSION=v3`, which follows the whole major version; this guide pins the exact version so nothing changes until you decide — see [Step 6.13](#step-613-updating-the-services). The other variables are the ones from `example.env` that the guide changes; `.env.example` keeps the upstream defaults.
+> `IMMICH_VERSION` pins the exact release (`v4.0.0`, checked 2026-12-21). Immich's `example.env` ships `IMMICH_VERSION=v4`, which follows the whole major version; this guide pins the exact version so nothing changes until you decide — see [Step 6.14](#step-614-updating-the-services). The other variables are the ones from `example.env` that the guide changes; `.env.example` keeps the upstream defaults.
 
-**Reference copy of the official v3.3.3 compose file** (four services: `immich-server`, `immich-machine-learning`, `redis`, `database`; the web port is `2283:2283`). If the file you downloaded differs, trust the downloaded one:
+**Reference copy of the official v4.0.0 compose file** (four services: `immich-server`, `immich-machine-learning`, `redis`, `database`; the web port is `2283:2283`). If the file you downloaded differs, trust the downloaded one:
 
 ```yaml
 name: immich
@@ -698,6 +824,7 @@ services:
     volumes:
       # Do not edit the next line. If you want to change the media storage location on your system, edit the value of UPLOAD_LOCATION in the .env file
       - ${UPLOAD_LOCATION}:/data
+      - ./cache:/cache
       - /etc/localtime:/etc/localtime:ro
     env_file:
       - .env
@@ -728,14 +855,14 @@ services:
 
   redis:
     container_name: immich_redis
-    image: valkey/valkey:9@sha256:c123e3715db63d06d4ad6964884037aa0d5d4d703939b9929954112889708e1d
+    image: valkey/valkey:9@sha256:3add1a336a920ea54770a001ab6feb3da5fceea96a40373a3a2cd469b815f0b7
     healthcheck:
       test: redis-cli ping | grep -q PONG || exit 1
     restart: always
 
   database:
     container_name: immich_postgres
-    image: ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0@sha256:bcf63357191b76a916ae5eb93464d65c07511da41e3bf7a8416db519b40b1c23
+    image: ghcr.io/immich-app/postgres:19-vectorchord1.5.0
     environment:
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_USER: ${DB_USERNAME}
@@ -755,11 +882,13 @@ volumes:
   model-cache:
 ```
 
-> One deliberate edit to the reference copy: the `redis` image line shows `valkey/valkey:9@sha256:…` without the Docker Hub registry prefix that the official file spells out (Docker Hub is the default registry; the digest is unchanged). Immich's `redis` service runs Valkey.
+> One deliberate edit to the reference copy: the `redis` image line shows `valkey/valkey:9@sha256:…` without the Docker Hub registry prefix that the official file spells out (Docker Hub is the default registry; the digest is unchanged). Immich's `redis` service runs Valkey. New in v4: the server mounts `./cache:/cache` (that is `/opt/immich/cache` on the NVMe), and the database is PostgreSQL 19 (`19-vectorchord1.5.0`; the official file pins it by tag only, not by digest).
 
 > **RAM:** this compose adds a machine-learning container to the earlier design; CT101 has an 8 GB budget (4 GB until the host's RAM upgrade — Phase 5 Step 5.5.1) shared with every other service. Immich's requirements page states "Minimum 6GB, recommended 8GB" ([Immich — Requirements](https://docs.immich.app/install/requirements)) — watch `docker stats` after the first photo uploads. Hardware acceleration is **not configured** in this guide (the `extends:` lines in the compose stay commented out).
 
 #### 6.5.2: Start Immich
+
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
 
 ```bash
 cd /opt/immich
@@ -770,6 +899,8 @@ Wait about a minute for all four containers to start.
 
 #### 6.5.3: Verify Immich Running
 
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
+
 ```bash
 docker ps | grep immich
 ```
@@ -777,6 +908,8 @@ docker ps | grep immich
 **Should show 4 containers:** `immich_server`, `immich_machine_learning`, `immich_redis`, `immich_postgres` (the compose enables health checks, so `healthy` appears once they are ready).
 
 #### 6.5.4: Access Immich Web UI
+
+> 🖥️ **Run on:** **your laptop's browser**.
 
 From laptop:
 ```
@@ -793,11 +926,15 @@ You're now in Immich ✅
 
 #### 6.5.5: Upload from your phone (Immich app)
 
-1. Install the **Immich** app on your phone and enter the server URL: `https://immich.yourdomain.com` (available after Step 6.10; remotely, connect Tailscale first).
+> 🖥️ **Run on:** **your phone** (Immich app).
+
+1. Install the **Immich** app on your phone and enter the server URL: `https://immich.yourdomain.com` (available after Step 6.5.7; remotely, connect Tailscale first).
 2. Log in with the account from 6.5.4 and turn on the app's automatic backup for the albums you choose.
-3. Photos are therefore stored by Immich under `UPLOAD_LOCATION`. **Back up the database and `library/` together** — see [Step 6.12.1](#6121-automated-backups-to-backblaze-b2-restic).
+3. Photos are therefore stored by Immich under `UPLOAD_LOCATION`. **Back up the database and `library/` together** — see [Step 6.13.1](#6131-automated-backups-to-backblaze-b2-restic).
 
 #### 6.5.6: ⚠️ Storage Limitation Warning (Path B only — until the ZFS pool exists)
+
+> 🖥️ **Run on:** nothing to run (read only).
 
 Skip this on Path A (6.5.0): the library is already on the pool.
 
@@ -808,6 +945,36 @@ Skip this on Path A (6.5.0): the library is already on the pool.
 | 10 GB/month | ~10 months |
 
 **Action:** do not import your full photo library until the pool exists and `UPLOAD_LOCATION` has moved to it.
+
+#### 6.5.7: Route via Traefik (`immich.yourdomain.com`)
+
+> 🖥️ **Run on:** 1 in the **OPNsense web UI**, 2 on **CT100 `network-svc`** shell (`ssh root@192.168.6.100`, prompt `root@network-svc`), 3 in **your laptop's browser**. When done, type `exit` to leave CT100 — the next sub-step runs on CT101 again.
+
+> 💬 **In plain words:** Tell the receptionist (Traefik) which room Immich is in, so you can open it as `https://immich.yourdomain.com`.
+
+1. **DNS:** OPNsense web UI (`https://router.yourdomain.com`) → **Services** → **Unbound DNS** → **Overrides** → add **Host** `immich`, **Domain** `yourdomain.com`, **Type** `A`, **IP** `192.168.6.100` (Traefik on CT100, not CT101), **Description** `Immich via Traefik` → **Save** → **Apply**.
+2. **Route:** on CT100, give the service its own file. Traefik loads every file in `/opt/traefik/config/` (`--providers.file.directory=/config`, Phase 5 Step 5.8.5) and reloads on save, so no restart is needed:
+   ```bash
+   ssh root@192.168.6.100
+   cat > /opt/traefik/config/immich.yml << 'EOF'
+   http:
+     routers:
+       immich:
+         rule: "Host(`immich.yourdomain.com`)"
+         entryPoints: [websecure]
+         tls:
+           certResolver: cloudflare
+         service: immich-svc
+     services:
+       immich-svc:
+         loadBalancer:
+           servers:
+             - url: "http://192.168.6.101:2283"
+   EOF
+   sed -i 's/yourdomain\.com/example.net/g' /opt/traefik/config/immich.yml   # put your real domain in place of example.net
+   ```
+3. **Check:** open `https://immich.yourdomain.com` on your laptop → Immich loads with a padlock ✅. The first load can take a little longer while Traefik gets the certificate. If it fails: `docker logs traefik 2>&1 | tail -20` on CT100, and see Troubleshooting → "502 Bad Gateway".
+4. **Applying changes:** you never need to restart Traefik for this file. It reloads on save; watch it with `docker logs -f traefik` (Ctrl+C to stop). A failed certificate is retried after a delay; to retry right away after a fix, run `cd /opt/traefik && docker compose up -d --force-recreate`. Only edits to `/opt/traefik/docker-compose.yml` or `.env` need that recreate (`docker restart` keeps the old `.env` values).
 
 ---
 
@@ -820,6 +987,8 @@ Skip this on Path A (6.5.0): the library is already on the pool.
 
 #### 6.6.1: Create Docker Compose for Stirling-PDF
 
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
+
 ```bash
 mkdir -p /opt/stirling-pdf
 cd /opt/stirling-pdf
@@ -831,9 +1000,9 @@ Create `docker-compose.yml`:
 cat > docker-compose.yml << 'EOF'
 services:
   stirling-pdf:
-    # Pinned. Latest release when written: v3.2.0 (checked 2026-10-19, github.com/Stirling-Tools/Stirling-PDF/releases).
+    # Pinned. Latest release when written: v3.6.2 (checked 2026-12-21, github.com/Stirling-Tools/Stirling-PDF/releases).
     # The current docs use the image name stirlingtools/stirling-pdf (older guides show frooodle/s-pdf).
-    image: stirlingtools/stirling-pdf:3.2.0
+    image: stirlingtools/stirling-pdf:3.6.2
     container_name: stirling-pdf
     restart: always
     ports:
@@ -861,11 +1030,15 @@ EOF
 
 #### 6.6.2: Start Stirling-PDF
 
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
+
 ```bash
 docker compose up -d
 ```
 
 #### 6.6.3: Access Stirling-PDF Web UI
+
+> 🖥️ **Run on:** **your laptop's browser**.
 
 From laptop:
 ```
@@ -873,6 +1046,36 @@ http://192.168.6.101:8081
 ```
 
 You see the Stirling-PDF dashboard with tools: Merge PDFs, Split PDF, Rotate pages, Extract images, etc. ✅
+
+#### 6.6.4: Route via Traefik (`pdf.yourdomain.com`)
+
+> 🖥️ **Run on:** 1 in the **OPNsense web UI**, 2 on **CT100 `network-svc`** shell (`ssh root@192.168.6.100`, prompt `root@network-svc`), 3 in **your laptop's browser**. When done, type `exit` to leave CT100 — the next sub-step runs on CT101 again.
+
+> 💬 **In plain words:** Tell the receptionist (Traefik) which room Stirling-PDF is in, so you can open it as `https://pdf.yourdomain.com`.
+
+1. **DNS:** OPNsense web UI (`https://router.yourdomain.com`) → **Services** → **Unbound DNS** → **Overrides** → add **Host** `pdf`, **Domain** `yourdomain.com`, **Type** `A`, **IP** `192.168.6.100` (Traefik on CT100, not CT101), **Description** `Stirling-PDF via Traefik` → **Save** → **Apply**.
+2. **Route:** on CT100, give the service its own file. Traefik loads every file in `/opt/traefik/config/` (`--providers.file.directory=/config`, Phase 5 Step 5.8.5) and reloads on save, so no restart is needed:
+   ```bash
+   ssh root@192.168.6.100
+   cat > /opt/traefik/config/pdf.yml << 'EOF'
+   http:
+     routers:
+       pdf:
+         rule: "Host(`pdf.yourdomain.com`)"
+         entryPoints: [websecure]
+         tls:
+           certResolver: cloudflare
+         service: pdf-svc
+     services:
+       pdf-svc:
+         loadBalancer:
+           servers:
+             - url: "http://192.168.6.101:8081"
+   EOF
+   sed -i 's/yourdomain\.com/example.net/g' /opt/traefik/config/pdf.yml   # put your real domain in place of example.net
+   ```
+3. **Check:** open `https://pdf.yourdomain.com` on your laptop → Stirling-PDF loads with a padlock ✅. The first load can take a little longer while Traefik gets the certificate. If it fails: `docker logs traefik 2>&1 | tail -20` on CT100, and see Troubleshooting → "502 Bad Gateway".
+4. **Applying changes:** you never need to restart Traefik for this file. It reloads on save; watch it with `docker logs -f traefik` (Ctrl+C to stop). A failed certificate is retried after a delay; to retry right away after a fix, run `cd /opt/traefik && docker compose up -d --force-recreate`. Only edits to `/opt/traefik/docker-compose.yml` or `.env` need that recreate (`docker restart` keeps the old `.env` values).
 
 ---
 
@@ -885,6 +1088,8 @@ You see the Stirling-PDF dashboard with tools: Merge PDFs, Split PDF, Rotate pag
 
 #### 6.7.1: Create Docker Compose for Uptime Kuma
 
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
+
 ```bash
 mkdir -p /opt/uptime-kuma
 cd /opt/uptime-kuma
@@ -896,8 +1101,8 @@ Create `docker-compose.yml`:
 cat > docker-compose.yml << 'EOF'
 services:
   uptime-kuma:
-    # Pinned. Latest release when written: 2.5.6 (checked 2026-10-19, github.com/louislam/uptime-kuma/releases)
-    image: louislam/uptime-kuma:2.5.6
+    # Pinned. Latest release when written: 2.5.13 (checked 2026-12-21, github.com/louislam/uptime-kuma/releases)
+    image: louislam/uptime-kuma:2.5.13
     container_name: uptime-kuma
     restart: always
     ports:
@@ -915,11 +1120,15 @@ EOF
 
 #### 6.7.2: Start Uptime Kuma
 
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
+
 ```bash
 docker compose up -d
 ```
 
 #### 6.7.3: Access Uptime Kuma Web UI
+
+> 🖥️ **Run on:** **your laptop's browser**.
 
 From laptop:
 ```
@@ -932,6 +1141,8 @@ http://192.168.6.101:3001
 
 #### 6.7.4: Add Monitors
 
+> 🖥️ **Run on:** **your laptop's browser** (Uptime Kuma web UI).
+
 In Uptime Kuma dashboard → **Add New Monitor**.
 
 For each row below: click **Add New Monitor** → set **Monitor Type** to `HTTP(s)` → fill in **Friendly Name** and **URL** → set **Heartbeat Interval** to `60` seconds → click **Save**.
@@ -943,14 +1154,19 @@ For each row below: click **Add New Monitor** → set **Monitor Type** to `HTTP(
 | Stirling-PDF | HTTP(s) | `http://192.168.6.101:8081/health` |
 | Syncthing | HTTP(s) | `http://192.168.6.101:8384` |
 | Memos | HTTP(s) | `http://192.168.6.101:5230` |
+| Obsidian | TCP Port | Hostname `192.168.6.101`, port `3000` |
 | Traefik | HTTP(s) | `https://traefik.yourdomain.com` |
 | Proxmox | HTTP(s) | `https://homelab.yourdomain.com:8006` |
 
 **After adding all monitors, they should all show "UP" ✅**
 
-> **Note:** Syncthing and Memos monitors will show "DOWN" until those services are deployed in Steps 6.8 and 6.9. That is expected — add them now and they will turn green after those steps.
+> **Note:** Syncthing, Memos and Obsidian monitors will show "DOWN" until those services are deployed in Steps 6.8–6.10. That is expected — add them now and they will turn green after those steps.
+>
+> **Obsidian uses a TCP Port monitor**, not HTTP(s): its page asks for a login (Step 6.10.2), so an HTTP check would get a 401 answer instead of the page. A TCP Port monitor only checks that port 3000 answers. If you stop the container to save RAM, pause this monitor too.
 
 #### 6.7.5: Set Up Disk Usage Alert (NVMe-only)
+
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`), then **your laptop's browser** for the Uptime Kuma part.
 
 Create a disk check script:
 
@@ -974,6 +1190,36 @@ chmod +x /opt/uptime-kuma/check-disk.sh
 
 **For now:** Monitor disk visually via Proxmox dashboard regularly.
 
+#### 6.7.6: Route via Traefik (`status.yourdomain.com`)
+
+> 🖥️ **Run on:** 1 in the **OPNsense web UI**, 2 on **CT100 `network-svc`** shell (`ssh root@192.168.6.100`, prompt `root@network-svc`), 3 in **your laptop's browser**. When done, type `exit` to leave CT100 — the next sub-step runs on CT101 again.
+
+> 💬 **In plain words:** Tell the receptionist (Traefik) which room Uptime Kuma is in, so you can open it as `https://status.yourdomain.com`.
+
+1. **DNS:** OPNsense web UI (`https://router.yourdomain.com`) → **Services** → **Unbound DNS** → **Overrides** → add **Host** `status`, **Domain** `yourdomain.com`, **Type** `A`, **IP** `192.168.6.100` (Traefik on CT100, not CT101), **Description** `Uptime Kuma via Traefik` → **Save** → **Apply**.
+2. **Route:** on CT100, give the service its own file. Traefik loads every file in `/opt/traefik/config/` (`--providers.file.directory=/config`, Phase 5 Step 5.8.5) and reloads on save, so no restart is needed:
+   ```bash
+   ssh root@192.168.6.100
+   cat > /opt/traefik/config/status.yml << 'EOF'
+   http:
+     routers:
+       status:
+         rule: "Host(`status.yourdomain.com`)"
+         entryPoints: [websecure]
+         tls:
+           certResolver: cloudflare
+         service: status-svc
+     services:
+       status-svc:
+         loadBalancer:
+           servers:
+             - url: "http://192.168.6.101:3001"
+   EOF
+   sed -i 's/yourdomain\.com/example.net/g' /opt/traefik/config/status.yml   # put your real domain in place of example.net
+   ```
+3. **Check:** open `https://status.yourdomain.com` on your laptop → Uptime Kuma loads with a padlock ✅. The first load can take a little longer while Traefik gets the certificate. If it fails: `docker logs traefik 2>&1 | tail -20` on CT100, and see Troubleshooting → "502 Bad Gateway".
+4. **Applying changes:** you never need to restart Traefik for this file. It reloads on save; watch it with `docker logs -f traefik` (Ctrl+C to stop). A failed certificate is retried after a delay; to retry right away after a fix, run `cd /opt/traefik && docker compose up -d --force-recreate`. Only edits to `/opt/traefik/docker-compose.yml` or `.env` need that recreate (`docker restart` keeps the old `.env` values).
+
 ---
 
 ### Step 6.8: Set Up Syncthing (File Sync)
@@ -985,6 +1231,8 @@ chmod +x /opt/uptime-kuma/check-disk.sh
 > **Ports:** `8384` (web admin UI), `22000` (sync protocol), `21027` (device discovery).
 
 #### 6.8.1: Create Docker Compose for Syncthing
+
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
 
 SSH into container 101 (if not already connected):
 
@@ -1001,8 +1249,8 @@ cd /opt/syncthing
 cat > docker-compose.yml << 'EOF'
 services:
   syncthing:
-    # Pinned. Upstream Syncthing v2.1.6; linuxserver build v2.1.6-ls232 (checked 2026-10-19, github.com/linuxserver/docker-syncthing/releases)
-    image: lscr.io/linuxserver/syncthing:v2.1.6-ls232
+    # Pinned. Upstream Syncthing v2.2.0; linuxserver build v2.2.0-ls241 (checked 2026-12-21, github.com/linuxserver/docker-syncthing/releases)
+    image: lscr.io/linuxserver/syncthing:v2.2.0-ls241
     container_name: syncthing
     restart: always
     environment:
@@ -1030,6 +1278,8 @@ EOF
 
 #### 6.8.2: Start Syncthing
 
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
+
 ```bash
 docker compose up -d
 ```
@@ -1038,6 +1288,8 @@ Wait ~10 seconds for startup.
 
 #### 6.8.3: Verify Syncthing Is Running
 
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
+
 ```bash
 docker ps | grep syncthing
 ```
@@ -1045,6 +1297,8 @@ docker ps | grep syncthing
 **Expected output:** A line showing `syncthing` and status `Up X seconds` ✅
 
 #### 6.8.4: Access Syncthing Web UI
+
+> 🖥️ **Run on:** **your laptop's browser**.
 
 From your laptop browser:
 ```
@@ -1060,6 +1314,8 @@ You will see the Syncthing dashboard. The first time you open it, it may prompt 
 
 #### 6.8.5: Connect Your Android Phone
 
+> 🖥️ **Run on:** **your phone** (Syncthing-Fork app).
+
 1. Install **Syncthing-Fork** on your phone from F-Droid: package `com.github.catfriend1.syncthingfork` ([F-Droid page](https://f-droid.org/en/packages/com.github.catfriend1.syncthingfork/); it "requires Android 6.0 or newer"). Builds are also on the project's [GitHub releases](https://github.com/researchxxl/syncthing-android/releases).
    - **Do not install the old official "Syncthing" app.** Its repository was archived on 2024-12-03 and its README says "This app is discontinued" ([syncthing/syncthing-android](https://github.com/syncthing/syncthing-android)). Syncthing-Fork is the maintained app that Syncthing's own [community page](https://docs.syncthing.net/users/contrib.html) lists for Android, and the one FUTO links.
    - Already using the old app? The fork's README links a guide, "Switching from the deprecated official version" (not reproduced here).
@@ -1073,6 +1329,8 @@ You will see the Syncthing dashboard. The first time you open it, it may prompt 
 The two devices are now paired.
 
 #### 6.8.6: Create a Shared Folder (e.g. Documents, or a Phone Camera Copy)
+
+> 🖥️ **Run on:** **your laptop's browser** (Syncthing web UI) and **your phone**.
 
 > **Photos go to Immich with the Immich app** (Step 6.5.5), not through Syncthing. Syncthing here carries documents, notes and other files. If you *also* want a plain copy of your camera roll on the server, sync it as below with the folder type **Send Only** — it does not become an Immich library.
 
@@ -1093,6 +1351,8 @@ Files will now sync automatically whenever phone and server can reach each other
 
 #### 6.8.7: Harden Syncthing: no global discovery, fixed server address
 
+> 🖥️ **Run on:** **your laptop's browser** (Syncthing web UI) and **your phone**.
+
 FUTO's guide (Syncthing chapter, "Don't trust local or global discovery") explains why; the option names are from [Syncthing's configuration docs](https://docs.syncthing.net/users/config.html).
 
 1. **Turn off global discovery.** Web UI → **Actions** → **Settings** → **Connections** → uncheck **Global Discovery** (the option `globalAnnounceEnabled`: "announce this device to the global announce (discovery) server, and also use it to look up other devices"). FUTO: unchecking it removes the information shared with external servers (your IP address, that you use Syncthing, when you are online) and an unnecessary point of failure. FUTO keeps **Local Discovery** checked.
@@ -1101,6 +1361,8 @@ FUTO's guide (Syncthing chapter, "Don't trust local or global discovery") explai
 4. Not changed here: NAT traversal and relays (`natEnabled`, `relaysEnabled`) — FUTO does not cover them and what disabling them does to Android connectivity is **not confirmed**.
 
 #### 6.8.8: Add OPNsense DNS Override for Syncthing
+
+> 🖥️ **Run on:** **OPNsense web UI** in your laptop's browser.
 
 1. Open OPNsense web UI (`https://router.yourdomain.com`) → **Services** → **Unbound DNS** → **Overrides**
 2. Add a host override:
@@ -1111,7 +1373,35 @@ FUTO's guide (Syncthing chapter, "Don't trust local or global discovery") explai
    - **Description:** `Syncthing via Traefik`
 3. Click **Save** → **Apply**
 
-The Traefik HTTPS route (`https://syncthing.yourdomain.com`) is configured in Step 6.10.
+#### 6.8.9: Route via Traefik (`syncthing.yourdomain.com`)
+
+> 🖥️ **Run on:** 2 on **CT100 `network-svc`** shell (`ssh root@192.168.6.100`, prompt `root@network-svc`), 3 in **your laptop's browser**. When done, type `exit` to leave CT100 — the next sub-step runs on CT101 again.
+
+> 💬 **In plain words:** Tell the receptionist (Traefik) which room Syncthing is in, so you can open it as `https://syncthing.yourdomain.com`.
+
+1. **DNS:** done in the sub-step above.
+2. **Route:** on CT100, give the service its own file. Traefik loads every file in `/opt/traefik/config/` (`--providers.file.directory=/config`, Phase 5 Step 5.8.5) and reloads on save, so no restart is needed:
+   ```bash
+   ssh root@192.168.6.100
+   cat > /opt/traefik/config/syncthing.yml << 'EOF'
+   http:
+     routers:
+       syncthing:
+         rule: "Host(`syncthing.yourdomain.com`)"
+         entryPoints: [websecure]
+         tls:
+           certResolver: cloudflare
+         service: syncthing-svc
+     services:
+       syncthing-svc:
+         loadBalancer:
+           servers:
+             - url: "http://192.168.6.101:8384"
+   EOF
+   sed -i 's/yourdomain\.com/example.net/g' /opt/traefik/config/syncthing.yml   # put your real domain in place of example.net
+   ```
+3. **Check:** open `https://syncthing.yourdomain.com` on your laptop → Syncthing loads with a padlock ✅. The first load can take a little longer while Traefik gets the certificate. If it fails: `docker logs traefik 2>&1 | tail -20` on CT100, and see Troubleshooting → "502 Bad Gateway".
+4. **Applying changes:** you never need to restart Traefik for this file. It reloads on save; watch it with `docker logs -f traefik` (Ctrl+C to stop). A failed certificate is retried after a delay; to retry right away after a fix, run `cd /opt/traefik && docker compose up -d --force-recreate`. Only edits to `/opt/traefik/docker-compose.yml` or `.env` need that recreate (`docker restart` keeps the old `.env` values).
 
 > ⚠️ **Security note:** Keep the Syncthing admin UI accessible on LAN only. Do not expose port 8384 to the internet. Traefik will serve it internally via HTTPS.
 
@@ -1126,6 +1416,8 @@ The Traefik HTTPS route (`https://syncthing.yourdomain.com`) is configured in St
 > **Port 5230:** Web UI and REST API.
 
 #### 6.9.1: Create Docker Compose for Memos
+
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
 
 SSH into container 101 (if not already connected):
 
@@ -1142,8 +1434,8 @@ cd /opt/memos
 cat > docker-compose.yml << 'EOF'
 services:
   memos:
-    # Pinned (the old 'stable' tag moves). Latest release when written: v0.31.0, image tag 0.31.0 (checked 2026-10-19, github.com/usememos/memos/releases)
-    image: neosmemo/memos:0.31.0
+    # Pinned (the old 'stable' tag moves). Latest release when written: 26.11.3 (Memos uses calendar versions `YY.MM.N` since 26.10.0; fresh installs need no migration), image tag 26.11.3 (checked 2026-12-21, github.com/usememos/memos/releases)
+    image: neosmemo/memos:26.11.3
     container_name: memos
     restart: always
     ports:
@@ -1161,6 +1453,8 @@ EOF
 
 #### 6.9.2: Start Memos
 
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
+
 ```bash
 docker compose up -d
 ```
@@ -1169,6 +1463,8 @@ Wait ~10 seconds for startup.
 
 #### 6.9.3: Verify Memos Is Running
 
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
+
 ```bash
 docker ps | grep memos
 ```
@@ -1176,6 +1472,8 @@ docker ps | grep memos
 **Expected output:** A line showing `memos` and status `Up X seconds` ✅
 
 #### 6.9.4: Access Memos Web UI
+
+> 🖥️ **Run on:** **your laptop's browser**.
 
 From your laptop browser:
 ```
@@ -1194,6 +1492,8 @@ You are now in Memos. You can start writing notes immediately. ✅
 
 #### 6.9.5: Add OPNsense DNS Override for Memos
 
+> 🖥️ **Run on:** **OPNsense web UI** in your laptop's browser.
+
 1. Open OPNsense web UI (`https://router.yourdomain.com`) → **Services** → **Unbound DNS** → **Overrides**
 2. Add a host override:
    - **Host:** `memos`
@@ -1203,126 +1503,224 @@ You are now in Memos. You can start writing notes immediately. ✅
    - **Description:** `Memos via Traefik`
 3. Click **Save** → **Apply**
 
-The Traefik HTTPS route (`https://memos.yourdomain.com`) is configured in Step 6.10.
+#### 6.9.6: Route via Traefik (`memos.yourdomain.com`)
+
+> 🖥️ **Run on:** 2 on **CT100 `network-svc`** shell (`ssh root@192.168.6.100`, prompt `root@network-svc`), 3 in **your laptop's browser**. When done, type `exit` to leave CT100 — the next sub-step runs on CT101 again.
+
+> 💬 **In plain words:** Tell the receptionist (Traefik) which room Memos is in, so you can open it as `https://memos.yourdomain.com`.
+
+1. **DNS:** done in the sub-step above.
+2. **Route:** on CT100, give the service its own file. Traefik loads every file in `/opt/traefik/config/` (`--providers.file.directory=/config`, Phase 5 Step 5.8.5) and reloads on save, so no restart is needed:
+   ```bash
+   ssh root@192.168.6.100
+   cat > /opt/traefik/config/memos.yml << 'EOF'
+   http:
+     routers:
+       memos:
+         rule: "Host(`memos.yourdomain.com`)"
+         entryPoints: [websecure]
+         tls:
+           certResolver: cloudflare
+         service: memos-svc
+     services:
+       memos-svc:
+         loadBalancer:
+           servers:
+             - url: "http://192.168.6.101:5230"
+   EOF
+   sed -i 's/yourdomain\.com/example.net/g' /opt/traefik/config/memos.yml   # put your real domain in place of example.net
+   ```
+3. **Check:** open `https://memos.yourdomain.com` on your laptop → Memos loads with a padlock ✅. The first load can take a little longer while Traefik gets the certificate. If it fails: `docker logs traefik 2>&1 | tail -20` on CT100, and see Troubleshooting → "502 Bad Gateway".
+4. **Applying changes:** you never need to restart Traefik for this file. It reloads on save; watch it with `docker logs -f traefik` (Ctrl+C to stop). A failed certificate is retried after a delay; to retry right away after a fix, run `cd /opt/traefik && docker compose up -d --force-recreate`. Only edits to `/opt/traefik/docker-compose.yml` or `.env` need that recreate (`docker restart` keeps the old `.env` values).
+
+---
+
+### Step 6.10: Set Up Obsidian in the Browser (Notes Web UI)
+
+> 💬 **In plain words:** Put a copy of the Obsidian notes app on the server, so you can open your notes from any web browser, even on a computer where Obsidian is not installed.
+
+> **Goal:** Open your Obsidian vault from a browser. LinuxServer's `obsidian` image runs the Obsidian desktop app inside the container and "streams a desktop or single application to your web browser" ([LinuxServer docs](https://docs.linuxserver.io/images/docker-obsidian/)). It opens the same vault folder that Syncthing keeps in sync, so the server becomes one more Obsidian device: your plugins, settings and Bases work as they do on your laptop.
+> **Phones:** keep using the normal Obsidian app with the synced vault. This step is for computers.
+> **RAM usage:** not published by LinuxServer and **not measured**. Check it with `docker stats obsidian` after you have used it for a while. CT101's 8 GB is shared with Immich, which asks for all of it, so you can stop this container when you don't need it (`docker compose stop` in `/opt/obsidian`).
+> **Port 3000:** HTTP, for Traefik only ("Obsidian desktop gui HTTP, must be proxied"). The image's own HTTPS port, 3001, is **not published**: Uptime Kuma already uses 3001 on CT101, and Traefik provides the HTTPS.
+
+> ⚠️ **Security: read this first.** LinuxServer's docs say "By default there is no authentication", and that anyone who can reach the GUI "can gain root inside the container" (its web desktop has a terminal with passwordless `sudo`). So this step:
+> - turns on the image's own login (`CUSTOM_USER` and `PASSWORD`, HTTP basic auth, which the docs call "suitable only for a trusted local network": your LAN and Tailscale);
+> - serves it **only** through Traefik on your LAN and Tailscale. Never route it through the Cloudflare Tunnel or any public URL; the docs say "Do not expose it to the Internet unless you have secured it properly";
+> - mounts **only the vault folder** into the container, not the rest of Syncthing's data.
+
+#### 6.10.1: Create the vault folder in Syncthing
+
+> 🖥️ **Run on:** **your laptop's browser** (Syncthing web UI).
+
+On the Syncthing web UI (`http://192.168.6.101:8384`):
+
+1. Click **Add Folder**
+2. **Folder Label:** `ObsidianVault`
+3. **Folder Path:** `/data/ObsidianVault` (on CT101 this is `/opt/syncthing/data/ObsidianVault`)
+4. Under the **Sharing** tab: tick your phone and your laptop
+5. Leave **Folder Type** on **Send & Receive** (notes are edited on every device; Step 6.8.6 uses Send & Receive for documents too)
+6. Click **Save**
+
+On each device, accept the shared folder and choose a local folder (for example `~/Documents/ObsidianVault` on a laptop). Then open Obsidian there → **Open folder as vault** → pick that folder.
+
+> **Already have a vault?** Share it from the device that has it instead: in that device's Syncthing, add the existing vault folder and share it with the server, then accept it on the server with the path `/data/ObsidianVault`.
+
+#### 6.10.2: Create the login file
+
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
+
+SSH into container 101 (if not already connected):
+
+```bash
+ssh root@192.168.6.101
+```
+
+```bash
+mkdir -p /opt/obsidian
+cd /opt/obsidian
+
+cat > .env << 'EOF'
+# Login for the Obsidian web UI (HTTP basic auth) — DO NOT commit this file to Git
+CUSTOM_USER=yourname
+PASSWORD=ChangeMe-UseALongRandomPassword
+EOF
+chmod 600 .env
+```
+
+Generate a long random password and save it in Vaultwarden. Also create `/opt/obsidian/.env.example` with the same two names and empty values (see the README's "Secrets & Environment Files").
+
+#### 6.10.3: Create Docker Compose for Obsidian
+
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
+
+```bash
+cat > docker-compose.yml << 'EOF'
+services:
+  obsidian:
+    # Pinned. Obsidian v1.15.1; linuxserver build v1.15.1-ls158 (checked 2026-12-21, github.com/linuxserver/docker-obsidian/releases)
+    image: lscr.io/linuxserver/obsidian:v1.15.1-ls158
+    container_name: obsidian
+    # unless-stopped (not always): if you stop it to save RAM, it stays stopped after a reboot
+    restart: unless-stopped
+    env_file: .env          # CUSTOM_USER and PASSWORD (the login)
+    environment:
+      - PUID=1000           # same user as Syncthing, so both can write the vault
+      - PGID=1000
+      - TZ=Asia/Jakarta
+    ports:
+      - "3000:3000"         # HTTP for Traefik only; 3001 is not published (Uptime Kuma uses it)
+    volumes:
+      - ./config:/config
+      - /opt/syncthing/data/ObsidianVault:/config/ObsidianVault
+    shm_size: "1gb"         # LinuxServer: "needed for electron applications to function properly"
+    networks:
+      - obsidian-network
+
+networks:
+  obsidian-network:
+    driver: bridge
+EOF
+```
+
+> **After Phase 7:** Phase 7 Step 7.1 mounts the pool's `tank/syncthing` at `/opt/syncthing/data`. The vault path stays the same, but restart this container afterwards (`docker compose restart`) so it sees the new mount.
+
+#### 6.10.4: Start Obsidian and verify
+
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
+
+```bash
+docker compose up -d
+docker ps | grep obsidian
+```
+
+**Expected output:** A line showing `obsidian` and status `Up X seconds` ✅
+
+> **Not confirmed:** that this image's browser streaming works inside an unprivileged LXC like CT101. LinuxServer's docs do not cover LXC. A GPU is optional ("the CPU pipeline is fast enough for smooth sessions on modest hardware"), so no `/dev/dri` passthrough is set up here. If the container keeps restarting, see Troubleshooting.
+
+#### 6.10.5: Add OPNsense DNS Override for Obsidian
+
+> 🖥️ **Run on:** **OPNsense web UI** in your laptop's browser.
+
+1. Open OPNsense web UI (`https://router.yourdomain.com`) → **Services** → **Unbound DNS** → **Overrides**
+2. Add a host override:
+   - **Host:** `obsidian`
+   - **Domain:** `yourdomain.com`
+   - **Type:** `A`
+   - **IP:** `192.168.6.100` ← Traefik (CT100), not CT101
+   - **Description:** `Obsidian web UI via Traefik`
+3. Click **Save** → **Apply**
+
+#### 6.10.6: Route via Traefik (`obsidian.yourdomain.com`)
+
+> 🖥️ **Run on:** 2 on **CT100 `network-svc`** shell (`ssh root@192.168.6.100`, prompt `root@network-svc`), 3 in **your laptop's browser**. When done, type `exit` to leave CT100 — the next sub-step runs on CT101 again.
+
+> 💬 **In plain words:** Tell the receptionist (Traefik) which room the Obsidian web UI is in, so you can open it as `https://obsidian.yourdomain.com`.
+
+1. **DNS:** done in the sub-step above.
+2. **Route:** on CT100, give the service its own file. Traefik loads every file in `/opt/traefik/config/` (`--providers.file.directory=/config`, Phase 5 Step 5.8.5) and reloads on save, so no restart is needed:
+   ```bash
+   ssh root@192.168.6.100
+   cat > /opt/traefik/config/obsidian.yml << 'EOF'
+   http:
+     routers:
+       obsidian:
+         rule: "Host(`obsidian.yourdomain.com`)"
+         entryPoints: [websecure]
+         tls:
+           certResolver: cloudflare
+         service: obsidian-svc
+     services:
+       obsidian-svc:
+         loadBalancer:
+           servers:
+             - url: "http://192.168.6.101:3000"
+   EOF
+   sed -i 's/yourdomain\.com/example.net/g' /opt/traefik/config/obsidian.yml   # put your real domain in place of example.net
+   ```
+3. **Check:** open `https://obsidian.yourdomain.com` on your laptop → the Obsidian web UI loads with a padlock ✅. The first load can take a little longer while Traefik gets the certificate. If it fails: `docker logs traefik 2>&1 | tail -20` on CT100, and see Troubleshooting → "502 Bad Gateway".
+4. **Applying changes:** you never need to restart Traefik for this file. It reloads on save; watch it with `docker logs -f traefik` (Ctrl+C to stop). A failed certificate is retried after a delay; to retry right away after a fix, run `cd /opt/traefik && docker compose up -d --force-recreate`. Only edits to `/opt/traefik/docker-compose.yml` or `.env` need that recreate (`docker restart` keeps the old `.env` values).
+
+#### 6.10.7: Open the vault in the browser
+
+> 🖥️ **Run on:** **your laptop's browser**.
+
+1. Open `https://obsidian.yourdomain.com`, **not** `http://192.168.6.101:3000`. LinuxServer's docs say "HTTPS is required": the browser's video features (WebCodecs) "only work in a secure context".
+2. Log in with the `CUSTOM_USER` and `PASSWORD` from Step 6.10.2.
+3. Obsidian opens in the page → **Open folder as vault** → choose `/config/ObsidianVault`.
+4. Create a test note and check that it appears on your laptop within a few seconds. ✅
+
+> **One vault, several editors.** The server is now one more device editing the same files. If the same note is changed on two devices before Syncthing has synced, Syncthing keeps the other version as a `.sync-conflict-…` file next to it. See Troubleshooting.
 
 ---
 
 ## DNS & Reverse Proxy Configuration
 
-### Step 6.10: Configure Traefik Routes
+### Step 6.11: Check All Traefik Routes
 
-> 💬 **In plain words:** Tell the receptionist (Traefik) where each new app lives, so it can be opened by name.
+> 💬 **In plain words:** Check that the receptionist (Traefik) knows where every app lives.
 
-> **Goal:** Define HTTPS routes for all CT101 services in Traefik's file provider config on CT100.
+> **Goal:** Confirm the HTTPS routes added in each service step all work. Each route lives in its own file in `/opt/traefik/config/` on CT100.
 > **Why file provider, not labels:** Traefik runs on CT100 and reads only its own Docker daemon. Labels on CT101 containers are on a completely separate Docker daemon — invisible to Traefik. The file provider (a YAML config file on disk) is the correct approach for cross-host routing.
 
-#### 6.10.1: SSH into CT100 and populate services.yml
+#### 6.11.1: Check every route file is there
+
+> 🖥️ **Run on:** **CT100 `network-svc`** shell (`ssh root@192.168.6.100`, prompt `root@network-svc`).
+
+Each service step above added its own route file. On CT100:
 
 ```bash
 ssh root@192.168.6.100
+ls /opt/traefik/config/
+# Expected: immich.yml memos.yml obsidian.yml pdf.yml portainer.yml services.yml status.yml syncthing.yml vault.yml
+grep -rn 'yourdomain.com' /opt/traefik/config/   # must print nothing
 ```
 
-Replace the placeholder `services.yml` created in Phase 5 with the full config for all CT101 services:
+> **Followed an older version of this guide?** It put all routes in one `services.yml`. Do not keep the same router in both places: delete the old blocks from `services.yml` (leave the comment-only file from Phase 5) or skip the per-service files. A router defined twice is a conflict; what Traefik then does was not checked for this guide.
 
-```bash
-cat > /opt/traefik/config/services.yml << 'EOF'
-# Traefik file provider — cross-host routes for CT101 services
-# Traefik watches this file (watch=true) and hot-reloads on every save.
-# Replace yourdomain.com with your actual domain throughout this file.
-http:
-  routers:
-    vault:
-      rule: "Host(`vault.yourdomain.com`)"
-      entryPoints: [websecure]
-      tls:
-        certResolver: cloudflare
-      service: vault-svc
+#### 6.11.2: Verify routes are active
 
-    portainer:
-      rule: "Host(`portainer.yourdomain.com`)"
-      entryPoints: [websecure]
-      tls:
-        certResolver: cloudflare
-      service: portainer-svc
-
-    immich:
-      rule: "Host(`immich.yourdomain.com`)"
-      entryPoints: [websecure]
-      tls:
-        certResolver: cloudflare
-      service: immich-svc
-
-    pdf:
-      rule: "Host(`pdf.yourdomain.com`)"
-      entryPoints: [websecure]
-      tls:
-        certResolver: cloudflare
-      service: pdf-svc
-
-    status:
-      rule: "Host(`status.yourdomain.com`)"
-      entryPoints: [websecure]
-      tls:
-        certResolver: cloudflare
-      service: status-svc
-
-    syncthing:
-      rule: "Host(`syncthing.yourdomain.com`)"
-      entryPoints: [websecure]
-      tls:
-        certResolver: cloudflare
-      service: syncthing-svc
-
-    memos:
-      rule: "Host(`memos.yourdomain.com`)"
-      entryPoints: [websecure]
-      tls:
-        certResolver: cloudflare
-      service: memos-svc
-
-  services:
-    vault-svc:
-      loadBalancer:
-        servers:
-          - url: "http://192.168.6.101:8080"
-
-    portainer-svc:
-      loadBalancer:
-        servers:
-          - url: "http://192.168.6.101:9000"
-
-    immich-svc:
-      loadBalancer:
-        servers:
-          - url: "http://192.168.6.101:2283"
-
-    pdf-svc:
-      loadBalancer:
-        servers:
-          - url: "http://192.168.6.101:8081"
-
-    status-svc:
-      loadBalancer:
-        servers:
-          - url: "http://192.168.6.101:3001"
-
-    syncthing-svc:
-      loadBalancer:
-        servers:
-          - url: "http://192.168.6.101:8384"
-
-    memos-svc:
-      loadBalancer:
-        servers:
-          - url: "http://192.168.6.101:5230"
-EOF
-```
-
-> **Replace** `yourdomain.com` with your actual domain throughout the file above.
-
-Routes go live within seconds — no Traefik restart needed (Traefik watches the file and hot-reloads automatically).
-
-#### 6.10.2: Verify routes are active
+> 🖥️ **Run on:** **CT100 `network-svc`** shell (`ssh root@192.168.6.100`, prompt `root@network-svc`).
 
 Check that Traefik picked up the new config without errors:
 
@@ -1332,48 +1730,36 @@ docker logs traefik 2>&1 | tail -20
 # No errors = file was parsed correctly
 ```
 
-#### 6.10.3: Verify all routers appear in Traefik dashboard
+#### 6.11.3: Verify all routers appear in Traefik dashboard
+
+> 🖥️ **Run on:** **your laptop's browser**.
 
 From your laptop browser:
 ```
 https://traefik.yourdomain.com
 ```
 
-**Expected:** Traefik dashboard → **HTTP** → **Routers** → shows `vault`, `portainer`, `immich`, `pdf`, `status`, `syncthing`, `memos` → all green
+**Expected:** Traefik dashboard → **HTTP** → **Routers** → shows `vault`, `portainer`, `immich`, `pdf`, `status`, `syncthing`, `memos`, `obsidian` → all green
 
-If a router is missing or red: check `services.yml` YAML indentation. YAML requires exactly 2 spaces per indentation level — no tabs. Fix and re-save; Traefik will reload within seconds.
+If a router is missing or red: check that service's file in `/opt/traefik/config/`. YAML indentation. YAML requires exactly 2 spaces per indentation level — no tabs. Fix and re-save; Traefik will reload within seconds.
 
-#### 6.10.4: How to add a future service
+#### 6.11.4: How to add a future service
 
-For any new service deployed to CT101, append to `services.yml` on CT100:
+> 🖥️ **Run on:** **OPNsense web UI**, then **CT100 `network-svc`** shell (`ssh root@192.168.6.100`, prompt `root@network-svc`).
 
-```yaml
-# Under http.routers: (same indentation as existing routers)
-    new-service:
-      rule: "Host(`new-service.yourdomain.com`)"
-      entryPoints: [websecure]
-      tls:
-        certResolver: cloudflare
-      service: new-service-svc
-
-# Under http.services: (same indentation as existing services)
-    new-service-svc:
-      loadBalancer:
-        servers:
-          - url: "http://192.168.6.101:PORT"
-```
-
-Also add an OPNsense host override: **Services** → **Unbound DNS** → **Overrides** → `new-service` → `yourdomain.com` → `A` → `192.168.6.100`.
+Repeat the "Route via Traefik" sub-step (for example [6.2.1](#621-route-via-traefik-portaineryourdomaincom)) with the new name and port: an OPNsense override to `192.168.6.100`, then `/opt/traefik/config/NEW-NAME.yml` on CT100 with a router and service whose names are unique across all files.
 
 The CT101 `docker-compose.yml` for the new service needs **no Traefik labels and no proxy network** — the service just needs to listen on `192.168.6.101:PORT`.
 
 ---
 
-### Step 6.11: Test DNS & Access Services
+### Step 6.12: Test DNS & Access Services
 
 > 💬 **In plain words:** Open every app by its name in a browser and check that it loads with a padlock.
 
-#### 6.11.1: Add Missing OPNsense DNS Overrides
+#### 6.12.1: Add Missing OPNsense DNS Overrides
+
+> 🖥️ **Run on:** **OPNsense web UI** in your laptop's browser.
 
 Before testing, confirm all services have a OPNsense DNS override pointing at Traefik (`192.168.6.100`). Go to OPNsense → **Services** → **Unbound DNS** → **Overrides** and verify the following entries exist:
 
@@ -1386,11 +1772,14 @@ Before testing, confirm all services have a OPNsense DNS override pointing at Tr
 | `status` | `yourdomain.com` | `192.168.6.100` |
 | `syncthing` | `yourdomain.com` | `192.168.6.100` |
 | `memos` | `yourdomain.com` | `192.168.6.100` |
+| `obsidian` | `yourdomain.com` | `192.168.6.100` |
 | `traefik` | `yourdomain.com` | `192.168.6.100` | ← already added in Phase 5 |
 
 Add any that are missing, then click **Apply Changes**.
 
-#### 6.11.2: Verify DNS Resolution
+#### 6.12.2: Verify DNS Resolution
+
+> 🖥️ **Run on:** **your laptop's terminal** (not a container).
 
 From your laptop terminal:
 
@@ -1405,9 +1794,11 @@ nslookup syncthing.yourdomain.com
 # Expected: Address 192.168.6.100
 ```
 
-If any return a different IP or fail to resolve: the OPNsense host override for that service is missing or has a typo. Re-check Step 6.11.1.
+If any return a different IP or fail to resolve: the OPNsense host override for that service is missing or has a typo. Re-check Step 6.12.1.
 
-#### 6.11.3: Access All Services via HTTPS URLs
+#### 6.12.3: Access All Services via HTTPS URLs
+
+> 🖥️ **Run on:** **your laptop's browser**.
 
 Test each URL from your laptop browser:
 
@@ -1420,6 +1811,7 @@ Test each URL from your laptop browser:
 | `https://status.yourdomain.com` | Uptime Kuma dashboard |
 | `https://syncthing.yourdomain.com` | Syncthing web UI |
 | `https://memos.yourdomain.com` | Memos notes UI |
+| `https://obsidian.yourdomain.com` | Login prompt, then the Obsidian app |
 | `https://traefik.yourdomain.com` | Traefik dashboard |
 
 All should load with a valid HTTPS certificate (padlock icon in browser — issued by Let's Encrypt via Cloudflare DNS challenge) ✅
@@ -1428,7 +1820,7 @@ If you see a certificate warning: the cert may still be generating (wait 2 minut
 
 ---
 
-### Step 6.12: Backup Strategy
+### Step 6.13: Backup Strategy
 
 > 💬 **In plain words:** Write down what gets backed up, where, and how often. Backups that are never tested are only hopes.
 
@@ -1436,7 +1828,9 @@ If you see a certificate warning: the cert may still be generating (wait 2 minut
 >
 > **Sources:** [Proxmox VE — Backup and Restore](https://pve.proxmox.com/pve-docs/chapter-vzdump.html), [Vaultwarden wiki — Backing up your vault](https://github.com/dani-garcia/vaultwarden/wiki/Backing-up-your-vault), [Immich — Backup and restore](https://docs.immich.app/administration/backup-and-restore/), [Memos — Backup & restore](https://usememos.com/docs/operations/backup-restore) (found through a search result, page not opened), [Syncthing FAQ](https://docs.syncthing.net/users/faq.html).
 
-#### 6.12.1: Automated backups to Backblaze B2 (restic)
+#### 6.13.1: Automated backups to Backblaze B2 (restic)
+
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`).
 
 | Service | What is backed up | Frequency | Method |
 |---|---|---|---|
@@ -1444,6 +1838,7 @@ If you see a certificate warning: the cert may still be generating (wait 2 minut
 | Immich | a database dump **and** `library/`, `upload/`, `profile/` | Weekly (Sunday 3 AM) | script below → restic → B2 |
 | Memos | a `sqlite3 .backup` copy of `memos_prod.db` plus the `assets/` folder | Daily (see below) | restic → B2 |
 | Syncthing | its config folder, with the container stopped (see below) | Weekly | restic → B2 |
+| Obsidian (web UI) | nothing extra: the vault is in Syncthing's data (next row) and on your other devices; `/opt/obsidian/config` holds only the streamed app's own state | — | Proxmox job (6.13.2) covers CT101's disk |
 | Syncthing data and device backups (Time Machine, File History) | `tank/syncthing` and `tank/clients/*`, from a ZFS snapshot | Daily | host-side restic → B2 ([Phase 7 Step 7.9](phase-7-storage-device-backup.md#step-79-offsite-copy-to-backblaze-b2)) |
 
 **restic snapshot retention policy:** 30 daily + 12 monthly snapshots. restic deduplicates across snapshots — only changed chunks are uploaded each run.
@@ -1486,7 +1881,9 @@ restic -r b2:homelab-backups:/memos backup /opt/memos/backup-stage /opt/memos/da
 
 **Syncthing.** The Syncthing FAQ says Syncthing is "not a great backup application because all changes to your files (modifications, deletions, etc.) will be propagated to all your devices" — synced folders are replicas, not backups. No export command is documented for its configuration. **Not confirmed:** the file names inside the config folder. Safe approach: stop the container (`docker compose stop syncthing` in `/opt/syncthing`), back up `/opt/syncthing/config` with restic, start it again.
 
-#### 6.12.2: Scheduled Proxmox backup job (containers)
+#### 6.13.2: Scheduled Proxmox backup job (containers)
+
+> 🖥️ **Run on:** **Proxmox host** shell (`ssh root@192.168.6.10`, prompt `root@homelab`) or the Proxmox web UI.
 
 > **Prerequisite:** the ZFS pool exists and the `tank-backups` storage is added ([design doc §14.3](homelab-setup-guide.md#14-hdd-migration-plan)). Until then the only copy of the containers is the manual dump on the NVMe from Phase 4 Step 4.10.6 — which is on the same disk as the guests and is **not** a real backup.
 
@@ -1497,7 +1894,7 @@ restic -r b2:homelab-backups:/memos backup /opt/memos/backup-stage /opt/memos/da
 | Storage | `tank-backups` — the ZFS pool, **not** the NVMe the guests live on |
 | Schedule | Sunday 01:00 (the schedule field uses systemd-calendar-like syntax; the GUI has examples) |
 | Selection | CT100 and CT101 |
-| Mode | Snapshot (no downtime). The Proxmox docs list snapshot, suspend and stop; snapshot "uses the snapshotting facilities of the underlying storage" and is crash-consistent, which is why the databases are backed up separately in 6.12.1. FUTO shuts its VMs down for consistency; stop mode would do the same here at the cost of downtime. |
+| Mode | Snapshot (no downtime). The Proxmox docs list snapshot, suspend and stop; snapshot "uses the snapshotting facilities of the underlying storage" and is crash-consistent, which is why the databases are backed up separately in 6.13.1. FUTO shuts its VMs down for consistency; stop mode would do the same here at the cost of downtime. |
 | Compression | zstd |
 | Retention | `prune-backups keep-weekly=8` — eight weekly backups, which is the 56 days FUTO keeps |
 
@@ -1519,9 +1916,11 @@ crontab -e     # on the Proxmox host; % must be escaped in cron
 0 2 * * 0 tar czf /tank/backups/host-config-$(date +\%F).tar.gz /etc/pve /etc/network/interfaces /etc/hosts && find /tank/backups -maxdepth 1 -name 'host-config-*.tar.gz' -mtime +56 -delete
 ```
 
-> **Bind-mounted data is not in the dumps.** The Proxmox Linux Container wiki says bind-mount contents are not backed up by `vzdump`. If a dataset such as `tank/vaultwarden` is bind-mounted into CT101, it is protected only by the restic job in 6.12.1 (and ZFS snapshots, once set up).
+> **Bind-mounted data is not in the dumps.** The Proxmox Linux Container wiki says bind-mount contents are not backed up by `vzdump`. If a dataset such as `tank/vaultwarden` is bind-mounted into CT101, it is protected only by the restic job in 6.13.1 (and ZFS snapshots, once set up).
 
-#### 6.12.3: Manual backups
+#### 6.13.3: Manual backups
+
+> 🖥️ **Run on:** Vaultwarden export: **your laptop's browser**. `vzdump`: **Proxmox host** shell (`ssh root@192.168.6.10`, prompt `root@homelab`).
 
 | Service | Method | Frequency |
 |---|---|---|
@@ -1530,26 +1929,30 @@ crontab -e     # on the Proxmox host; % must be escaped in cron
 
 ---
 
-### Step 6.13: Updating the Services
+### Step 6.14: Updating the Services
 
 > 💬 **In plain words:** Learn how to update each app safely. Every app has an exact version number, so nothing changes until you decide.
 
-Every image in this phase is pinned to an exact tag, so nothing changes until you change it. The tags below were the latest releases on 2026-10-19:
+Every image in this phase is pinned to an exact tag, so nothing changes until you change it. The tags below were the latest releases on 2026-12-21 (checked against each project's GitHub releases and Docker Hub):
 
 | Service | Tag in this guide | Look up the newest release |
 |---|---|---|
-| Portainer | `portainer/portainer-ce:2.45.2` | github.com/portainer/portainer/releases |
-| Vaultwarden | `vaultwarden/server:1.37.4` | github.com/dani-garcia/vaultwarden/releases |
-| Immich | `IMMICH_VERSION=v3.3.3` in `/opt/immich/.env` | github.com/immich-app/immich/releases |
-| Stirling-PDF | `stirlingtools/stirling-pdf:3.2.0` | github.com/Stirling-Tools/Stirling-PDF/releases |
-| Uptime Kuma | `louislam/uptime-kuma:2.5.6` | github.com/louislam/uptime-kuma/releases |
-| Syncthing | `lscr.io/linuxserver/syncthing:v2.1.6-ls232` | github.com/linuxserver/docker-syncthing/releases |
-| Memos | `neosmemo/memos:0.31.0` | github.com/usememos/memos/releases |
-| Traefik (CT100) | `traefik:v3.7.15` | github.com/traefik/traefik/releases |
+| Portainer | `portainer/portainer-ce:2.45.6` | github.com/portainer/portainer/releases |
+| Vaultwarden | `vaultwarden/server:1.38.0` | github.com/dani-garcia/vaultwarden/releases |
+| Immich | `IMMICH_VERSION=v4.0.0` in `/opt/immich/.env` | github.com/immich-app/immich/releases |
+| Stirling-PDF | `stirlingtools/stirling-pdf:3.6.2` | github.com/Stirling-Tools/Stirling-PDF/releases |
+| Uptime Kuma | `louislam/uptime-kuma:2.5.13` | github.com/louislam/uptime-kuma/releases |
+| Syncthing | `lscr.io/linuxserver/syncthing:v2.2.0-ls241` | github.com/linuxserver/docker-syncthing/releases |
+| Memos | `neosmemo/memos:26.11.3` | github.com/usememos/memos/releases |
+| Obsidian (web UI) | `lscr.io/linuxserver/obsidian:v1.15.1-ls158` (checked 2026-12-21) | github.com/linuxserver/docker-obsidian/releases |
+| Traefik (CT100) | `traefik:v3.8.3` | github.com/traefik/traefik/releases |
 
 **To update one service:**
+
+> 🖥️ **Run on:** **CT101 `core-svc`** shell (`ssh root@192.168.6.101`, prompt `root@core-svc`) for every service except Traefik, which runs on **CT100 `network-svc`** shell (`ssh root@192.168.6.100`, prompt `root@network-svc`) (`cd /opt/traefik`). Run the commands in that service's folder, e.g. `cd /opt/vaultwarden`.
+
 1. **Read the release notes** for every version between yours and the new one and account for breaking changes (Immich's upgrade page: "you should read the release notes and account for any breaking changes").
-2. **Back up first** ([Step 6.12](#step-612-backup-strategy); for Immich, the database dump).
+2. **Back up first** ([Step 6.13](#step-613-backup-strategy); for Immich, the database dump).
 3. **Change the tag** (the `image:` line, or `IMMICH_VERSION` in `.env`).
 4. **Apply it:** `docker compose pull && docker compose up -d` — the commands Immich's [upgrade page](https://docs.immich.app/install/upgrading) gives.
 5. **Check** the service and its logs.
@@ -1570,7 +1973,8 @@ Phase 6 — Core Services
 
 --- Vaultwarden ---
 [ ] Vaultwarden container running: docker ps | grep vaultwarden
-[ ] Vaultwarden accessible via HTTPS: https://vault.yourdomain.com (requires Step 6.10 first)
+[ ] Vaultwarden accessible via HTTPS: https://vault.yourdomain.com (requires Step 6.3.3b first)
+[ ] Earlier passwords and tokens (Phases 2–6) saved in Vaultwarden; master password, restic password and B2 key also kept off the server
 [ ] Vaultwarden admin account created
 [ ] Vaultwarden USB backup done (encrypted JSON exported to USB drive)
 
@@ -1597,8 +2001,8 @@ Phase 6 — Core Services
 --- Uptime Kuma ---
 [ ] Uptime Kuma running: http://192.168.6.101:3001
 [ ] Admin account created
-[ ] All 7 monitors added (Vaultwarden, Immich, Stirling-PDF, Syncthing, Memos, Traefik, Proxmox)
-[ ] All monitors showing UP (Syncthing and Memos may show DOWN until Steps 6.8/6.9 complete)
+[ ] All 8 monitors added (Vaultwarden, Immich, Stirling-PDF, Syncthing, Memos, Obsidian, Traefik, Proxmox)
+[ ] All monitors showing UP (Syncthing, Memos and Obsidian may show DOWN until Steps 6.8–6.10 complete)
 
 --- Syncthing ---
 [ ] Syncthing running: http://192.168.6.101:8384
@@ -1612,9 +2016,18 @@ Phase 6 — Core Services
 [ ] Admin account created
 [ ] OPNsense DNS override added: memos.yourdomain.com → 192.168.6.100
 
+--- Obsidian (web UI) ---
+[ ] ObsidianVault folder shared in Syncthing (server path /data/ObsidianVault) and opened as a vault on your laptop
+[ ] /opt/obsidian/.env has CUSTOM_USER and PASSWORD, chmod 600; password saved in Vaultwarden
+[ ] Obsidian container running: docker ps | grep obsidian
+[ ] OPNsense DNS override added: obsidian.yourdomain.com → 192.168.6.100
+[ ] https://obsidian.yourdomain.com asks for the login, then opens /config/ObsidianVault
+[ ] A note made in the browser appears on your laptop
+[ ] No public route: obsidian is not in any Cloudflare Tunnel config
+
 --- Traefik Routes ---
-[ ] /opt/traefik/config/services.yml on CT100 populated with all 7 routes (vault, portainer, immich, pdf, status, syncthing, memos)
-[ ] Traefik dashboard shows all 7 routers green: https://traefik.yourdomain.com
+[ ] /opt/traefik/config/ on CT100 has a route file for all 8 services (vault, portainer, immich, pdf, status, syncthing, memos, obsidian)
+[ ] Traefik dashboard shows all 8 routers green: https://traefik.yourdomain.com
 
 --- DNS & HTTPS ---
 [ ] nslookup vault.yourdomain.com returns 192.168.6.100
@@ -1627,11 +2040,27 @@ Phase 6 — Core Services
 [ ] https://portainer.yourdomain.com → Portainer ✅
 [ ] https://syncthing.yourdomain.com → Syncthing ✅
 [ ] https://memos.yourdomain.com → Memos ✅
+[ ] https://obsidian.yourdomain.com → Obsidian (after login) ✅
 ```
 
 ---
 
 ## Troubleshooting
+
+### Problem: Portainer asks for a setup token, or says the instance timed out
+
+**Cause:** New Portainer instances (2.43 / 2.39.4 and newer) require a one-time setup token from the server log, and the first admin must be created within 5 minutes of startup ([Portainer FAQ](https://docs.portainer.io/faqs/installing/setup-token)).
+
+**Fix:**
+```bash
+docker logs portainer 2>&1 | grep setup_token=   # copy the value into "Setup token"
+```
+If the 5 minutes have passed, restart the container and finish the form right away (not confirmed against Portainer's timeout FAQ — verify if it still fails):
+```bash
+docker restart portainer
+docker logs portainer 2>&1 | grep setup_token=
+```
+Do not use `--no-setup-token` here: the FAQ says it is only for a network you fully control, and your LAN has other devices on it.
 
 ### Problem: Immich shows only 2 containers running (missing one)
 
@@ -1655,7 +2084,7 @@ df -h /var/lib/docker
 
 ### Problem: Traefik shows 502 Bad Gateway for a service URL
 
-**Cause:** Service not running on CT101, wrong port in `services.yml`, or `services.yml` YAML syntax error
+**Cause:** Service not running on CT101, wrong port in the service's route file, or a YAML syntax error in it
 
 **Solutions:**
 ```bash
@@ -1667,15 +2096,15 @@ docker ps | grep SERVICE_NAME
 curl http://192.168.6.101:PORT
 # If this fails: the service itself is down, not a Traefik issue
 
-# 3. Check services.yml on CT100 has the correct port
+# 3. Check the route file on CT100 has the correct port
 ssh root@192.168.6.100
-cat /opt/traefik/config/services.yml | grep -A3 SERVICE_NAME
+grep -rn -A3 'SERVICE_NAME' /opt/traefik/config/
 
 # 4. Check Traefik picked up the config (no YAML parse errors)
 docker logs traefik 2>&1 | tail -30 | grep -i "error\|warn"
 
 # 5. Validate YAML syntax
-python3 -c "import yaml; yaml.safe_load(open('/opt/traefik/config/services.yml'))"
+python3 -c "import yaml; yaml.safe_load(open('/opt/traefik/config/SERVICE_NAME.yml'))"
 # No output = valid YAML
 ```
 
@@ -1720,7 +2149,7 @@ restic -r b2:homelab-backups:/vaultwarden init
 **Solutions:**
 1. `nslookup vault.yourdomain.com` → verify it returns `192.168.6.100` (Traefik host, not CT101 directly)
 2. Check Traefik dashboard → **HTTP** → **Routers** → verify `vault` router rule shows `Host(\`vault.yourdomain.com\`)`
-3. Check `services.yml` on CT100: `cat /opt/traefik/config/services.yml | grep -A2 vault`
+3. Check the route file on CT100: `cat /opt/traefik/config/vault.yml`
 4. In OPNsense → Services → Unbound DNS → Overrides → all service entries should have Domain = `yourdomain.com` and IP = `192.168.6.100`
 
 ---
@@ -1779,6 +2208,46 @@ docker compose restart
 
 ---
 
+### Problem: Obsidian web UI stays black, or never finishes connecting
+
+**Cause:** Most often the page was opened over plain HTTP. LinuxServer's docs say "HTTPS is required" because the browser's video features (WebCodecs) "only work in a secure context".
+
+**Solutions:**
+1. Open `https://obsidian.yourdomain.com`, not `http://192.168.6.101:3000`.
+2. Check the route and the container:
+```bash
+cd /opt/obsidian
+docker compose logs --tail 50 obsidian
+ss -tlnp | grep 3000          # port 3000 must be listening
+```
+3. If the page loads but the stream never starts, the proxy may not be passing WebSocket connections. LinuxServer's docs list "proxying websockets and subfolders correctly" as a reverse-proxy requirement and link their [Selkies reverse proxy guide](https://docs.linuxserver.io/selkies/user-guide/reverse-proxy/). **Not confirmed** with this guide's Traefik route; check Traefik's logs while the page loads.
+
+---
+
+### Problem: Obsidian container keeps restarting
+
+**Cause:** Not confirmed. Possible causes: the `shm_size` line is missing (LinuxServer says it is "needed for electron applications to function properly"), the vault folder does not exist yet, or the image's streaming does not run inside an unprivileged LXC (not covered by LinuxServer's docs).
+
+**Solutions:**
+```bash
+cd /opt/obsidian
+docker compose logs --tail 100 obsidian
+ls -ld /opt/syncthing/data/ObsidianVault   # must exist, owned by 1000:1000
+```
+If the logs point at the LXC (permission or device errors), stop the container and use Obsidian on your devices only; report what the logs say before changing CT101's settings.
+
+---
+
+### Problem: Files named `.sync-conflict-…` appear in the vault
+
+**Cause:** The same note was changed on two devices (for example in the browser and on your phone) before Syncthing synced them. Syncthing keeps the other version in a conflict file instead of losing it.
+
+**Solutions:**
+1. Open both files, merge the text into the real note, and delete the conflict file.
+2. Avoid editing the same note in two places at once. The browser copy keeps running after you close the tab, with whatever note you had open still open.
+
+---
+
 ## Next Steps
 
 **Phase 6 complete!** All personal services are running and accessible via `*.yourdomain.com` HTTPS URLs through Traefik.
@@ -1806,7 +2275,7 @@ docker compose restart
 *CT101: 192.168.6.101 (8GB RAM — 4GB until the RAM upgrade; 50GB with HDDs, 130GB without), Docker services*
 *Immich: v1.91+ (pgvecto-rs, no Typesense)*
 *B2 backup path: `b2:homelab-backups/vaultwarden/`*
-*New in this revision: Syncthing (step 6.8), Memos (step 6.9)*
+*New in this revision: Obsidian in the browser (step 6.10); Traefik routes, DNS tests, backups and updates are now Steps 6.11–6.14*
 
 ---
 
@@ -1832,3 +2301,11 @@ docker compose restart
 | 2026-12-20 | CT101 RAM is now 8 GB after the planned 32 GB host upgrade (4 GB until then): the Immich RAM note quotes Immich's requirements page (was "not confirmed"); Stirling-PDF note, troubleshooting tip and footer updated. |
 | 2026-12-20 | Added "The Story in Plain Words" (an everyday analogy for this phase, with a story-to-real-thing table) and an "In plain words" line under every step, for readers without an IT background. No technical content changed. |
 | 2026-12-21 | Step 6.8.5 now installs Syncthing-Fork (F-Droid `com.github.catfriend1.syncthingfork`) instead of the discontinued official Syncthing app; Step 6.8.6 notes that sync is not backup and points to the new Phase 7; Step 6.12.1 gains a row for the device backups; "Next" and Next Steps point to the new Phase 7 — Storage & Device Backup; Remote Access is now Phase 8 and the planned phases are 9–13. |
+| 2026-12-21 | New Step 6.10: Obsidian in the browser (LinuxServer `obsidian` image `v1.15.1-ls158`, port 3000 behind Traefik only, login via `CUSTOM_USER`/`PASSWORD`, vault shared through Syncthing as `/data/ObsidianVault`); Traefik routes, DNS tests, backups and updates renumbered to Steps 6.11–6.14; Obsidian added to the story, services and URL tables, Uptime Kuma (TCP Port monitor), `services.yml` (8 routes), DNS and test tables, backup and update tables, checklist, and three troubleshooting entries. |
+| 2026-12-21 | Step 6.2 first-time setup: get the Portainer setup token from `docker logs` (required since 2.43 / 2.39.4, 5-minute window) and skip the Edge Compute screen; new troubleshooting entry for the token and timeout. |
+| 2026-12-21 | Portainer pin bumped from `2.45.2` to `2.45.6` (shown as the latest by Portainer's own update notice). |
+| 2026-12-21 | Every service step now ends with a "Route via Traefik" sub-step (OPNsense override, its own route file `/opt/traefik/config/<name>.yml` on CT100, HTTPS check): 6.2.1, 6.3.3b, 6.5.7, 6.6.4, 6.7.6, 6.8.9, 6.9.6, 6.10.6 (opening the vault is now 6.10.7). Step 6.11 is now "Check All Traefik Routes" instead of one big `services.yml`; checklist and troubleshooting point to the per-service files. |
+| 2026-12-21 | Each "Route via Traefik" sub-step now says how changes apply: route files reload on save, `docker compose up -d --force-recreate` to retry a failed certificate or after editing Traefik's compose file or `.env`. |
+| 2026-12-21 | Every sub-step from 6.3 on starts with a "Run on" line naming where its commands go: CT101 `core-svc`, CT100 `network-svc`, the Proxmox host, OPNsense, the laptop browser or the phone; route sub-steps say to `exit` CT100 afterwards; Step 6.14 says where updates run. |
+| 2026-12-21 | All pins bumped to the latest releases (GitHub releases + Docker Hub tags checked 2026-12-21): Vaultwarden 1.38.0, Immich v4.0.0 (download URLs, `IMMICH_VERSION`, reference compose: new `./cache:/cache` mount, PostgreSQL 19 image, new Valkey digest), Stirling-PDF 3.6.2, Uptime Kuma 2.5.13, Syncthing v2.2.0-ls241, Memos 26.11.3 (calendar versioning), Traefik table row v3.8.3. |
+| 2026-12-21 | New Step 6.3.4b: move the passwords and API tokens from Phases 2–6 into Vaultwarden (table of each secret, where it was made, item type and URI), save later logins as they are created, keep the master password, restic password and B2 key off the server too; checklist item added. |
