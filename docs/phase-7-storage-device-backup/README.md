@@ -14,7 +14,7 @@
 
 ## Table of Contents
 
-Phase 7 is split into one file per step. Work through them in this order:
+Start with the [Phase 7 Overview](#phase-7-overview). Phase 7 is split into one file per step; work through them in this order:
 
 1. [Step 7.1: Prepare the Datasets](01-prepare-datasets.md)
 2. [Step 7.2: Automatic Snapshots with sanoid](02-automatic-snapshots-sanoid.md)

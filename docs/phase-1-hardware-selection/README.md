@@ -14,7 +14,7 @@
 
 ## Table of Contents
 
-Phase 1 is split into one file per step. Work through them in this order:
+Start with the [Phase 1 Overview](#phase-1-overview). Phase 1 is split into one file per step; work through them in this order:
 
 1. [Step 1.1: How to Choose Hardware (General Criteria)](01-how-choose-hardware.md)
 2. [Step 1.2: Router Box](02-router-box.md)

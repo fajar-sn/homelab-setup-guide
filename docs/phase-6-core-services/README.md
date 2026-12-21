@@ -12,7 +12,7 @@
 
 ## Table of Contents
 
-Phase 6 is split into one file per step. Work through them in this order:
+Start with the [Phase 6 Overview](#phase-6-overview). Phase 6 is split into one file per step; work through them in this order:
 
 1. [Step 6.1: Install Docker in Core Services Container](01-install-docker-core-services-container.md)
 2. [Step 6.2: Install Portainer (Docker Management UI)](02-install-portainer.md)

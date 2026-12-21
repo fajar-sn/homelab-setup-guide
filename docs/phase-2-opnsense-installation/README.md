@@ -12,7 +12,7 @@
 
 ## Table of Contents
 
-Phase 2 is split into one file per step. Work through them in this order:
+Start with the [Phase 2 Overview](#phase-2-overview). Phase 2 is split into one file per step; work through them in this order:
 
 1. [Step 2.1: Create Installation Media](01-create-installation-media.md)
 2. [Step 2.2: Boot the Installer & Install OPNsense](02-boot-installer-install-opnsense.md)

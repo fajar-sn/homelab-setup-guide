@@ -12,7 +12,7 @@
 
 ## Table of Contents
 
-Phase 5 is split into one file per step. Work through them in this order:
+Start with the [Phase 5 Overview](#phase-5-overview). Phase 5 is split into one file per step; work through them in this order:
 
 1. [Step 5.1: Generate SSH Key Pair (Local Machine)](01-generate-ssh-key-pair.md)
 2. [Step 5.2: Add SSH Key to Proxmox](02-add-ssh-key-proxmox.md)

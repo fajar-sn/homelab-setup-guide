@@ -12,7 +12,7 @@
 
 ## Table of Contents
 
-Phase 8 is split into one file per step. Work through them in this order:
+Start with the [Phase 8 Overview](#phase-8-overview). Phase 8 is split into one file per step; work through them in this order:
 
 1. [Step 8.1: Confirm Your Tailscale Account](01-confirm-tailscale-account.md)
 2. [Step 8.2: Confirm the Subnet Router Is Active](02-confirm-subnet-router-is-active.md)

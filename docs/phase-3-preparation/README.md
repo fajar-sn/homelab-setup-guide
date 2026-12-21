@@ -12,7 +12,7 @@
 
 ## Table of Contents
 
-Phase 3 is split into one file per step. Work through them in this order:
+Start with the [Phase 3 Overview](#phase-3-overview). Phase 3 is split into one file per step; work through them in this order:
 
 1. [Step 3.1: BIOS Configuration](01-bios-configuration.md)
 2. [Step 3.2: Download Proxmox VE ISO](02-download-proxmox-ve-iso.md)

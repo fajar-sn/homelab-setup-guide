@@ -12,7 +12,7 @@
 
 ## Table of Contents
 
-Phase 4 is split into one file per step. Work through them in this order:
+Start with the [Phase 4 Overview](#phase-4-overview). Phase 4 is split into one file per step; work through them in this order:
 
 1. [Step 4.1: Boot Proxmox Installer](01-boot-proxmox-installer.md)
 2. [Step 4.2: Proxmox Installation Wizard](02-proxmox-installation-wizard.md)
