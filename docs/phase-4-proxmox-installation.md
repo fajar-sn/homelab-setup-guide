@@ -667,7 +667,7 @@ systemctl restart pveproxy
 
 > **Goal:** Set up a temporary local backup directory on NVMe so manual dumps have somewhere to go before the ZFS pool exists.
 >
-> ⚠️ **This is not a real backup:** it is on the same NVMe as the containers. The real target is the `tank-backups` storage on the ZFS pool, with a scheduled weekly job — set up in [Phase 6 Step 6.12](phase-6-core-services.md#step-612-backup-strategy) once the pool exists (design doc §14).
+> ⚠️ **This is not a real backup:** it is on the same NVMe as the containers. The real target is the `tank-backups` storage on the ZFS pool, with a scheduled weekly job — set up in [Phase 6 Step 6.13](phase-6-core-services.md#step-613-backup-strategy) once the pool exists (design doc §14).
 
 #### 4.7.1: Create Backup Directory
 
@@ -1172,7 +1172,7 @@ journalctl -u pve-container@100 -f
 vzdump 100 --compress gzip --storage proxmox-local-backup    # interim: same NVMe as the guest
 ```
 
-This is a one-off manual dump. After the ZFS pool exists, use the scheduled job and the `tank-backups` target in [Phase 6 Step 6.12](phase-6-core-services.md#step-612-backup-strategy).
+This is a one-off manual dump. After the ZFS pool exists, use the scheduled job and the `tank-backups` target in [Phase 6 Step 6.13](phase-6-core-services.md#step-613-backup-strategy).
 
 #### 4.10.7: Destroy a Container (Careful!)
 
@@ -1404,3 +1404,4 @@ See: [phase-5-network-services.md](phase-5-network-services.md)
 | 2026-12-20 | AdGuard Home removed from the guide: the DNS 2 note and Next Steps updated; links to the Phase 5 host overrides now point at Step 5.6.2. |
 | 2026-12-20 | Added "The Story in Plain Words" (an everyday analogy for this phase, with a story-to-real-thing table) and an "In plain words" line under every step, for readers without an IT background. No technical content changed. |
 | 2026-12-21 | Link to the ACL step updated: Remote Access is now Phase 8 (Step 8.7.3), after a new Phase 7 — Storage & Device Backup was inserted. |
+| 2026-12-21 | Links to Phase 6 Step 6.12 (backup strategy) now point to Step 6.13, after Phase 6 gained Step 6.10 (Obsidian in the browser). |
