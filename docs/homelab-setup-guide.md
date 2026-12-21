@@ -3,7 +3,7 @@
 **Stack: DevOps-grade homelab with CI/CD, monitoring, and cloud staging**
 **Current phase: drives and HBA installed; the ZFS pool on the Proxmox host is not created yet (see §14)**
 
-**Created:** 2026-04-26 · **Last updated:** 2026-12-20 (see [Changelog](#changelog))
+**Created:** 2026-04-26 · **Last updated:** 2026-12-21 (see [Changelog](#changelog))
 
 ---
 
@@ -118,6 +118,9 @@ The need: Immich asks for more than 4GB, and Jellyfin is added.
    "For a Linux server running without a GUI, 4GB may be enough"
    (jellyfin.org/docs/general/administration/hardware-selection). Measure and raise if needed.
 ⚠️ Syncthing + Memos add ~100MB to Core LXC — negligible.
+⚠️ Optional FileBrowser Quantum (Phase 7 Step 7.8) is not in this table: its own chart says 512MB
+   minimum (not measured). It would come out of Core Services' 8GB or the free buffer.
+⚠️ sanoid and Samba run on the host (Phase 7) — small, but not measured.
 ⚠️ Home Assistant HaOS VM needs 2–4GB and is not in this table; it comes out of the free ~5.3GB.
 ⚠️ Not in this budget yet (planned 2026-12-20, sizes unknown — measure after deploying): the Staging LXC (CT103, own apps + cloudflared) and the AI Stack LXC (CT104, Open WebUI, 9Router, Hermes, Open Design; no local models). See README "Planned Additions".
 ```
@@ -260,7 +263,7 @@ The Exploit — 3 steps:
 
 ### Option B: Cloudflare Tunnel (Free, Public URLs)
 
-> **Status (owner decision, 2026-12-20): planned for staging only (Phase 8).** It was optional (2026-10-19); it is now planned for one use: public test URLs for staging builds of your own apps in the **Staging LXC (CT103)**. `cloudflared` runs **inside CT103** and points only at the staging apps — **not at Traefik on CT100**, so no public traffic reaches the proxy that serves Vaultwarden and Immich, which stay private (Tailscale only). FUTO's guide opens no public ports for anything; the difference is recorded in README's "Deviations from FUTO" table.
+> **Status (owner decision, 2026-12-20): planned for staging only (Phase 9).** It was optional (2026-10-19); it is now planned for one use: public test URLs for staging builds of your own apps in the **Staging LXC (CT103)**. `cloudflared` runs **inside CT103** and points only at the staging apps — **not at Traefik on CT100**, so no public traffic reaches the proxy that serves Vaultwarden and Immich, which stay private (Tailscale only). FUTO's guide opens no public ports for anything; the difference is recorded in README's "Deviations from FUTO" table.
 
 ```
   ┌───────────────┐        ┌──────────────────┐
@@ -485,7 +488,7 @@ The Exploit — 3 steps:
 
 ---
 
-### Traffic Flow: Today → After Phase 12 (VPS Migration)
+### Traffic Flow: Today → After Phase 13 (VPS Migration)
 
 ```
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -503,7 +506,7 @@ Private access (Tailscale):
                         Immich               Vaultwarden  Proxmox
                         (photos)             (passwords)  :8006
 
-Public URL access (Cloudflare Tunnel — planned, staging only, Phase 8):
+Public URL access (Cloudflare Tunnel — planned, staging only, Phase 9):
 ┌────────────┐     ┌──────────────────┐     ┌──────────────────────┐
 │  Browser   │────►│ Cloudflare Edge  │────►│ CT103 Staging LXC    │
 │ (testers)  │     │ dev.domain.com   │     │ cloudflared          │
@@ -730,8 +733,8 @@ Cron (crontab -e):
 | DNS + ad blocking | Unbound Blocklist (OPNsense) | ✅ Already active — the network's only DNS server |
 | Reverse proxy | Traefik | ✅ Install now |
 | Remote (Phase 2) | Tailscale | ✅ Install now |
-| Public URLs | Cloudflare Tunnel (inside CT103) | ⏳ Phase 8 — staging apps only |
-| Remote (Phase 12) | WireGuard on VPS | ⏳ Month 3–6 |
+| Public URLs | Cloudflare Tunnel (inside CT103) | ⏳ Phase 9 — staging apps only |
+| Remote (Phase 13) | WireGuard on VPS | ⏳ Month 3–6 |
 | SMB/NFS shares | Samba + NFS on the Proxmox host | ⏳ After the pool exists (§14.5) |
 | File sync | Syncthing | ✅ Install now — phone/device → server sync, replaces Google Drive |
 | Quick notes | Memos | ✅ Install now — Google Keep replacement (~50MB RAM) |
@@ -741,7 +744,7 @@ Cron (crontab -e):
 | Office suite | OnlyOffice | ⏳ Run on-demand, not 24/7 — plan 32GB if it runs alongside the HAOS VM and heavier services |
 | File sharing (LAN) | Samba | ⏳ After the pool exists — serve files from the ZFS pool (§14.5) |
 | IoT network isolation | OPNsense VLAN + managed switch | ⏳ Before Home Assistant — mandatory security step |
-| System alerts | Grafana → Telegram bot + Email | ✅ Set up in Phase 9 monitoring |
+| System alerts | Grafana → Telegram bot + Email | ✅ Set up in Phase 10 monitoring |
 
 ---
 
@@ -757,9 +760,9 @@ Cron (crontab -e):
 | **Terraform** | ✅ Keep | CLI tool — no RAM cost when idle |
 | **Tracetest** | ❌ Skip | Needs full OpenTelemetry stack. Revisit later |
 | **Stirling-PDF** | ✅ Keep | Lightweight, Docker-native |
-| **Tailscale** | ✅ Phase 2 | Replace with WireGuard in Phase 12 |
+| **Tailscale** | ✅ Phase 2 | Replace with WireGuard in Phase 13 |
 | **Vaultwarden** | ✅ Keep | 50MB RAM. **Backup daily — non-negotiable** |
-| **Cloudflare Tunnel** | ⏳ Phase 8 | Public URLs for staging builds only; `cloudflared` runs in the Staging LXC (CT103), not through Traefik |
+| **Cloudflare Tunnel** | ⏳ Phase 9 | Public URLs for staging builds only; `cloudflared` runs in the Staging LXC (CT103), not through Traefik |
 | **Traefik** | ✅ Replace NPM | Docker-native auto-discovery, CNCF-listed, GitOps-compatible |
 | **AdGuard Home** | ❌ Skip | A "backup" DNS can't help: when OPNsense is down, LAN devices can't reach the server subnet, and devices pointed at it lose the internal names (Phase 5 Step 5.6.1) |
 | **Unbound Blocklist** | ✅ Already active | The only DNS blocking, on OPNsense |
@@ -1434,11 +1437,11 @@ Post-install:
 
     Domain usage plan:
       yourdomain.com          → main site (future)
-      dev.yourdomain.com      → staging apps in CT103 (Cloudflare Tunnel, Phase 8)
+      dev.yourdomain.com      → staging apps in CT103 (Cloudflare Tunnel, Phase 9)
       vault.yourdomain.com    → Vaultwarden (Tailscale-only, not public)
       immich.yourdomain.com   → Immich (Tailscale-only, not public)
       status.yourdomain.com   → Uptime Kuma (optional public)
-      *.yourdomain.com        → Phase 12: all services via Caddy on Hetzner VPS
+      *.yourdomain.com        → Phase 13: all services via Caddy on Hetzner VPS
 
     ⚠️  Vaultwarden + Immich should NOT be public-facing via Cloudflare Tunnel.
         Keep them private — accessible only via Tailscale.
@@ -1522,17 +1525,28 @@ Post-install:
     syncthing.yourdomain.com → [Traefik LXC IP]
 ```
 
-### Phase 7 — Remote Access (Day 3–4)
+### Phase 7 — Storage & Device Backup (Day 3–4)
+```
+[ ] Create the pool and datasets (§14.1–§14.4), then tank/clients/<person>-tm, -win and tank/syncthing
+[ ] sanoid: automatic snapshots with keep rules
+[ ] Samba on the host: per-person Time Machine / File History shares, read-only files share
+[ ] Mac → Time Machine; Windows → File History; Linux laptop + Android → Syncthing (Send Only) with server-side versioning
+[ ] Open the shares from each device's file manager over Tailscale; FileBrowser Quantum only if wanted
+[ ] Host-side restic → B2 from ZFS snapshots; restore test per device
+```
+See docs/phase-7-storage-device-backup.md.
+
+### Phase 8 — Remote Access (Day 4–5)
 ```
 [x] Install Tailscale on OPNsense           — done in Phase 2, see docs/phase-2-opnsense-installation.md Step 2.7
 [x] Enable subnet routing (192.168.5.0/24, 192.168.6.0/24)  — done in Phase 2, Step 2.7.6 (Advertised Routes)
 [x] Invite wife's Tailscale account          — done in Phase 2, Step 2.7.8 (nothing to reach yet at that point, but the account/device mechanics were already set up)
 [x] Configure global DNS + ad-blocking over Tailscale — done in Phase 2, Step 2.7.9 (Unbound/DNSBL applies to Tailscale clients since Phase 2, not just the home LAN)
-[ ] Install Tailscale on your own devices
+[x] Install Tailscale on your own devices — done in Phase 2, Step 2.7.7 (now a required step)
 [ ] Test remote access: Vaultwarden + Immich via Tailscale (yours and wife's devices — she was already invited in Phase 2)
 ```
 
-### Phase 8 — Dev & CI/CD (Week 2)
+### Phase 9 — Dev & CI/CD (Week 2)
 ```
 [ ] Create Dev & CI/CD LXC (6GB RAM)
 [ ] Create Staging LXC (CT103) for your own apps' staging builds (size TBD)
@@ -1571,7 +1585,7 @@ Post-install:
 [ ] Test: Terraform plan, Ansible ping
 ```
 
-### Phase 9 — Monitoring (Week 2)
+### Phase 10 — Monitoring (Week 2)
 ```
 [ ] Create Monitoring LXC (2GB RAM)
 [ ] Deploy Prometheus (set --storage.tsdb.retention.time=30d)
@@ -1582,7 +1596,7 @@ Post-install:
 [ ] Add NVMe disk usage alert at 70%
 ```
 
-### Phase 10 — Hardening (Week 3)
+### Phase 11 — Hardening (Week 3)
 ```
 [ ] Change all default passwords
 [ ] Enable 2FA: Proxmox, Jenkins, SonarQube, Vaultwarden
@@ -1598,7 +1612,7 @@ Post-install:
     ls /tmp/vault-restore   ← must show db.sqlite3 file
 ```
 
-### Phase 11 — Cloud Staging (Month 2)
+### Phase 12 — Cloud Staging (Month 2)
 ```
 [ ] Create AWS/GCP free tier account
 [ ] Write Terraform code for staging environment
@@ -1609,7 +1623,7 @@ Post-install:
 [ ] Test: staging.yourdomain.com → your app ✅
 ```
 
-### Phase 12 — VPS Migration (Month 3–6)
+### Phase 13 — VPS Migration (Month 3–6)
 ```
 [ ] Rent Hetzner VPS CAX11 Singapore (~€3.29/month)
 [ ] Terraform: provision VPS
@@ -1851,7 +1865,7 @@ zfs list -r tank
 - **Container side — Vaultwarden (an SQLite database): use a bind mount, not NFS.** `pct set 101 -mp0 /tank/vaultwarden,mp=/opt/vaultwarden/vw-data` ([Proxmox Linux Container wiki](https://pve.proxmox.com/wiki/Linux_Container)). The mount point must be `/opt/vaultwarden/vw-data`: Phase 6 keeps the data there and the backup script reads that path, so a different path would leave the script backing up a stale copy. The wiki warns of permission problems from user mapping in unprivileged containers (check ownership after mounting), no ACLs, and that bind-mount contents are **not included in `vzdump` backups** — they need their own backup (restic). SQLite on NFS is a locking and corruption risk (general knowledge — sqlite.org "How To Corrupt An SQLite Database File"; not re-read this session), which is why the vault does not use the NFS export.
 - **Container side — Immich photo library (files, not a database): NFS.** Mount with `192.168.6.10:/tank/immich /opt/immich/library nfs defaults,_netdev 0 0`. Whether an **unprivileged** LXC may mount NFS is **not confirmed**; the bind-mount form above works for this dataset too. The Immich database stays on local disk (`/opt/immich/postgres`).
 
-**Samba — on the host** (FUTO also serves Samba from the host OS). Keep it authenticated: no guest access, limited to your LAN. Configure a share `archive` for `/tank/archive` with a system user and `smbpasswd`. The exact `smb.conf` parameters (`valid users`, `guest ok`, `read only`, `hosts allow`) were **not confirmed** against `smb.conf(5)` in this edit — verify each before use. Samba in a container with a bind mount instead of on the host is **not confirmed**. Never expose SMB (port 445) to the internet; reach it remotely only through Tailscale.
+**Samba — on the host** (FUTO also serves Samba from the host OS). The full setup — per-person Time Machine and File History shares, a read-only view of the Syncthing data, the `archive` share, and the reasons for each parameter — is in [Phase 7 Step 7.3](phase-7-storage-device-backup.md#step-73-samba-shares-on-the-host). Never expose SMB (port 445) to the internet; reach it remotely only through Tailscale.
 
 ---
 
@@ -1919,14 +1933,14 @@ For each service, in this order (most critical first): stop the container's serv
 ```
 Vaultwarden  → tank/vaultwarden     check: log in
 Immich       → tank/immich          check: photos visible (the Immich compose itself is rewritten in Phase 6)
-SonarQube    → tank/sonarqube       (Phase 8)
-Jenkins      → tank/jenkins         (Phase 8)
-Prometheus   → tank/prometheus      (Phase 9)
+SonarQube    → tank/sonarqube       (Phase 9)
+Jenkins      → tank/jenkins         (Phase 9)
+Prometheus   → tank/prometheus      (Phase 10)
 ```
 
 Wait 24 hours with everything stable before deleting the old copies on the NVMe. Once the mirror exists, the NVMe-only retention limits can be raised (Prometheus to 365 days, Jenkins to the last 30 builds) — decide the numbers when you get there.
 
-**Snapshots — open item.** Proxmox does not provide a UI for periodic *dataset* snapshots on a host-side pool (**not confirmed**). Candidates are the `zfs-auto-snapshot` package or `sanoid` (**not confirmed** — pick one in a later pass). Manual snapshots work now: `zfs snapshot tank/vaultwarden@$(date +%F)` and `zfs list -t snapshot`.
+**Snapshots — decided 2026-12-21: sanoid.** Set up in [Phase 7 Step 7.2](phase-7-storage-device-backup.md#step-72-automatic-snapshots-with-sanoid) (Debian 13 package 2.2.0-2, a systemd timer every 15 minutes, keep rules per dataset). Manual snapshots still work for one-off moments, such as before a risky change: `zfs snapshot tank/vaultwarden@$(date +%F)` and `zfs list -t snapshot`.
 
 **Home Assistant:** the HAOS VM steps that used to sit in this section are in [§12 IoT VLAN & Home Automation](#12-iot-vlan--home-automation).
 
@@ -2043,7 +2057,7 @@ A mirror uses the second drive entirely for redundancy, not extra space.
 │  DONE: 2 SAS drives (already bought)   │  —                       │
 │  DONE: HBA + cable (already bought)    │  —                       │
 │  LATER: IoT VLAN hardware (switch+AP)  │  750,000–1,050,000       │
-│  ONGOING: Hetzner VPS (Phase 12)       │  ~57,000/month           │
+│  ONGOING: Hetzner VPS (Phase 13)       │  ~57,000/month           │
 ├────────────────────────────────────────┼──────────────────────────┤
 │  Start today (NVMe only)               │  Rp 380,000–650,000 ✅   │
 │  Remaining optional: RAM kit + IoT     │  see the lines above     │
@@ -2087,7 +2101,7 @@ Cloud Staging:  AWS t3.micro / GCP e2-micro
                 Terraform provisions → Ansible configures → Jenkins deploys
 
 Domain:         RumahWeb (bought) → Cloudflare (DNS manager)
-VPS:            Hetzner Singapore (~€3.29/month) — Phase 12
+VPS:            Hetzner Singapore (~€3.29/month) — Phase 13
 
 ⚠️  NVMe-only rules:
     → Prometheus max 30-day retention
@@ -2130,3 +2144,4 @@ VPS:            Hetzner Singapore (~€3.29/month) — Phase 12
 | 2026-12-20 | RAM budget: noted that the Core Services LXC's 4 GB is below Immich's stated 6 GB minimum (4 GB only with machine learning disabled); the owner keeps 4 GB. |
 | 2026-12-20 | RAM plan changed to 32 GB (owner decision, replaces D-27's "stay at 16 GB"): §3 RAM table rebudgeted (Core Services 8 GB per Immich's recommendation, a planned 4 GB Jellyfin LXC, the ZFS ARC as its own row), with what to run until the upgrade is fitted; Confirmed Specs, Priority 2, budget summary, §14 decisions and the ARC note updated; Jellyfin added to the services table. |
 | 2026-12-20 | RAM spec corrected from the host's `dmidecode` output: 2 × 8 GB (DIMM2, DIMM4) running at 2400 MT/s, not DDR4-2666; DIMM1 and DIMM3 empty; board maximum 64 GB. The buying spec is now 2 × 8 GB for the empty slots. |
+| 2026-12-21 | A new Phase 7 — Storage & Device Backup is inserted; Remote Access becomes Phase 8 and the planned phases 8–12 become 9–13 (roadmap, tables and diagrams renumbered; past changelog rows keep the old numbers). §14.5's Samba paragraph now points to Phase 7 Step 7.3; §14.10's snapshot open item is closed (sanoid, Phase 7 Step 7.2); §3 notes the optional FileBrowser Quantum and the host-side sanoid/Samba; the roadmap gets a Phase 7 block, and "Install Tailscale on your own devices" is marked done in Phase 2. |

@@ -6,7 +6,7 @@
 **Prerequisite:** [Phase 3 — Preparation](phase-3-preparation.md) complete (USB installer ready, VT-x enabled); OPNsense's **OPT1** interface configured as the server subnet ([Phase 2 Step 2.6.3](phase-2-opnsense-installation.md#263-configure-opt1--opt2-static-ip--dhcp)) and the server's network cable plugged into the OPT1 port (`igb2`)
 **Outcome:** Proxmox running at `https://192.168.6.10:8006`, network bridge ready for LXC containers
 **Next:** [Phase 5 — Network Services](phase-5-network-services.md)
-**Created:** 2026-05-01 · **Last updated:** 2026-12-20 (see [Changelog](#changelog))
+**Created:** 2026-05-01 · **Last updated:** 2026-12-21 (see [Changelog](#changelog))
 
 ---
 
@@ -1064,7 +1064,7 @@ Renewal is automatic: `pve-daily-update.service` renews the certificate when it 
 >
 > Browsers use port 443 for `https://` by default, but the Proxmox web server listens only on 8006. Its settings file (`/etc/default/pveproxy`) has options for the listen address, allowed clients and TLS, and no port option ([pveproxy(8)](https://pve.proxmox.com/pve-docs/pveproxy.8.html)). So this step adds one firewall rule on the host that sends connections for port 443 to 8006.
 
-**Why a redirect on the host, not a route in Traefik:** Traefik's address (`192.168.6.100:443`) is the one Tailscale address family members are allowed to reach ([Phase 7 Step 7.7.3](phase-7-remote-access.md#773-access-control-lists-acls--baseline)). The ACL only sees addresses and ports, not hostnames, so putting Proxmox behind Traefik would show its login page to every family device. The redirect keeps Proxmox on its own address (`192.168.6.10`), which family has no rule for on any port, so they stay blocked before any login page.
+**Why a redirect on the host, not a route in Traefik:** Traefik's address (`192.168.6.100:443`) is the one Tailscale address family members are allowed to reach ([Phase 8 Step 8.7.3](phase-8-remote-access.md#873-access-control-lists-acls--baseline)). The ACL only sees addresses and ports, not hostnames, so putting Proxmox behind Traefik would show its login page to every family device. The redirect keeps Proxmox on its own address (`192.168.6.10`), which family has no rule for on any port, so they stay blocked before any login page.
 
 **1. Check that `iptables` is installed:**
 
@@ -1372,7 +1372,7 @@ See: [phase-5-network-services.md](phase-5-network-services.md)
 
 ---
 
-*Last updated: 2026-12-20*
+*Last updated: 2026-12-21*
 *Based on: HP EliteDesk 800 G4 SFF (i5-8500, 16GB DDR4, 500GB NVMe WD Blue SN570)*
 *Proxmox VE 9.1-1 on Debian 13 Trixie*
 *Hostname: homelab.yourdomain.com (short: homelab)*
@@ -1403,3 +1403,4 @@ See: [phase-5-network-services.md](phase-5-network-services.md)
 | 2026-12-20 | Next Steps: Phase 5 now uses the Debian 13 LXC template. |
 | 2026-12-20 | AdGuard Home removed from the guide: the DNS 2 note and Next Steps updated; links to the Phase 5 host overrides now point at Step 5.6.2. |
 | 2026-12-20 | Added "The Story in Plain Words" (an everyday analogy for this phase, with a story-to-real-thing table) and an "In plain words" line under every step, for readers without an IT background. No technical content changed. |
+| 2026-12-21 | Link to the ACL step updated: Remote Access is now Phase 8 (Step 8.7.3), after a new Phase 7 — Storage & Device Backup was inserted. |

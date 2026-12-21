@@ -5,8 +5,8 @@
 **Timeframe:** Day 2–3 (4–6 hours)
 **Prerequisite:** [Phase 5 — Network Services](phase-5-network-services.md) complete (CT101 running, Traefik ready at 192.168.6.100:443)
 **Outcome:** All personal services accessible via `*.yourdomain.com` internal HTTPS URLs through Traefik
-**Next:** [Phase 7 — Remote Access via Tailscale](phase-7-remote-access.md)
-**Created:** 2026-05-01 · **Last updated:** 2026-12-20 (see [Changelog](#changelog))
+**Next:** [Phase 7 — Storage & Device Backup](phase-7-storage-device-backup.md)
+**Created:** 2026-05-01 · **Last updated:** 2026-12-21 (see [Changelog](#changelog))
 
 ---
 
@@ -1060,10 +1060,11 @@ You will see the Syncthing dashboard. The first time you open it, it may prompt 
 
 #### 6.8.5: Connect Your Android Phone
 
-1. Install **Syncthing** on your phone:
-   - F-Droid (recommended): search `Syncthing`
-   - Google Play: search `Syncthing`
-2. Open Syncthing on your phone → tap the menu → **Show device ID**
+1. Install **Syncthing-Fork** on your phone from F-Droid: package `com.github.catfriend1.syncthingfork` ([F-Droid page](https://f-droid.org/en/packages/com.github.catfriend1.syncthingfork/); it "requires Android 6.0 or newer"). Builds are also on the project's [GitHub releases](https://github.com/researchxxl/syncthing-android/releases).
+   - **Do not install the old official "Syncthing" app.** Its repository was archived on 2024-12-03 and its README says "This app is discontinued" ([syncthing/syncthing-android](https://github.com/syncthing/syncthing-android)). Syncthing-Fork is the maintained app that Syncthing's own [community page](https://docs.syncthing.net/users/contrib.html) lists for Android, and the one FUTO links.
+   - Already using the old app? The fork's README links a guide, "Switching from the deprecated official version" (not reproduced here).
+   - Whether Syncthing-Fork is on Google Play is **not confirmed**; its README points to GitHub releases and F-Droid.
+2. Open Syncthing-Fork on your phone → tap the menu → **Show device ID**
 3. Copy the long alphanumeric device ID
 4. On your laptop browser, go to `http://192.168.6.101:8384`
 5. Click **Add Remote Device** → paste the device ID → give it a name (e.g. `My Phone`) → click **Save**
@@ -1087,6 +1088,8 @@ On the Syncthing web UI (`http://192.168.6.101:8384`):
 On your phone, a notification appears to accept the shared folder → tap **Accept** and choose a local folder (e.g. your DCIM folder).
 
 Files will now sync automatically whenever phone and server can reach each other (see the hardening in Step 6.8.7 first).
+
+> **Sync is not backup.** A file deleted on the phone is deleted on the server too, even with Send Only. [Phase 7 Step 7.6](phase-7-storage-device-backup.md#step-76-sync-and-back-up-with-syncthing-android-linux-mac-windows) turns on file versioning on the server and adds ZFS snapshots, which is what makes this a backup.
 
 #### 6.8.7: Harden Syncthing: no global discovery, fixed server address
 
@@ -1441,6 +1444,7 @@ If you see a certificate warning: the cert may still be generating (wait 2 minut
 | Immich | a database dump **and** `library/`, `upload/`, `profile/` | Weekly (Sunday 3 AM) | script below → restic → B2 |
 | Memos | a `sqlite3 .backup` copy of `memos_prod.db` plus the `assets/` folder | Daily (see below) | restic → B2 |
 | Syncthing | its config folder, with the container stopped (see below) | Weekly | restic → B2 |
+| Syncthing data and device backups (Time Machine, File History) | `tank/syncthing` and `tank/clients/*`, from a ZFS snapshot | Daily | host-side restic → B2 ([Phase 7 Step 7.9](phase-7-storage-device-backup.md#step-79-offsite-copy-to-backblaze-b2)) |
 
 **restic snapshot retention policy:** 30 daily + 12 monthly snapshots. restic deduplicates across snapshots — only changed chunks are uploaded each run.
 
@@ -1779,20 +1783,25 @@ docker compose restart
 
 **Phase 6 complete!** All personal services are running and accessible via `*.yourdomain.com` HTTPS URLs through Traefik.
 
-**Phase 7 — [Remote Access via Tailscale](phase-7-remote-access.md):**
-- Confirm the Tailscale subnet router (set up in Phase 2) and the DNS setting
-- Install Tailscale on your devices and test your services from outside your home network
+**Phase 7 — [Storage & Device Backup](phase-7-storage-device-backup.md):**
+- Automatic ZFS snapshots (sanoid) and per-person Samba shares on the pool
+- Back up the Mac (Time Machine), Windows PC (File History), Linux laptop and Android phone (Syncthing with server-side versioning)
+- Open your files from any device over Tailscale; offsite copy of the device backups to B2
+
+**Phase 8 — [Remote Access via Tailscale](phase-8-remote-access.md):**
+- Confirm the Tailscale subnet router and the app on your devices (both set up in Phase 2) and the DNS setting
+- Test your services from outside your home network
 - Apply the baseline ACL for family members
 - A Cloudflare Tunnel for public dev/staging URLs is optional and not part of this build (design doc §3)
 
-**Phase 8 — Dev Environment & CI/CD** *(guide not yet written)*:
+**Phase 9 — Dev Environment & CI/CD** *(guide not yet written)*:
 - Gitea (self-hosted Git)
 - Jenkins + SonarQube
 - Container registry
 
 ---
 
-*Last updated: 2026-12-20*
+*Last updated: 2026-12-21*
 *Based on: HP EliteDesk 800 G4 SFF (i5-8500, 16GB DDR4, 500GB NVMe)*
 *CT101: 192.168.6.101 (8GB RAM — 4GB until the RAM upgrade; 50GB with HDDs, 130GB without), Docker services*
 *Immich: v1.91+ (pgvecto-rs, no Typesense)*
@@ -1822,3 +1831,4 @@ docker compose restart
 | 2026-12-20 | Step 6.5.0 added: choose a storage path before installing Immich — Path A (hard drives installed: create the pool first, bind-mount `tank/immich` at `/opt/immich/library`, import right away) or Path B (no drives: library on the NVMe, ~100 GB, move later). The database stays on the NVMe on both, per Immich's requirements page; 6.5.6 now applies to Path B only. |
 | 2026-12-20 | CT101 RAM is now 8 GB after the planned 32 GB host upgrade (4 GB until then): the Immich RAM note quotes Immich's requirements page (was "not confirmed"); Stirling-PDF note, troubleshooting tip and footer updated. |
 | 2026-12-20 | Added "The Story in Plain Words" (an everyday analogy for this phase, with a story-to-real-thing table) and an "In plain words" line under every step, for readers without an IT background. No technical content changed. |
+| 2026-12-21 | Step 6.8.5 now installs Syncthing-Fork (F-Droid `com.github.catfriend1.syncthingfork`) instead of the discontinued official Syncthing app; Step 6.8.6 notes that sync is not backup and points to the new Phase 7; Step 6.12.1 gains a row for the device backups; "Next" and Next Steps point to the new Phase 7 — Storage & Device Backup; Remote Access is now Phase 8 and the planned phases are 9–13. |

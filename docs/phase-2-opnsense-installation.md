@@ -4,9 +4,9 @@
 **Target:** Install and configure OPNsense as the router/firewall — the foundation everything else in this guide sits behind
 **Timeframe:** Day 1 (1–2 hours)
 **Prerequisite:** [Phase 1 — Hardware Selection](phase-1-hardware-selection.md) complete — dedicated router hardware on hand (separate box from the Proxmox host), with at least 2 NICs (WAN + LAN)
-**Outcome:** OPNsense running at `https://192.168.5.1`, WAN connected to your ISP modem/ONT, LAN serving `192.168.5.0/24` to your own devices and OPT1 serving `192.168.6.0/24` to the server (Step 2.6.3) — optionally, Tailscale remote access to that LAN already working (Step 2.7), family members already invited (Step 2.7.8), DNSBL ad-blocking already extended to Tailscale clients (Step 2.7.9), all of it before Proxmox even exists; your domain's DNS on Cloudflare (Step 2.8) and, optionally, a trusted certificate at `https://router.yourdomain.com` (Step 2.9)
+**Outcome:** OPNsense running at `https://192.168.5.1`, WAN connected to your ISP modem/ONT, LAN serving `192.168.5.0/24` to your own devices and OPT1 serving `192.168.6.0/24` to the server (Step 2.6.3); Tailscale remote access to that LAN working, with the app on your own devices (Step 2.7); optionally, family members already invited (Step 2.7.8); DNSBL ad-blocking already extended to Tailscale clients (Step 2.7.9), all of it before Proxmox even exists; your domain's DNS on Cloudflare (Step 2.8) and, optionally, a trusted certificate at `https://router.yourdomain.com` (Step 2.9)
 **Next:** [Phase 3 — Preparation](phase-3-preparation.md)
-**Created:** 2026-09-27 · **Last updated:** 2026-12-20 (see [Changelog](#changelog))
+**Created:** 2026-09-27 · **Last updated:** 2026-12-21 (see [Changelog](#changelog))
 
 ---
 
@@ -19,7 +19,7 @@
 5. [First Login & Setup Wizard](#step-24-first-login--setup-wizard)
 6. [Configure WAN](#step-25-configure-wan)
 7. [Configure LAN & DHCP](#step-26-configure-lan--dhcp)
-8. [Remote Access via Tailscale (OPNsense Subnet Router)](#step-27-remote-access-via-tailscale-opnsense-subnet-router--optional-do-this-now-to-manage-the-rest-of-this-guide-from-anywhere)
+8. [Remote Access via Tailscale (OPNsense Subnet Router)](#step-27-remote-access-via-tailscale-opnsense-subnet-router)
 9. [Move Your Domain's DNS to Cloudflare](#step-28-move-your-domains-dns-to-cloudflare)
 10. [Trusted Certificate for the OPNsense Web UI (Optional)](#step-29-trusted-certificate-for-the-opnsense-web-ui-optional)
 11. [SSH Access to OPNsense (Optional)](#step-210-ssh-access-to-opnsense-optional)
@@ -307,7 +307,7 @@ Also on this last screen: **Root password** — set again if you want to change 
 
 > **Why `192.168.5.0/24` instead of OPNsense's actual default (`192.168.1.0/24`):** changing the gateway IP itself buys **little real security** on its own — it's obscurity, not a control; the actual gatekeeping is the root password and the WAN default-deny firewall, both in place regardless of which subnet you pick ([HomePrivacyNetwork on this exact question](https://homeprivacynetwork.com/blog/featured/best-practices-for-changing-default-security-settings-on-wi-fi-routers/) — treats it as a minor supplementary measure, not the real protection).
 >
-> The actual reason is a VPN/routing collision, and it's the exact scenario the FUTO Self-Managed Guide itself uses to justify moving off the default (they land on `192.168.5.1/24` for this same reason — this guide follows suit): *"Let's say you're at a coffee shop. You connect via wifi. On their network, you are 192.168.1.3. You connect to your home network via your VPN, and you want to connect to your local mailserver… but you both have the same [router], which defaults everyone to 192.168.1.\*... Changing your home network to a less common IP range can mitigate this risk."* This guide's [Phase 7](phase-7-remote-access.md) advertises `192.168.5.0/24` as a Tailscale subnet route — and `192.168.1.0/24` (the address we're avoiding) is the single most common default LAN subnet on other routers (this ONT's own kind, most home Wi-Fi, hotel/cafe networks). If Tailscale were advertising that common default instead, connecting from any network using the same block would make your device's local routing silently win over the Tailscale route, breaking remote access to your own LAN exactly when you're away from home and need it ([Tailscale docs — overlapping subnet routes](https://tailscale.com/docs/reference/troubleshooting/network-configuration/lan-traffic-overlapping-subnets)). `192.168.5.0/24` is the LAN from here on (OPNsense `.1`, DHCP `.150`–`.254`, mesh clients); the server side (the Proxmox host at `.10`, CT100 at `.100`, CT101 at `.101`) is on OPT1 `192.168.6.0/24`, and Phase 7 advertises both subnets.
+> The actual reason is a VPN/routing collision, and it's the exact scenario the FUTO Self-Managed Guide itself uses to justify moving off the default (they land on `192.168.5.1/24` for this same reason — this guide follows suit): *"Let's say you're at a coffee shop. You connect via wifi. On their network, you are 192.168.1.3. You connect to your home network via your VPN, and you want to connect to your local mailserver… but you both have the same [router], which defaults everyone to 192.168.1.\*... Changing your home network to a less common IP range can mitigate this risk."* This guide's [Phase 8](phase-8-remote-access.md) advertises `192.168.5.0/24` as a Tailscale subnet route — and `192.168.1.0/24` (the address we're avoiding) is the single most common default LAN subnet on other routers (this ONT's own kind, most home Wi-Fi, hotel/cafe networks). If Tailscale were advertising that common default instead, connecting from any network using the same block would make your device's local routing silently win over the Tailscale route, breaking remote access to your own LAN exactly when you're away from home and need it ([Tailscale docs — overlapping subnet routes](https://tailscale.com/docs/reference/troubleshooting/network-configuration/lan-traffic-overlapping-subnets)). `192.168.5.0/24` is the LAN from here on (OPNsense `.1`, DHCP `.150`–`.254`, mesh clients); the server side (the Proxmox host at `.10`, CT100 at `.100`, CT101 at `.101`) is on OPT1 `192.168.6.0/24`, and Phase 8 advertises both subnets.
 
 ---
 
@@ -321,7 +321,7 @@ Also on this last screen: **Root password** — set again if you want to change 
 
 > If the ONT is in router mode (not bridge mode) you'll get a private/CGNAT address here — that's expected and matches this guide's architecture (IndiHome CGNAT, no public IP). No port-forwarding will work from this WAN IP; that's why this guide uses Tailscale (an outbound-only mesh) instead of inbound port-forwards. A Cloudflare Tunnel is another outbound-only option, but it is optional and not part of this build.
 
-> **VPN alternative to Tailscale:** OPNsense ships with OpenVPN, IPsec, and WireGuard built into core (no plugin required) under the **VPN** menu. A self-hosted OpenVPN/WireGuard server still needs an inbound-reachable endpoint, which the IndiHome CGNAT WAN above doesn't provide — that's the actual reason this guide uses Tailscale in [Phase 7 — Remote Access](phase-7-remote-access.md) instead of a self-hosted VPN, not a limitation of OPNsense itself. Source: [OPNsense — Virtual Private Networking](https://docs.opnsense.org/manual/vpnet.html).
+> **VPN alternative to Tailscale:** OPNsense ships with OpenVPN, IPsec, and WireGuard built into core (no plugin required) under the **VPN** menu. A self-hosted OpenVPN/WireGuard server still needs an inbound-reachable endpoint, which the IndiHome CGNAT WAN above doesn't provide — that's the actual reason this guide uses Tailscale in [Phase 8 — Remote Access](phase-8-remote-access.md) instead of a self-hosted VPN, not a limitation of OPNsense itself. Source: [OPNsense — Virtual Private Networking](https://docs.opnsense.org/manual/vpnet.html).
 
 ---
 
@@ -399,7 +399,7 @@ Unlike LAN (which gets an "allow all" rule from the setup wizard in Step 2.4.2),
 >
 > This is a simple "allow all outbound" rule, same posture as LAN. If you later decide OPT1/OPT2 should be isolated from each other or from LAN (e.g. one becomes a DMZ), tighten this rule then — don't leave it this open if you land on a security-sensitive use case.
 
-> **Remote access to OPT1/OPT2:** if you set up Tailscale in [Step 2.7](#step-27-remote-access-via-tailscale-opnsense-subnet-router--optional-do-this-now-to-manage-the-rest-of-this-guide-from-anywhere), also advertise these subnets in [Step 2.7.6](#276-advertise-the-lan-route) — otherwise devices on OPT1/OPT2 can't be reached over Tailscale.
+> **Remote access to OPT1/OPT2:** when you set up Tailscale in [Step 2.7](#step-27-remote-access-via-tailscale-opnsense-subnet-router), also advertise these subnets in [Step 2.7.6](#276-advertise-the-lan-route) — otherwise devices on OPT1/OPT2 can't be reached over Tailscale.
 
 Sources: [OPNsense — Kea DHCP](https://docs.opnsense.org/manual/kea.html), [OPNsense — Firewall Rules](https://docs.opnsense.org/manual/firewall.html), [Netgate — Configuring an OPT interface as an additional LAN](https://docs.netgate.com/pfsense/en/latest/solutions/xg-1537/opt-lan.html).
 
@@ -424,7 +424,7 @@ Sources: [OPNsense — Kea DHCP](https://docs.opnsense.org/manual/kea.html), [OP
 
 **Entry 3 — stop browsers from bypassing this entirely via DoH:**
 - **Type of DNSBL** → under **"Hagezi Targeted Lists"** → **DoH/VPN/TOR/Proxy Bypass**
-- **Allowlist Domains**: `^(.*\.)?tailscale\.com$` — **required if you're doing [Step 2.7](#step-27-remote-access-via-tailscale-opnsense-subnet-router--optional-do-this-now-to-manage-the-rest-of-this-guide-from-anywhere) or [Phase 7](phase-7-remote-access.md)** (see note below — skip this field only if you're certain you'll never use Tailscale on this network)
+- **Allowlist Domains**: `^(.*\.)?tailscale\.com$` — **required: [Step 2.7](#step-27-remote-access-via-tailscale-opnsense-subnet-router) sets up Tailscale on this network** (see note below)
 - **Description**: `Block DoH/DoT bypass`
 - **Save**
 
@@ -528,15 +528,24 @@ Two blank-domain entries aren't a conflict — OPNsense groups all entries shari
 
 ---
 
-### Step 2.7: Remote Access via Tailscale (OPNsense Subnet Router) — Optional, Do This Now to Manage the Rest of This Guide From Anywhere
+### Step 2.7: Remote Access via Tailscale (OPNsense Subnet Router)
 
 > 💬 **In plain words:** Give yourself and your family a private key card, so your phone can reach home from anywhere through an invite-only tunnel, without opening the gate to strangers.
 
-**Why here, and not wait for Phase 7:** Proxmox doesn't exist yet at this point in the guide, and OPNsense is architecturally the right place for the subnet router anyway — it's the first thing that exists, it's always-on, and it already has full visibility of the LAN. Setting it up here means every later phase that's just SSH/HTTPS configuration work (most of Phase 5 and Phase 6) can genuinely be done from anywhere, the moment each device gets an IP on `192.168.5.0/24` — the only things that still require being physically present are the truly physical steps (racking hardware, flashing/booting USB installers, plugging cables). [Phase 7](phase-7-remote-access.md) doesn't repeat this setup on Proxmox — one subnet router is enough (see the correction below) — it covers split-DNS, client devices, and inviting family instead.
+**Required.** Later phases depend on it: [Phase 7](phase-7-storage-device-backup.md) uses it for backups and file access from outside the home, and [Phase 8](phase-8-remote-access.md) tests remote access to every service. It is also what lets you manage the rest of this guide from anywhere.
 
-**Correction (this used to say "do both, it's free redundancy" — that overstated the case):** Tailscale's subnet-router HA failover requires the standby node to still have its own working connection to Tailscale's control plane — "if a subnet router is disconnected from the control plane for more than 15 seconds, traffic will be routed to another subnet router" ([Tailscale — Subnet Router HA](https://tailscale.com/kb/1115/high-availability)). In this topology Proxmox has no path to the internet other than through OPNsense's own routing/NAT, so the specific example this section used to give — "if OPNsense is mid-reboot, Proxmox's route keeps you connected" — is wrong: during an OPNsense reboot, Proxmox loses its own path to the control plane at the same moment, so it can't fail over either. Running Tailscale on both OPNsense and Proxmox only helps against a narrower failure (the `os-tailscale` plugin/process crashing on OPNsense while OPNsense's actual routing/firewall keeps working) — not against OPNsense itself being down. For a single-router home LAN where you have physical access to fix OPNsense yourself, that narrow case usually isn't worth a second subnet router's added complexity (a second node's Tailscale keys/attack surface to maintain). **Recommendation: do this step here in Phase 2, and skip installing Tailscale on Proxmox in [Phase 7](phase-7-remote-access.md) — one subnet router is enough.**
+**Why here, and not wait for Phase 8:** Proxmox doesn't exist yet at this point in the guide, and OPNsense is architecturally the right place for the subnet router anyway — it's the first thing that exists, it's always-on, and it already has full visibility of the LAN. Setting it up here means every later phase that's just SSH/HTTPS configuration work (most of Phase 5 and Phase 6) can genuinely be done from anywhere, the moment each device gets an IP on `192.168.5.0/24` — the only things that still require being physically present are the truly physical steps (racking hardware, flashing/booting USB installers, plugging cables). [Phase 8](phase-8-remote-access.md) doesn't repeat this setup on Proxmox — one subnet router is enough (see the correction below) — it checks split-DNS, tests family access and sets the access rules (ACLs) instead.
 
-**Prerequisite:** a Tailscale account — see [Phase 7 Step 7.1](phase-7-remote-access.md#step-71-create-tailscale-account) if you don't have one yet (free tier, sign up with Google/GitHub/Microsoft).
+**Correction (this used to say "do both, it's free redundancy" — that overstated the case):** Tailscale's subnet-router HA failover requires the standby node to still have its own working connection to Tailscale's control plane — "if a subnet router is disconnected from the control plane for more than 15 seconds, traffic will be routed to another subnet router" ([Tailscale — Subnet Router HA](https://tailscale.com/kb/1115/high-availability)). In this topology Proxmox has no path to the internet other than through OPNsense's own routing/NAT, so the specific example this section used to give — "if OPNsense is mid-reboot, Proxmox's route keeps you connected" — is wrong: during an OPNsense reboot, Proxmox loses its own path to the control plane at the same moment, so it can't fail over either. Running Tailscale on both OPNsense and Proxmox only helps against a narrower failure (the `os-tailscale` plugin/process crashing on OPNsense while OPNsense's actual routing/firewall keeps working) — not against OPNsense itself being down. For a single-router home LAN where you have physical access to fix OPNsense yourself, that narrow case usually isn't worth a second subnet router's added complexity (a second node's Tailscale keys/attack surface to maintain). **Recommendation: do this step here in Phase 2, and skip installing Tailscale on Proxmox in [Phase 8](phase-8-remote-access.md) — one subnet router is enough.**
+
+#### Before you start: Create a Tailscale Account
+
+1. Open **https://tailscale.com** → **Get started**
+2. Sign in with a **Google**, **GitHub** or **Microsoft** account — your personal one, the one you'll use on all your own devices
+3. Choose the **Free** plan (check current limits at [tailscale.com/pricing](https://tailscale.com/pricing) — enough for a personal homelab)
+4. You land on the admin console, **https://login.tailscale.com/admin/machines**. You'll come back here to see devices, approve subnet routes, configure DNS and invite family.
+
+> **Important:** every device you sign in yourself (OPNsense, laptop, phone) must use **the same Tailscale account** to be on the same private network. Family members get their own accounts instead — see Step 2.7.8.
 
 **Requires OPNsense 25.1.1 or later** (matches what you're already running, given Step 2.6.2's Kea/Dnsmasq situation).
 
@@ -577,11 +586,23 @@ This is two separate pages, not one — easy to miss since nothing on the first 
 3. **Click Apply** at the bottom of the Settings page. **Save** alone only stores the entry — in practice the new routes don't reach Tailscale, and don't show up in the admin console in the next step, until you Apply.
 4. **https://login.tailscale.com/admin/machines** → find this OPNsense machine → **`...`** → **Edit route settings** → check the box next to **each** advertised subnet (`192.168.5.0/24`, plus `192.168.6.0/24` and `192.168.7.0/24` if you added them) → **Save**. Approving one subnet doesn't approve the others — every new route needs its own tick.
 
-#### 2.7.7: Install Tailscale on Your Laptop/Phone and Test
+#### 2.7.7: Install Tailscale on Your Devices and Test
 
-Install same as [Phase 7 Step 7.4](phase-7-remote-access.md#step-74-install-tailscale-on-client-devices), sign in with the same account. Whether you need to manually enable route acceptance depends on the platform:
-- **Windows** — yes, check **"Use subnet routes"**/**"Accept routes"** via the tray icon (per [Phase 7 Step 7.4.1](phase-7-remote-access.md#741-windows-laptop))
-- **Android, iOS, macOS** — no toggle exists or is needed. These platforms automatically accept subnet routes the moment they're approved in the Tailscale admin console (which you just did in Step 2.7.6) — nothing to find or enable in the app itself.
+Install Tailscale on every device of your own that should reach home: laptop, desktop and phone. Sign in with **the same account** on each.
+
+| Device | Install |
+|---|---|
+| **Windows** | **https://tailscale.com/download/windows** → run the installer → tray icon (bottom-right near the clock) → **Log in** |
+| **macOS** | **https://tailscale.com/download/mac** → install → menu-bar icon → **Log in** |
+| **Linux** | **https://tailscale.com/download/linux** → run the install command for your distribution → `sudo tailscale up` and open the login link it prints |
+| **Android** | Play Store → **Tailscale** (developer: Tailscale Inc.) → sign in → allow the VPN permission → toggle **ON** |
+| **iPhone** | App Store → **Tailscale** (developer: Tailscale Inc.) → sign in → **Allow** the VPN configuration → toggle **ON** |
+
+**Accepting the subnet routes.** Tailscale's [subnet router docs](https://tailscale.com/kb/1019/subnets) say Android, iOS, macOS, tvOS and Windows "automatically pick up your new subnet routes", while Linux devices "only discover Tailscale IP addresses" by default. So:
+- **Linux** — run `sudo tailscale set --accept-routes` once (the command from that page).
+- **Everyone else** — nothing to enable. If a Windows client still can't reach `192.168.6.x`, check the tray menu for a **Use subnet routes** option (older clients had one; not confirmed for current versions).
+
+> **Mobile note:** Tailscale uses the phone's VPN slot, so only one VPN can be active at a time. Normal browsing still goes out directly — only traffic for your home subnets goes through the tunnel (no exit node is set up).
 
 Then, from **outside your home network** (mobile data, or a different Wi-Fi):
 
@@ -591,7 +612,7 @@ ping 192.168.5.1
 
 Expected: replies from OPNsense. From here on, any device you bring onto `192.168.5.0/24` or `192.168.6.0/24` (the Proxmox host, LXC containers and Docker services are on OPT1) is reachable the same way, automatically — no per-device Tailscale config needed, since the whole subnet is already routed.
 
-> **Disable key expiry now** (this is also what [Phase 7 Step 7.2](phase-7-remote-access.md#step-72-confirm-the-subnet-router-is-active) checks for later): **https://login.tailscale.com/admin/machines** → find this machine → **`...`** → **Disable key expiry**. If it expires while you're away, you lose remote access to your only router until you're physically there again.
+> **Disable key expiry now** (this is also what [Phase 8 Step 8.2](phase-8-remote-access.md#step-82-confirm-the-subnet-router-is-active) checks for later): **https://login.tailscale.com/admin/machines** → find this machine → **`...`** → **Disable key expiry**. If it expires while you're away, you lose remote access to your only router until you're physically there again.
 
 #### 2.7.8: Invite Family Members (Optional, Do This Now Too)
 
@@ -611,16 +632,16 @@ For immediate family, invite as a tailnet member:
 2. They accept the invite email and sign in with **their own** account (not yours)
 3. They install Tailscale from **https://tailscale.com/download** and sign in with that account
 4. **https://login.tailscale.com/admin/machines** → their new device may need approval → click it → **Approve**
-5. They enable route acceptance the same way you just did in Step 2.7.7 (Windows/Linux: manual toggle; Android/iOS/macOS: automatic)
+5. They enable route acceptance the same way you just did in Step 2.7.7 (Linux: `sudo tailscale set --accept-routes`; other platforms: automatic)
 6. From outside your home Wi-Fi, they test: `ping 192.168.5.1` — should reply from OPNsense
 
-That's all there is to do at this point — there's nothing else on the LAN yet for them to reach. [Phase 7 Step 7.5](phase-7-remote-access.md#step-75-test-family-access) picks this back up once real services (Vaultwarden, Immich, etc.) exist, to actually test they can use them.
+That's all there is to do at this point — there's nothing else on the LAN yet for them to reach. [Phase 8 Step 8.5](phase-8-remote-access.md#step-85-test-family-access) picks this back up once real services (Vaultwarden, Immich, etc.) exist, to actually test they can use them.
 
-> **Access control note:** by default every tailnet member reaches every other device on it, including OPNsense's own admin UI and, later, Proxmox's. This guide's baseline restricts family members to DNS and the web proxy — apply the ACL in [Phase 7 Step 7.7.3](phase-7-remote-access.md#773-access-control-lists-acls--baseline) before you invite anyone to services.
+> **Access control note:** by default every tailnet member reaches every other device on it, including OPNsense's own admin UI and, later, Proxmox's. This guide's baseline restricts family members to DNS and the web proxy — apply the ACL in [Phase 8 Step 8.7.3](phase-8-remote-access.md#873-access-control-lists-acls--baseline) before you invite anyone to services.
 
 #### 2.7.9: Configure DNS in Tailscale Admin (Extends Ad-Blocking to Tailscale Clients)
 
-Like Step 2.7.8, this doesn't depend on Proxmox or any later phase — it only needs OPNsense's Tailscale (this step) and Unbound/DNSBL (Step 2.6.4) to already be running, both already true at this point. Doing it now means every Tailscale-connected device — yours and any family member's from Step 2.7.8 — gets the same ad/tracker blocking as devices on the home LAN, from day one, instead of only once you get to Phase 7.
+Like Step 2.7.8, this doesn't depend on Proxmox or any later phase — it only needs OPNsense's Tailscale (this step) and Unbound/DNSBL (Step 2.6.4) to already be running, both already true at this point. Doing it now means every Tailscale-connected device — yours and any family member's from Step 2.7.8 — gets the same ad/tracker blocking as devices on the home LAN, from day one, instead of only once you get to Phase 8.
 
 **Two ways to configure this, with a real trade-off between them:**
 
@@ -743,7 +764,7 @@ Sources: [Tailscale — Using OPNsense with Tailscale](https://tailscale.com/doc
 > 1. **The Cloudflare token lives on the router.** Anyone with root on OPNsense can use it to change your domain's DNS records. Give OPNsense its **own** token, not the one Proxmox uses later, so you can revoke either one alone, and scope it to one zone.
 > 2. **The hostname becomes public.** Publicly trusted certificates are listed in public Certificate Transparency logs, so `router.yourdomain.com` becomes visible to anyone searching them. The private IP is not in the certificate.
 
-> **Who can reach it:** the Tailscale ACL in [Phase 7 Step 7.7.3](phase-7-remote-access.md#773-access-control-lists-acls--baseline) gives family devices only `192.168.5.1:53` (DNS). A name and a certificate don't change that: the web UI stays owner-only.
+> **Who can reach it:** the Tailscale ACL in [Phase 8 Step 8.7.3](phase-8-remote-access.md#873-access-control-lists-acls--baseline) gives family devices only `192.168.5.1:53` (DNS). A name and a certificate don't change that: the web UI stays owner-only.
 
 > **Sources:** OPNsense's documentation site has no page for the ACME client plugin. The menu paths and field labels below come from the plugin's source code ([opnsense/plugins — acme-client](https://github.com/opnsense/plugins/tree/master/security/acme-client), version 4.18). Labels marked *(unconfirmed)* were not found verbatim there, so check them on your screen.
 
@@ -932,7 +953,7 @@ ssh root@192.168.5.1
 
 Answer `yes` to the host-key prompt the first time. You should land in the same numbered menu as on the physical console; **8) Shell** gives a command prompt. (Menu number from OPNsense's console, not checked in the docs.)
 
-> **Who can reach it:** anything on the LAN, and over Tailscale only `group:owner`, because the baseline ACL gives family devices nothing on the router except DNS ([Phase 7 Step 7.7.3](phase-7-remote-access.md#773-access-control-lists-acls--baseline)).
+> **Who can reach it:** anything on the LAN, and over Tailscale only `group:owner`, because the baseline ACL gives family devices nothing on the router except DNS ([Phase 8 Step 8.7.3](phase-8-remote-access.md#873-access-control-lists-acls--baseline)).
 >
 > **Only need it once?** Uncheck **Secure Shell Server** again when you're done.
 
@@ -1134,7 +1155,7 @@ See: [phase-3-preparation.md](phase-3-preparation.md)
 
 ---
 
-*Last updated: 2026-12-20*
+*Last updated: 2026-12-21*
 *Sources: [OPNsense — Initial Installation & Configuration](https://docs.opnsense.org/manual/install.html), [OPNsense — Hardware sizing & setup](https://docs.opnsense.org/manual/hardware.html), [OPNsense — Unbound DNS](https://docs.opnsense.org/manual/unbound.html), [OPNsense — Interface configuration](https://docs.opnsense.org/manual/interfaces.html), [Netgate — Assign Interfaces](https://docs.netgate.com/pfsense/en/latest/install/assign-interfaces.html), [OPNsense — Virtual Private Networking](https://docs.opnsense.org/manual/vpnet.html), [OPNsense — WebGUI access / console menu](https://docs.opnsense.org/troubleshooting/webgui.html), [Netgate — Console Menu Basics](https://docs.netgate.com/pfsense/en/latest/config/console-menu.html), [Tailscale — overlapping subnet routes](https://tailscale.com/docs/reference/troubleshooting/network-configuration/lan-traffic-overlapping-subnets), [OPNsense — DHCP](https://docs.opnsense.org/manual/dhcp.html), [OPNsense — Kea DHCP](https://docs.opnsense.org/manual/kea.html), [OPNsense forum — ISC DHCP deprecated](https://forum.opnsense.org/index.php?topic=51317.0), [OPNsense — Dnsmasq DNS & DHCP](https://docs.opnsense.org/manual/dnsmasq.html), [OPNsense — Firewall Rules](https://docs.opnsense.org/manual/firewall.html), [Netgate — Configuring an OPT interface as an additional LAN](https://docs.netgate.com/pfsense/en/latest/solutions/xg-1537/opt-lan.html), [opnsense/core — Kea DHCPv4 model source](https://github.com/opnsense/core/blob/master/src/opnsense/mvc/app/models/OPNsense/Kea/KeaDhcpv4.php), [opnsense/core — Unbound model source](https://github.com/opnsense/core/blob/master/src/opnsense/mvc/app/models/OPNsense/Unbound/Unbound.xml), [Hagezi dns-blocklists — list selection discussion](https://github.com/hagezi/dns-blocklists/discussions/8909), [Pi-hole forum — Chromium DoH bypass](https://discourse.pi-hole.net/t/chromium-bypasses-pi-hole-by-tunneling-via-doh-solution-is-to-block-dns-google/71330), [Tailscale — Using OPNsense with Tailscale](https://tailscale.com/docs/install/opnsense), [Tailscale — Set up high availability](https://tailscale.com/docs/how-to/set-up-high-availability), [OPNsense forum — Unbound DNSBL tester](https://forum.opnsense.org/index.php?topic=20580.0), [Apple Support — Safari Extensions settings](https://support.apple.com/guide/safari/extensions-sfri32153/mac), [hagezi/dns-blocklists — multi.txt (Normal tier) source](https://github.com/hagezi/dns-blocklists/blob/main/adblock/multi.txt), [Turtlecute33/adblocktest — README (DNS-only score expectations)](https://github.com/Turtlecute33/adblocktest/blob/master/README.md), [Tailscale — Using Tailscale with your firewall](https://tailscale.com/docs/integrations/firewalls), [hagezi/dns-blocklists — doh-vpn-proxy-bypass.txt source](https://github.com/hagezi/dns-blocklists/blob/main/adblock/doh-vpn-proxy-bypass.txt), [opnsense/core — dnsbl.py passlist matching logic](https://github.com/opnsense/core/blob/master/src/opnsense/scripts/unbound-dnsbl/lib/dnsbl.py), [opnsense/plugins — security/tailscale form source](https://github.com/opnsense/plugins/blob/master/security/tailscale/src/opnsense/mvc/app/controllers/OPNsense/Tailscale/forms/authentication.xml), [Tailscale — subnet routers (auto-accept on Android/iOS/macOS)](https://tailscale.com/docs/features/subnet-routers)*
 *Network: ONT/Huawei modem → OPNsense (192.168.5.1) → everything else*
 
@@ -1162,3 +1183,4 @@ See: [phase-3-preparation.md](phase-3-preparation.md)
 | 2026-12-20 | Step 2.6.4: added a daily cron task for **Update Unbound DNSBLs**, which OPNsense's docs say is needed for blocklists to refresh; checklist line added. New troubleshooting entry for ads coming back after days, weeks or months: an `nslookup` check splits it into lists not blocking, a device bypassing OPNsense, or ads DNS can't block, each with fixes. |
 | 2026-12-20 | The Phase 5 cross-reference no longer mentions AdGuard Home, which was removed from the guide. |
 | 2026-12-20 | Added "The Story in Plain Words" (an everyday analogy for this phase, with a story-to-real-thing table) and an "In plain words" line under every step, for readers without an IT background. No technical content changed. |
+| 2026-12-21 | Step 2.7 (Tailscale on OPNsense) is now **required**, not optional: later phases depend on it (Phase 7 backups and file access away from home, Phase 8 remote-access tests). Title and anchor changed. The Tailscale account sign-up (was Phase 7 Step 7.1) and the per-device app install for Windows, macOS, Linux, Android and iPhone (was Phase 7 Step 7.4) moved into Step 2.7, so a required step no longer points to a later phase. Route acceptance corrected from Tailscale's subnet-router page: Windows picks up subnet routes automatically like Android, iOS and macOS; only Linux needs `sudo tailscale set --accept-routes`. Remote Access is now Phase 8 (links renumbered). |
