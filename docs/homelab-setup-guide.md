@@ -118,6 +118,8 @@ The need: Immich asks for more than 4GB, and Jellyfin is added.
    "For a Linux server running without a GUI, 4GB may be enough"
    (jellyfin.org/docs/general/administration/hardware-selection). Measure and raise if needed.
 ⚠️ Syncthing + Memos add ~100MB to Core LXC — negligible.
+⚠️ Obsidian in the browser (Phase 6 Step 6.10) is not in this table: LinuxServer publishes no RAM figure
+   (not measured). It comes out of Core Services' 8GB; stop it when not in use if Immich needs the room.
 ⚠️ Optional FileBrowser Quantum (Phase 7 Step 7.8) is not in this table: its own chart says 512MB
    minimum (not measured). It would come out of Core Services' 8GB or the free buffer.
 ⚠️ sanoid and Samba run on the host (Phase 7) — small, but not measured.
@@ -738,7 +740,7 @@ Cron (crontab -e):
 | SMB/NFS shares | Samba + NFS on the Proxmox host | ⏳ After the pool exists (§14.5) |
 | File sync | Syncthing | ✅ Install now — phone/device → server sync, replaces Google Drive |
 | Quick notes | Memos | ✅ Install now — Google Keep replacement (~50MB RAM) |
-| Knowledge mgmt | Obsidian (client) + Syncthing | ✅ Zero server RAM — sync Obsidian vault via Syncthing |
+| Knowledge mgmt | Obsidian (client) + Syncthing, plus Obsidian in the browser | ✅ Vault synced via Syncthing; a browser copy on CT101 (Phase 6 Step 6.10, LAN/Tailscale only, RAM not measured) |
 | Home automation | Home Assistant (HaOS VM) | ⏳ After the IoT VLAN setup (16GB is enough alone; plan 32GB if it runs with heavier services) |
 | Media server | Jellyfin (own LXC, iGPU transcoding) | ⏳ After the 32GB upgrade and the ZFS pool — videos on `tank/media` |
 | Office suite | OnlyOffice | ⏳ Run on-demand, not 24/7 — plan 32GB if it runs alongside the HAOS VM and heavier services |
@@ -774,7 +776,7 @@ Cron (crontab -e):
 | **GitHub Actions runner** | ✅ Add | Modern CI/CD — YAML-native, GitHub-integrated, zero RAM when idle |
 | **Syncthing** | ✅ Add | ~50MB RAM idle. P2P encrypted file sync (phone → server). Replaces Google Drive/iCloud for files. BSD-licensed, no central server |
 | **Memos** | ✅ Add | ~50MB RAM. Google Keep replacement. Docker-native, clean UI, active development. No heavy stack |
-| **Obsidian** | ✅ Client-only | PKM/markdown notes on your devices. Sync vault folder via Syncthing — zero server RAM cost |
+| **Obsidian** | ✅ Client + browser copy | PKM/markdown notes on your devices, vault synced via Syncthing. The LinuxServer `obsidian` image streams the desktop app to a browser on the same vault (owner decision 2026-12-21: chosen over Docmost, AFFiNE, SiYuan, Trilium, SilverBullet and Flatnotes because it is the real app on plain Markdown files). Never public: its web desktop gives root inside the container |
 | **Home Assistant** | ⏳ After the IoT VLAN | HaOS VM (2–4GB; plan 32GB RAM if it runs with heavier services). Home automation standard. IoT VLAN + managed switch required first |
 | **OnlyOffice** | ⏳ On-demand | Run on-demand (plan 32GB RAM if it runs alongside the HAOS VM). 2–4GB RAM. Google Docs/Sheets replacement. Not urgent |
 | **Samba** | ⏳ After the pool exists | SMB file sharing from the ZFS pool, served from the Proxmox host (§14.5) |
@@ -812,7 +814,7 @@ Traefik (code-first):
 # /opt/traefik/docker-compose.yml
 services:
   traefik:
-    image: traefik:v3.7.15   # pinned; checked 2026-10-19
+    image: traefik:v3.8.3   # pinned; checked 2026-12-21
     container_name: traefik
     restart: unless-stopped
     command:
@@ -848,7 +850,7 @@ networks:
 # in Vaultwarden's docker-compose.yml — add labels block:
 services:
   vaultwarden:
-    image: vaultwarden/server:1.37.4   # pinned; checked 2026-10-19
+    image: vaultwarden/server:1.38.0   # pinned; checked 2026-12-21
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.vault.rule=Host(`vault.yourdomain.com`)"
@@ -932,9 +934,10 @@ Nextcloud full stack (just for notes):
 
 Memos (same result):  ~50MB RAM
 Obsidian (client):    0 MB server RAM
+Obsidian (browser):   not published, not measured (optional, can be stopped)
 Syncthing (vault):    ~50MB RAM (already running for photos)
 ─────────────────────────────────────
-Total:                ~50–100MB RAM
+Total:                ~50–100MB RAM, plus the browser copy if it runs
 ```
 
 **Three-layer notes architecture:**
@@ -949,7 +952,8 @@ Total:                ~50–100MB RAM
 │  Layer 2 — Long-form knowledge (Notion/Obsidian replacement)    │
 │  Obsidian (client app on phone, laptop, desktop)               │
 │  Vault: ~/Documents/ObsidianVault/ (synced via Syncthing)      │
-│  Zero server RAM — just a folder synced peer-to-peer           │
+│  Browser: obsidian.yourdomain.com (CT101, LAN/Tailscale only)  │
+│  = the desktop app streamed to a browser, same vault           │
 │  Plugin ecosystem: Dataview, Excalidraw, Calendar, etc.        │
 ├─────────────────────────────────────────────────────────────────┤
 │  Layer 3 — File sync backbone (Google Drive replacement)        │
@@ -963,7 +967,7 @@ Total:                ~50–100MB RAM
 ```bash
 # docker-compose.yml for Core Services LXC
 syncthing:
-  image: lscr.io/linuxserver/syncthing:v2.1.6-ls232   # pinned; checked 2026-10-19
+  image: lscr.io/linuxserver/syncthing:v2.2.0-ls241   # pinned; checked 2026-12-21
   container_name: syncthing
   environment:
     - PUID=1000
@@ -1515,14 +1519,20 @@ Post-install:
     Open Obsidian → Open folder as vault → point to ObsidianVault/
     Zero server config needed — Syncthing handles all sync
 
+[ ] Optional: Obsidian in the browser (Phase 6 Step 6.10)
+    Share ObsidianVault with the server in Syncthing (/data/ObsidianVault)
+    LinuxServer obsidian image, port 3000, login on, Traefik route obsidian.yourdomain.com
+    LAN and Tailscale only — never through the Cloudflare Tunnel
+
 [ ] Configure Traefik Docker labels for:
     vault, immich, pdf, status, memos .yourdomain.com
-    (this build uses a routes file on CT100, not labels — Phase 5 Step 5.8 and Phase 6 Step 6.10)
+    (this build uses a routes file on CT100, not labels — Phase 5 Step 5.8 and Phase 6 Step 6.11)
 
 [ ] Add OPNsense DNS overrides for new services:
     Services → Unbound DNS → Overrides
     memos.yourdomain.com     → [Traefik LXC IP]
     syncthing.yourdomain.com → [Traefik LXC IP]
+    obsidian.yourdomain.com  → [Traefik LXC IP]
 ```
 
 ### Phase 7 — Storage & Device Backup (Day 3–4)
@@ -2081,7 +2091,7 @@ Services:
   Core:         Immich (new photos only), Vaultwarden, Stirling-PDF, Uptime Kuma
                 Syncthing (file sync from phone/devices)
                 Memos (quick notes — Google Keep replacement, :5230)
-  Notes PKM:    Obsidian client + Syncthing vault sync (zero server RAM)
+  Notes PKM:    Obsidian client + Syncthing vault sync; Obsidian in the browser on CT101 (LAN/Tailscale only)
   Dev/CI:       GitHub (remote) + Jenkins (legacy) + GHA runner (modern) + SonarQube (on-demand)
   IaC:          Terraform CLI, Ansible CLI (no RAM cost when idle)
   Monitoring:   Prometheus (30d retention), Grafana
@@ -2145,3 +2155,5 @@ VPS:            Hetzner Singapore (~€3.29/month) — Phase 13
 | 2026-12-20 | RAM plan changed to 32 GB (owner decision, replaces D-27's "stay at 16 GB"): §3 RAM table rebudgeted (Core Services 8 GB per Immich's recommendation, a planned 4 GB Jellyfin LXC, the ZFS ARC as its own row), with what to run until the upgrade is fitted; Confirmed Specs, Priority 2, budget summary, §14 decisions and the ARC note updated; Jellyfin added to the services table. |
 | 2026-12-20 | RAM spec corrected from the host's `dmidecode` output: 2 × 8 GB (DIMM2, DIMM4) running at 2400 MT/s, not DDR4-2666; DIMM1 and DIMM3 empty; board maximum 64 GB. The buying spec is now 2 × 8 GB for the empty slots. |
 | 2026-12-21 | A new Phase 7 — Storage & Device Backup is inserted; Remote Access becomes Phase 8 and the planned phases 8–12 become 9–13 (roadmap, tables and diagrams renumbered; past changelog rows keep the old numbers). §14.5's Samba paragraph now points to Phase 7 Step 7.3; §14.10's snapshot open item is closed (sanoid, Phase 7 Step 7.2); §3 notes the optional FileBrowser Quantum and the host-side sanoid/Samba; the roadmap gets a Phase 7 block, and "Install Tailscale on your own devices" is marked done in Phase 2. |
+| 2026-12-21 | Obsidian gets a browser copy (owner decision): the LinuxServer `obsidian` image on CT101, on the Syncthing vault, LAN/Tailscale only (Phase 6 Step 6.10). Updated the services and decision tables, the notes-stack RAM comparison and diagram, the RAM-budget notes (RAM not published or measured), the Phase 6 roadmap checklist and DNS list, and the budget summary; the Traefik-routes pointer is now Phase 6 Step 6.11. |
+| 2026-12-21 | Example pins bumped to the latest releases: Traefik v3.8.3, Vaultwarden 1.38.0, Syncthing v2.2.0-ls241. |
