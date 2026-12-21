@@ -391,7 +391,7 @@ Install this only if you want thumbnails, a web page that works on any of your d
 
 **Guardrails:**
 - **Stable release only** — pin a `-stable` tag of the `gtstef/filebrowser` image, not the beta series (the 2.2.x beta notes list security fixes, including one rated high).
-- **Tailscale only** — route it through Traefik as `files.yourdomain.com` the same way as other services ([Phase 6 Step 6.10.4](phase-6-core-services.md#6104-how-to-add-a-future-service)); never publish it.
+- **Tailscale only** — route it through Traefik as `files.yourdomain.com` the same way as other services: an OPNsense override plus `/opt/traefik/config/files.yml` on CT100 ([Phase 6 Step 6.11.4](phase-6-core-services.md#6114-how-to-add-a-future-service)), with the port from its docs; never publish it.
 - **2FA on** for every user — Quantum supports "password + 2FA" and OIDC.
 - **Mount the data read-only first** (`/opt/syncthing/data:/srv:ro` inside CT101), so it cannot change what Syncthing owns; give write access only to folders that need it.
 - **Measure its memory** after a day of use. Its own comparison table says 512 MB minimum — not measured here.
@@ -404,7 +404,7 @@ The config file (`config.yaml`), the port and the login setup are in the project
 
 > 💬 **In plain words:** Every night, a sealed and locked copy of the lockers goes to a storage unit in another city.
 
-The device data lives on the host's pool, so the host runs its own restic job, reading the ZFS paths directly — restic's docs say a repository on, or data from, a CIFS (SMB) share "is not recommended" ([restic — Preparing a new repository](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html)). This mirrors the B2 setup in [Phase 6 Step 6.4](phase-6-core-services.md#step-64-set-up-backblaze-b2-backup-for-vaultwarden) and [Step 6.12.1](phase-6-core-services.md#6121-automated-backups-to-backblaze-b2-restic).
+The device data lives on the host's pool, so the host runs its own restic job, reading the ZFS paths directly — restic's docs say a repository on, or data from, a CIFS (SMB) share "is not recommended" ([restic — Preparing a new repository](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html)). This mirrors the B2 setup in [Phase 6 Step 6.4](phase-6-core-services.md#step-64-set-up-backblaze-b2-backup-for-vaultwarden) and [Step 6.13.1](phase-6-core-services.md#6131-automated-backups-to-backblaze-b2-restic).
 
 #### 7.9.1: Install restic and Credentials on the Host
 
@@ -448,7 +448,7 @@ chmod 700 /usr/local/sbin/clients-to-b2.sh
 crontab -e    # then add:  30 3 * * * /usr/local/sbin/clients-to-b2.sh >> /var/log/clients-backup.log 2>&1
 ```
 
-- The retention (30 daily, 12 monthly) matches Phase 6 Step 6.12.1.
+- The retention (30 daily, 12 monthly) matches Phase 6 Step 6.13.1.
 - The paths stored in restic include the snapshot name (`/tank/clients/alice-tm/.zfs/snapshot/restic-2026-12-21/…`), which changes every day. restic still deduplicates the content; whether it finds the previous backup as its "parent" for a fast scan with changing paths is **not confirmed** — if backups are slow, look at restic's `--group-by` / `--parent` options.
 - **Cost:** a Time Machine backup is the size of the Mac's data, and it all goes to B2. Check the space first (`zfs list -o name,used tank/clients`) and Backblaze's current price per TB before turning this on for every person. Leaving the Time Machine dataset out of B2 is a valid choice — the Mac itself is the first copy — but then a fire at home leaves you with only the Mac.
 
@@ -539,3 +539,5 @@ That is how sync works — see "Why Sync Is Not Backup" in the overview. Look in
 | Date | Change |
 |---|---|
 | 2026-12-21 | Created as a draft from the client-device backup plan (§9): datasets, sanoid snapshots, per-person Samba shares, Time Machine, File History, Syncthing for Android and Linux with server-side versioning, file access over Tailscale, optional FileBrowser Quantum, host-side restic to B2 from ZFS snapshots, restore tests. Inserted as Phase 7; Remote Access moved to Phase 8. |
+| 2026-12-21 | Links into Phase 6 renumbered after it gained Step 6.10 (Obsidian in the browser): "how to add a future service" is now Step 6.11.4, the restic backups Step 6.13.1. |
+| 2026-12-21 | Step 7.8: the FileBrowser Quantum Traefik note names the per-service route file `files.yml`. |
