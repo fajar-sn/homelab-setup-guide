@@ -6,7 +6,7 @@
 **Prerequisite:** [Phase 4 — Proxmox Installation](phase-4-proxmox-installation.md) complete, Proxmox web UI at `https://homelab.yourdomain.com` ([Phase 4 Step 4.9](phase-4-proxmox-installation.md#step-49-enable-https-certificate-optional-but-recommended); `https://192.168.6.10:8006` still works as a fallback, with a certificate warning)
 **Outcome:** CT100 (`network-svc`, 192.168.6.100) running Traefik; CT101 (`core-svc`, 192.168.6.101) ready for Docker services
 **Next:** [Phase 6 — Core Services](phase-6-core-services.md)
-**Created:** 2026-05-01 · **Last updated:** 2026-12-20 (see [Changelog](#changelog))
+**Created:** 2026-05-01 · **Last updated:** 2026-12-21 (see [Changelog](#changelog))
 
 ---
 
@@ -503,6 +503,7 @@ Add each entry:
 | `portainer` | `yourdomain.com` | `192.168.6.100` | Portainer (via Traefik) |
 | `syncthing` | `yourdomain.com` | `192.168.6.100` | Syncthing (via Traefik) |
 | `memos` | `yourdomain.com` | `192.168.6.100` | Memos (via Traefik) |
+| `obsidian` | `yourdomain.com` | `192.168.6.100` | Obsidian web UI (via Traefik; LAN and Tailscale only) |
 
 For each entry: **Host** + **Domain** + **Type** `A` + **IP** → **Save** → when all done, click **Apply**
 
@@ -764,9 +765,9 @@ ss -tlnp | grep -E '80|443'
 
 #### 5.8.8: How to add a new service to Traefik (reference)
 
-Services on CT101 run on a **different Docker daemon** — Traefik cannot read their container labels. Routes are defined in `/opt/traefik/config/services.yml` on CT100. Traefik hot-reloads this file on every change — no restart required.
+Services on CT101 run on a **different Docker daemon** — Traefik cannot read their container labels. Routes are files in `/opt/traefik/config/` on CT100: Traefik loads every file in that folder (`--providers.file.directory=/config`) and hot-reloads on every change — no restart required.
 
-To route a new service, append a router + service block to `services.yml`:
+To route a new service, create one file per service, `/opt/traefik/config/SERVICE_NAME.yml`:
 
 ```yaml
 http:
@@ -786,12 +787,12 @@ http:
 ```
 
 **Rules:**
-- `SERVICE_NAME` must be unique across all routers and services
+- `SERVICE_NAME` must be unique across all routers and services, in all files
 - `PORT` is the host port CT101 exposes (e.g. `8080` for Vaultwarden)
 - The CT101 `docker-compose.yml` needs **no labels** and **no proxy network** — the service just needs to be accessible on `192.168.6.101:PORT`
-- Full `services.yml` with all Phase 6 services is in Phase 6 Step 6.10
+- Each Phase 6 service step ends with its own "Route via Traefik" sub-step; Phase 6 Step 6.11 checks them all
 
-✅ Traefik is running and ready. Add routes in `config/services.yml` on CT100 — they go live immediately.
+✅ Traefik is running and ready. Add one route file per service in `config/` on CT100 — they go live immediately.
 
 ---
 
@@ -910,13 +911,13 @@ cat /opt/traefik/letsencrypt/acme.json | python3 -m json.tool | grep -i domain
 - Install Docker in CT101
 - Deploy Portainer, Vaultwarden, Immich, Stirling-PDF, Uptime Kuma, Syncthing, Memos
 - Configure restic + B2 Object Lock backup for Vaultwarden
-- Add each new service's router + service block to `/opt/traefik/config/services.yml` on CT100 — routes go live immediately (no Traefik restart needed)
+- Add each new service's route file to `/opt/traefik/config/` on CT100 — routes go live immediately (no Traefik restart needed)
 
 See: [phase-6-core-services.md](phase-6-core-services.md)
 
 ---
 
-*Last updated: 2026-12-20*
+*Last updated: 2026-12-21*
 *Based on: HP EliteDesk 800 G4 SFF (i5-8500, 16GB DDR4, 500GB NVMe)*
 *Network: OPNsense 2.8.1-RELEASE/amd64 (FreeBSD 15.0-CURRENT) → CT100 (192.168.6.100) → CT101 (192.168.6.101)*
 
@@ -950,3 +951,5 @@ See: [phase-6-core-services.md](phase-6-core-services.md)
 | 2026-12-20 | Added "The Story in Plain Words" (an everyday analogy for this phase, with a story-to-real-thing table) and an "In plain words" line under every step, for readers without an IT background. No technical content changed. |
 | 2026-12-20 | Step 5.8.5: the warning to replace `you@example.com` and `yourdomain.com` now comes before the `docker-compose.yml` command (it came after, so it was easy to miss); Step 5.8.6 starts with a `grep` check for leftover placeholders and a `sed` fix; new Troubleshooting entry for Traefik's `could not find zone for domain "traefik.yourdomain.com"` error. |
 | 2026-12-20 | Step 5.8.5: Traefik's compose adds `dnschallenge.resolvers=1.1.1.1:53,1.0.0.1:53` with the reason (OPNsense's Unbound returned SERVFAIL for the challenge name's SOA lookup while 1.1.1.1 answered, tested with `dig` on this build); new Troubleshooting entry with the `dig` check. |
+| 2026-12-21 | Added the `obsidian` host override (Obsidian web UI, Phase 6 Step 6.10); the `services.yml` pointer now names Phase 6 Step 6.11 after Phase 6 gained a step. |
+| 2026-12-21 | Step 5.8.8 and Next Steps: routes are now one file per service in `/opt/traefik/config/` (matching Phase 6's per-service "Route via Traefik" sub-steps); `services.yml` stays as the comment-only starter file. |
