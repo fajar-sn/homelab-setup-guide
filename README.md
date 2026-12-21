@@ -33,7 +33,8 @@ Internet (IndiHome — CGNAT, no public IP)
                         ├── Stirling-PDF   — :8081  → pdf.yourdomain.com
                         ├── Uptime Kuma    — :3001  → status.yourdomain.com
                         ├── Syncthing      — :8384 (LAN only)
-                        └── Memos          — :5230  → memos.yourdomain.com
+                        ├── Memos          — :5230  → memos.yourdomain.com
+                        └── Obsidian (web) — :3000  → obsidian.yourdomain.com (LAN/Tailscale only)
 
     Planned (not built yet):
         ├── LXC CT102: Dev & CI/CD (192.168.6.102)   — Jenkins, SonarQube, GitHub Actions runner (Phase 9)
@@ -58,7 +59,7 @@ Tailscale mesh (100.x.x.x) ──► OPNsense subnet router
     ▼
 OPNsense DNS: vault.yourdomain.com → 192.168.6.100 (Traefik)
     ▼
-Traefik reads services.yml → forwards to CT101 Docker service
+Traefik reads its route file (/opt/traefik/config/vault.yml) → forwards to CT101 Docker service
 ```
 
 ### Hardware & Storage
@@ -116,6 +117,7 @@ Planned sizes are TBD: measure RAM use after each one is deployed. The host has 
 | Uptime monitor | **Uptime Kuma** | Service health checks with Telegram alerts |
 | File sync | **Syncthing** | P2P encrypted sync: phone/laptop → server (Google Drive replacement) |
 | Quick notes | **Memos** | Google Keep replacement; lightweight, Docker-native |
+| Notes (knowledge base) | **Obsidian** + Syncthing | Markdown vault synced to every device; the LinuxServer image adds a browser copy on the server (Phase 6 Step 6.10) |
 
 ### Backup & Storage
 
@@ -125,7 +127,7 @@ Planned sizes are TBD: measure RAM use after each one is deployed. The host has 
 | **Backblaze B2** | Offsite object storage (Object Lock planned — untested with restic) |
 | **sanoid** | Automatic ZFS snapshots with keep rules on the pool (Phase 7 Step 7.2) |
 | **Samba** (on the host) | Per-person shares for Time Machine and File History, a read-only view of the synced files, and the archive (Phase 7 Step 7.3) |
-| `vzdump` (Proxmox) | Scheduled weekly job (Sunday 01:00) for CT100 and CT101 to the ZFS pool (`tank-backups`), 8 weeks kept — set up in Phase 6 Step 6.12 once the pool exists; until then only manual dumps to the NVMe |
+| `vzdump` (Proxmox) | Scheduled weekly job (Sunday 01:00) for CT100 and CT101 to the ZFS pool (`tank-backups`), 8 weeks kept — set up in Phase 6 Step 6.13 once the pool exists; until then only manual dumps to the NVMe |
 
 ### Planned (future phases)
 
@@ -159,7 +161,7 @@ Planned sizes are TBD: measure RAM use after each one is deployed. The host has 
 | **Phase 3** | Preparation — BIOS VT-x, download ISO, flash USB, hardware checks | [phase-3-preparation.md](docs/phase-3-preparation.md) | ✅ Written |
 | **Phase 4** | Proxmox Installation — install, network bridge, updates, storage, optional Let's Encrypt certificate for the web UI | [phase-4-proxmox-installation.md](docs/phase-4-proxmox-installation.md) | ✅ Written |
 | **Phase 5** | Network Services — LXC containers (Debian 13), OPNsense split-DNS, Traefik (Docker) | [phase-5-network-services.md](docs/phase-5-network-services.md) | ✅ Written |
-| **Phase 6** | Core Services — Docker, Portainer, Vaultwarden, Immich, Stirling-PDF, Uptime Kuma, Syncthing, Memos | [phase-6-core-services.md](docs/phase-6-core-services.md) | ✅ Written |
+| **Phase 6** | Core Services — Docker, Portainer, Vaultwarden, Immich, Stirling-PDF, Uptime Kuma, Syncthing, Memos, Obsidian (web UI) | [phase-6-core-services.md](docs/phase-6-core-services.md) | ✅ Written |
 | **Phase 7** | Storage & Device Backup — sanoid snapshots, per-person Samba shares, Time Machine (Mac), File History (Windows), Syncthing with server-side versioning (Linux laptop, Android), file access over Tailscale, optional FileBrowser Quantum, host-side restic → B2 | [phase-7-storage-device-backup.md](docs/phase-7-storage-device-backup.md) | 🚧 Draft (not yet run end-to-end) |
 | **Phase 8** | Remote Access — testing your services and family access from outside the home, and the access rules (ACLs) (subnet router, the app on your devices, family invites, and DNS/ad-blocking over Tailscale all set up in Phase 2) | [phase-8-remote-access.md](docs/phase-8-remote-access.md) | ✅ Written |
 | **Phase 9** | Dev & CI/CD — Jenkins, SonarQube, GitHub webhooks, Terraform, Ansible (CT102); staging LXC for your own apps with a public Cloudflare Tunnel (CT103) | *(not yet written)* | 🔲 Planned |
@@ -311,6 +313,7 @@ ping 192.168.6.101
 | Uptime Kuma | https://status.yourdomain.com |
 | Syncthing | http://192.168.6.101:8384 (LAN only) |
 | Memos | https://memos.yourdomain.com |
+| Obsidian (web UI) | https://obsidian.yourdomain.com (login required) |
 
 > Replace `yourdomain.com` with your actual domain. All URLs require either being on your home LAN or Tailscale connected.
 
@@ -354,7 +357,7 @@ ssh root@192.168.6.101
 docker ps
 ```
 
-All containers (`portainer`, `vaultwarden`, `immich_server`, `immich_machine_learning`, `immich_postgres`, `immich_redis`, `stirling-pdf`, `uptime-kuma`, `syncthing`, `memos`) should show `Up`. If Docker itself failed to start:
+All containers (`portainer`, `vaultwarden`, `immich_server`, `immich_machine_learning`, `immich_postgres`, `immich_redis`, `stirling-pdf`, `uptime-kuma`, `syncthing`, `memos`, `obsidian`) should show `Up`. `obsidian` may be stopped on purpose to save RAM (Phase 6 Step 6.10). If Docker itself failed to start:
 
 ```bash
 systemctl start docker
@@ -419,6 +422,7 @@ Open **http://status.yourdomain.com** (Uptime Kuma) — all monitored services s
 | Uptime Kuma | 192.168.6.101:3001 | status.yourdomain.com |
 | Syncthing | 192.168.6.101:8384 | — (LAN only) |
 | Memos | 192.168.6.101:5230 | memos.yourdomain.com |
+| Obsidian (web UI) | 192.168.6.101:3000 (HTTP, for Traefik only) | obsidian.yourdomain.com |
 
 ---
 
@@ -431,6 +435,7 @@ All secrets are stored in `.env` files on the server, never in committed files. 
 | `/opt/traefik/.env` | `/opt/traefik/.env.example` | Phase 5 | `CLOUDFLARE_API_TOKEN` |
 | `/opt/vaultwarden/.env` | `/opt/vaultwarden/.env.example` | Phase 6 | `ADMIN_TOKEN` (argon2id hash) |
 | `/opt/immich/.env` | `/opt/immich/.env.example` | Phase 6 | `IMMICH_VERSION`, `DB_PASSWORD`, `UPLOAD_LOCATION`, `DB_DATA_LOCATION` (plus `TZ`, `DB_USERNAME`, `DB_DATABASE_NAME`) |
+| `/opt/obsidian/.env` | `/opt/obsidian/.env.example` | Phase 6 | `CUSTOM_USER`, `PASSWORD` (login for the Obsidian web UI) |
 | `/etc/restic-b2.env` | `/opt/vaultwarden/restic-b2.env.example` | Phase 6 | `B2_ACCOUNT_ID`, `B2_ACCOUNT_KEY`, `RESTIC_PASSWORD` — keep an off-box copy (paper + a password manager that is not self-hosted), see Phase 6 Step 6.4.5 |
 
 **Rules that apply to all `.env` files:**
@@ -563,6 +568,7 @@ Each row: the topic, what FUTO does, what this guide does instead, and why. The 
 | Laptop and desktop backup | None (the Samba share is a file archive; phones use Syncthing) | Time Machine and File History to per-person Samba shares; the Linux laptop through Syncthing (Send Only) with server-side versioning (Phase 7; owner decision 2026-12-21) | An addition: FUTO's backup practice covers servers and phones only. Same host-side Samba and Syncthing tools as FUTO. |
 | Web file access (optional) | None: files are opened in a file manager app over the VPN ("Accessing Your Samba Share from Any Device") | Same as FUTO by default; FileBrowser Quantum as an optional add-on, Tailscale-only, 2FA on (Phase 7 Step 7.8) | Only applies if installed: previews and a phone-friendly page. The original FileBrowser was archived on 2026-09-01. |
 | Public exposure | Opens no ports for anything (*audit* A27) | Staging apps in CT103 get public URLs through a Cloudflare Tunnel; every other service stays Tailscale-only | Testers outside the tailnet need to reach staging builds. No inbound port is opened (the tunnel only connects outward), `cloudflared` runs only in CT103, and that container holds no family data. **Accepted cost:** a new public path through a third party (Cloudflare). |
+| Notes | Nextcloud Notes in Docker, synced by Nextcloud's Android app ("Nextcloud Notes to replace Google Keep"; FUTO page read 2026-12-21, section headings only) | Memos for quick notes; Obsidian vault synced by Syncthing, with a browser copy on CT101 (Phase 6 Step 6.10; owner decision 2026-12-21) | Plain Markdown files with no server database, on the Syncthing already running; this guide estimates Nextcloud at ~1.2–1.5 GB RAM for notes alone (design doc §8, not measured). Same practice as FUTO: notes stay on your own hardware. **Accepted cost:** Obsidian is not open source, and the browser copy gives root inside its container to anyone who gets past its login, so it stays off the internet. |
 
 
 ---
@@ -595,3 +601,5 @@ Each row: the topic, what FUTO does, what this guide does instead, and why. The 
 | 2026-12-20 | Planned a 32 GB RAM upgrade (replaces "stay at 16 GB"): CT101 goes to 8 GB after it (4 GB until then); added the planned Media LXC (CT106, Jellyfin with iGPU transcoding, videos on `tank/media`) to the diagram, container table and Planned Additions. |
 | 2026-12-20 | Added a "New to IT?" note under the introduction and a Plain-Language Glossary after the phase table; Phases 1–7 now open with "The Story in Plain Words" and every step with an "In plain words" line. |
 | 2026-12-21 | New **Phase 7 — Storage & Device Backup** (draft) inserted; Remote Access becomes **Phase 8** and the planned phases 8–12 become **9–13** (phase table, architecture diagram, container table, planned technologies and Planned Additions renumbered; past changelog rows keep their old numbers). Phase 2's Tailscale step is now required, so the Phase 2 row no longer calls it optional. sanoid and Samba moved from "Planned" into the Backup & Storage table; the Client-Device Backup section now links to Phase 7. Deviations from FUTO: rows for automatic snapshots, laptop/desktop backup and the optional web file access. |
+| 2026-12-21 | Obsidian in the browser (new Phase 6 Step 6.10; Phase 6 steps after it renumbered to 6.11–6.14): added to the architecture diagram, tech stack, Phase 6 row, dashboard URLs, restart container list, service address table and `.env` files; the `vzdump` row now points to Phase 6 Step 6.13. Deviations from FUTO: new "Notes" row (FUTO uses Nextcloud Notes). |
+| 2026-12-21 | Request-flow diagram: Traefik reads a per-service route file (`/opt/traefik/config/vault.yml`) instead of one `services.yml`. |
