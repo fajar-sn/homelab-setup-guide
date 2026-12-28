@@ -4,7 +4,7 @@ A step-by-step personal homelab build guide for an **HP EliteDesk 800 G4 SFF** r
 
 > 💬 **New to IT?** Every written phase opens with "The Story in Plain Words", an everyday analogy for what that phase builds, and every step opens with an "In plain words" line. For single terms, see the [Plain-Language Glossary](#plain-language-glossary).
 
-**Created:** 2026-05-01 · **Last updated:** 2026-12-20 (see [Changelog](#changelog))
+**Created:** 2026-05-01 · **Last updated:** 2026-12-24 (see [Changelog](#changelog))
 
 ---
 
@@ -33,13 +33,14 @@ Internet (IndiHome — CGNAT, no public IP)
                         ├── Stirling-PDF   — :8081  → pdf.yourdomain.com
                         ├── Uptime Kuma    — :3001  → status.yourdomain.com
                         ├── Syncthing      — :8384 (LAN only)
-                        └── Memos          — :5230  → memos.yourdomain.com
+                        ├── Memos          — :5230  → memos.yourdomain.com
+                        └── Obsidian (web) — :3000  → obsidian.yourdomain.com (LAN/Tailscale only)
 
     Planned (not built yet):
-        ├── LXC CT102: Dev & CI/CD (192.168.6.102)   — Jenkins, SonarQube, GitHub Actions runner (Phase 8)
+        ├── LXC CT102: Dev & CI/CD (192.168.6.102)   — Jenkins, SonarQube, GitHub Actions runner (Phase 9)
         ├── LXC CT103: Staging (192.168.6.103)       — your own apps' staging builds + cloudflared (public)
         ├── LXC CT104: AI Stack (192.168.6.104)      — Open WebUI, 9Router, Hermes Agent, Open Design
-        ├── LXC CT105: Monitoring (192.168.6.105)    — Prometheus, Grafana (Phase 9)
+        ├── LXC CT105: Monitoring (192.168.6.105)    — Prometheus, Grafana (Phase 10)
         ├── LXC CT106: Media (192.168.6.106)         — Jellyfin, iGPU transcoding (after the 32 GB upgrade)
         ├── VM: Home Assistant OS                    — after the IoT VLAN
         └── Host: ZFS pool `tank` + Samba + restic   — client-device backups
@@ -58,7 +59,7 @@ Tailscale mesh (100.x.x.x) ──► OPNsense subnet router
     ▼
 OPNsense DNS: vault.yourdomain.com → 192.168.6.100 (Traefik)
     ▼
-Traefik reads services.yml → forwards to CT101 Docker service
+Traefik reads its route file (/opt/traefik/config/vault.yml) → forwards to CT101 Docker service
 ```
 
 ### Hardware & Storage
@@ -73,11 +74,11 @@ Traefik reads services.yml → forwards to CT101 Docker service
 | Container | ID | IP | RAM | Disk | Purpose |
 |---|---|---|---|---|---|
 | Network Services | CT100 | 192.168.6.100 | 1 GB | 20 GB | Traefik (Docker) |
-| Core Services | CT101 | 192.168.6.101 | 8 GB (4 GB until the RAM upgrade) | 50 GB with HDDs / 130 GB without | Docker workloads (all user-facing services); disk depends on where the Immich library lives ([Phase 6 Step 6.5.0](docs/phase-6-core-services.md#650-choose-your-storage-path-hdd-or-no-hdd)) |
-| Dev & CI/CD *(planned)* | CT102 | 192.168.6.102 | TBD | TBD | Jenkins, SonarQube, GitHub Actions runner (Phase 8) |
+| Core Services | CT101 | 192.168.6.101 | 8 GB (4 GB until the RAM upgrade) | 50 GB with HDDs / 130 GB without | Docker workloads (all user-facing services); disk depends on where the Immich library lives ([Phase 6 Step 6.5.0](docs/phase-6-core-services/05-immich.md#650-choose-your-storage-path-hdd-or-no-hdd)) |
+| Dev & CI/CD *(planned)* | CT102 | 192.168.6.102 | TBD | TBD | Jenkins, SonarQube, GitHub Actions runner (Phase 9) |
 | Staging *(planned)* | CT103 | 192.168.6.103 | TBD | TBD | Staging builds of your own apps; the only container with a public URL (Cloudflare Tunnel) |
 | AI Stack *(planned)* | CT104 | 192.168.6.104 | TBD | TBD | Open WebUI, 9Router, Hermes Agent, Open Design |
-| Monitoring *(planned)* | CT105 | 192.168.6.105 | TBD | TBD | Prometheus, Grafana (Phase 9) |
+| Monitoring *(planned)* | CT105 | 192.168.6.105 | TBD | TBD | Prometheus, Grafana (Phase 10) |
 | Media *(planned)* | CT106 | 192.168.6.106 | 4 GB | TBD | Jellyfin; iGPU (UHD 630) passed through for transcoding; videos on `tank/media` |
 
 Planned sizes are TBD: measure RAM use after each one is deployed. The host has 16 GB now; a **32 GB upgrade is planned** (owner decision 2026-12-20) so CT101 can get Immich's recommended 8 GB and the Jellyfin LXC fits — the budget is in the [design doc §3](docs/homelab-setup-guide.md#ram-situation-no-nas-vm). Until it is fitted, CT101 runs at 4 GB and Jellyfin waits.
@@ -116,6 +117,7 @@ Planned sizes are TBD: measure RAM use after each one is deployed. The host has 
 | Uptime monitor | **Uptime Kuma** | Service health checks with Telegram alerts |
 | File sync | **Syncthing** | P2P encrypted sync: phone/laptop → server (Google Drive replacement) |
 | Quick notes | **Memos** | Google Keep replacement; lightweight, Docker-native |
+| Notes (knowledge base) | **Obsidian** + Syncthing | Markdown vault synced to every device; the LinuxServer image adds a browser copy on the server (Phase 6 Step 6.10) |
 
 ### Backup & Storage
 
@@ -123,29 +125,29 @@ Planned sizes are TBD: measure RAM use after each one is deployed. The host has 
 |---|---|
 | **restic** | Encrypted, deduplicated backup snapshots |
 | **Backblaze B2** | Offsite object storage (Object Lock planned — untested with restic) |
-| `vzdump` (Proxmox) | Scheduled weekly job (Sunday 01:00) for CT100 and CT101 to the ZFS pool (`tank-backups`), 8 weeks kept — set up in Phase 6 Step 6.12 once the pool exists; until then only manual dumps to the NVMe |
+| **sanoid** | Automatic ZFS snapshots with keep rules on the pool (Phase 7 Step 7.2) |
+| **Samba** (on the host) | Per-person shares for Time Machine and File History, a read-only view of the synced files, and the archive (Phase 7 Step 7.3) |
+| `vzdump` (Proxmox) | Scheduled weekly job (Sunday 01:00) for CT100 and CT101 to the ZFS pool (`tank-backups`), 8 weeks kept — set up in Phase 6 Step 6.13 once the pool exists; until then only manual dumps to the NVMe |
 
 ### Planned (future phases)
 
 | Technology | Phase | Purpose |
 |---|---|---|
-| Jenkins | Phase 8 | Legacy CI/CD — Groovy DSL, enterprise patterns |
-| GitHub Actions (self-hosted runner) | Phase 8 | Modern CI/CD — zero RAM idle |
-| SonarQube | Phase 8 | Static code analysis |
-| Terraform | Phase 8 | IaC for cloud staging environments |
-| Ansible | Phase 8 | Configuration management |
-| Prometheus + Grafana | Phase 9 | Metrics, dashboards, Telegram alerts (30-day retention) |
+| Jenkins | Phase 9 | Legacy CI/CD — Groovy DSL, enterprise patterns |
+| GitHub Actions (self-hosted runner) | Phase 9 | Modern CI/CD — zero RAM idle |
+| SonarQube | Phase 9 | Static code analysis |
+| Terraform | Phase 9 | IaC for cloud staging environments |
+| Ansible | Phase 9 | Configuration management |
+| Prometheus + Grafana | Phase 10 | Metrics, dashboards, Telegram alerts (30-day retention) |
 | ZFS pool on the Proxmox host | After pre-flight checks and burn-in | 2 used SAS drives behind an HBA; Samba/NFS served from the host; no storage VM |
 | Home Assistant (HaOS VM) | After the IoT VLAN is set up | Home automation — 2–4 GB from the free part of the 32 GB budget |
 | RAM upgrade to 32 GB | Before CT101 goes to 8 GB and before Jellyfin | Check what is fitted first (`dmidecode -t memory`); the model takes up to 64 GB in 4 slots |
 | Jellyfin (CT106) | After the RAM upgrade and the ZFS pool | Local streaming of your own videos. Chosen over Plex because Plex's hardware transcoding needs Plex Pass; Jellyfin documents iGPU passthrough to a Proxmox LXC. The UHD 630 handles H.264 and HEVC, not AV1. Remote viewing through Tailscale |
-| Staging LXC (CT103) + Cloudflare Tunnel | With Phase 8 | Staging builds of your own apps, before they are deployed to the cloud for production (Phase 11). `cloudflared` runs inside CT103 and points only at the staging apps |
+| Staging LXC (CT103) + Cloudflare Tunnel | With Phase 9 | Staging builds of your own apps, before they are deployed to the cloud for production (Phase 12). `cloudflared` runs inside CT103 and points only at the staging apps |
 | Open WebUI | AI stack (CT104) | Everyday chat interface |
 | 9Router | AI stack (CT104) | Model gateway; models are hosted (DeepInfra), no local LLMs |
 | Hermes Agent | AI stack (CT104) | Agent behind the chat UI; drives Open Design. Whether it gets OPNsense API access is still open (see the plans below) |
 | Open Design | AI stack (CT104) | Self-hosted design tool; must share a container with Hermes CLI |
-| Samba (on the host) | After the ZFS pool | Per-person shares for Time Machine (macOS) and File History (Windows) |
-| restic (on the host) | After the ZFS pool | Copies the client-device datasets and the Syncthing folder to Backblaze B2 |
 | Portainer Agent | After CT102 exists | One per LXC, so the Portainer in CT101 manages all containers |
 
 ---
@@ -154,18 +156,19 @@ Planned sizes are TBD: measure RAM use after each one is deployed. The host has 
 
 | Phase | Description | Guide | Status |
 |---|---|---|---|
-| **Phase 1** | Hardware Selection — how to choose the router box, server and storage (general criteria), plus the actual build and why it was chosen | [phase-1-hardware-selection.md](docs/phase-1-hardware-selection.md) | 🚧 Draft (some facts TBD) |
-| **Phase 2** | OPNsense Installation — router/firewall setup, the first install step once the hardware is on hand; optional early Tailscale remote access + family invites + ad-blocking extended to Tailscale clients; domain DNS → Cloudflare; optional Let's Encrypt certificate for the web UI | [phase-2-opnsense-installation.md](docs/phase-2-opnsense-installation.md) | ✅ Written |
-| **Phase 3** | Preparation — BIOS VT-x, download ISO, flash USB, hardware checks | [phase-3-preparation.md](docs/phase-3-preparation.md) | ✅ Written |
-| **Phase 4** | Proxmox Installation — install, network bridge, updates, storage, optional Let's Encrypt certificate for the web UI | [phase-4-proxmox-installation.md](docs/phase-4-proxmox-installation.md) | ✅ Written |
-| **Phase 5** | Network Services — LXC containers (Debian 13), OPNsense split-DNS, Traefik (Docker) | [phase-5-network-services.md](docs/phase-5-network-services.md) | ✅ Written |
-| **Phase 6** | Core Services — Docker, Portainer, Vaultwarden, Immich, Stirling-PDF, Uptime Kuma, Syncthing, Memos | [phase-6-core-services.md](docs/phase-6-core-services.md) | ✅ Written |
-| **Phase 7** | Remote Access — client devices, testing family access to real services (subnet router, family invites, and DNS/ad-blocking over Tailscale all set up in Phase 2) | [phase-7-remote-access.md](docs/phase-7-remote-access.md) | ✅ Written |
-| **Phase 8** | Dev & CI/CD — Jenkins, SonarQube, GitHub webhooks, Terraform, Ansible (CT102); staging LXC for your own apps with a public Cloudflare Tunnel (CT103) | *(not yet written)* | 🔲 Planned |
-| **Phase 9** | Monitoring — Prometheus, Grafana, node_exporter, cAdvisor, Telegram alerts | *(not yet written)* | 🔲 Planned |
-| **Phase 10** | Hardening — 2FA everywhere, SSH key-only, DNSSEC, B2 restore drill | *(not yet written)* | 🔲 Planned |
-| **Phase 11** | Cloud Staging — Terraform AWS/GCP, Ansible deploy.yml, Jenkins pipeline gate; the cloud is where your own apps go to production after staging on CT103 | *(not yet written)* | 🔲 Planned |
-| **Phase 12** | VPS Migration — Hetzner VPS, WireGuard + Caddy, replace Tailscale | *(not yet written)* | 🔲 Planned |
+| **Phase 1** | Hardware Selection — how to choose the router box, server and storage (general criteria), plus the actual build and why it was chosen | [phase-1-hardware-selection/](docs/phase-1-hardware-selection/README.md) | 🚧 Draft (some facts TBD) |
+| **Phase 2** | OPNsense Installation — router/firewall setup, the first install step once the hardware is on hand; Tailscale remote access (required: subnet router + the app on your own devices) + optional family invites + ad-blocking extended to Tailscale clients; domain DNS → Cloudflare; optional Let's Encrypt certificate for the web UI | [phase-2-opnsense-installation/](docs/phase-2-opnsense-installation/README.md) | ✅ Written |
+| **Phase 3** | Preparation — BIOS VT-x, download ISO, flash USB, hardware checks | [phase-3-preparation/](docs/phase-3-preparation/README.md) | ✅ Written |
+| **Phase 4** | Proxmox Installation — install, network bridge, updates, storage, optional Let's Encrypt certificate for the web UI | [phase-4-proxmox-installation/](docs/phase-4-proxmox-installation/README.md) | ✅ Written |
+| **Phase 5** | Network Services — LXC containers (Debian 13), OPNsense split-DNS, Traefik (Docker) | [phase-5-network-services/](docs/phase-5-network-services/README.md) | ✅ Written |
+| **Phase 6** | Core Services — Docker, Portainer, Vaultwarden, Immich, Stirling-PDF, Uptime Kuma, Syncthing, Memos, Obsidian (web UI) | [phase-6-core-services/](docs/phase-6-core-services/README.md) | ✅ Written |
+| **Phase 7** | Storage & Device Backup — sanoid snapshots, per-person Samba shares, Time Machine (Mac), File History (Windows), Syncthing with server-side versioning (Linux laptop, Android), file access over Tailscale, optional FileBrowser Quantum, host-side restic → B2 | [phase-7-storage-device-backup/](docs/phase-7-storage-device-backup/README.md) | 🚧 Draft (not yet run end-to-end) |
+| **Phase 8** | Remote Access — testing your services and family access from outside the home, and the access rules (ACLs) (subnet router, the app on your devices, family invites, and DNS/ad-blocking over Tailscale all set up in Phase 2) | [phase-8-remote-access/](docs/phase-8-remote-access/README.md) | ✅ Written |
+| **Phase 9** | Dev & CI/CD — Jenkins, SonarQube, GitHub webhooks, Terraform, Ansible (CT102); staging LXC for your own apps with a public Cloudflare Tunnel (CT103) | *(not yet written)* | 🔲 Planned |
+| **Phase 10** | Monitoring — Prometheus, Grafana, node_exporter, cAdvisor, Telegram alerts | *(not yet written)* | 🔲 Planned |
+| **Phase 11** | Hardening — 2FA everywhere, SSH key-only, DNSSEC, B2 restore drill | *(not yet written)* | 🔲 Planned |
+| **Phase 12** | Cloud Staging — Terraform AWS/GCP, Ansible deploy.yml, Jenkins pipeline gate; the cloud is where your own apps go to production after staging on CT103 | *(not yet written)* | 🔲 Planned |
+| **Phase 13** | VPS Migration — Hetzner VPS, WireGuard + Caddy, replace Tailscale | *(not yet written)* | 🔲 Planned |
 
 For full architecture notes, trade-off analysis, and the software decision guide, see [docs/homelab-setup-guide.md](docs/homelab-setup-guide.md).
 
@@ -177,7 +180,7 @@ The words this guide uses most, explained without IT background. "Like…" is a 
 
 | Term | What it means | Like… | First met in |
 |---|---|---|---|
-| **ACL** (access control list) | Rules that say which device or person may reach which service | A house rulebook: who may enter which room | Phase 7 |
+| **ACL** (access control list) | Rules that say which device or person may reach which service | A house rulebook: who may enter which room | Phase 8 |
 | **Backblaze B2** | A company that stores files for you in its data centres, for a small monthly fee | A safe-deposit box at a bank in another city | Phase 6 |
 | **Backup (offsite)** | A copy of your data kept in a different place, so one fire or theft cannot destroy both | Keeping copies of important papers at a relative's house | Phase 6 |
 | **BIOS** | The settings a computer reads when it starts, before anything else runs | The fuse box of a house | Phase 3 |
@@ -280,7 +283,7 @@ ssh-copy-id root@192.168.6.101
 
 > `ssh-copy-id` appends your public key to `~/.ssh/authorized_keys` on the remote host — it does not overwrite existing keys. All previously authorized devices remain working.
 >
-> If password authentication has already been disabled on the server (hardened setup), you will need to append the key manually from a device that already has access — see [Step 5.2.5 in Phase 5](docs/phase-5-network-services.md#525-add-keys-for-additional-devices).
+> If password authentication has already been disabled on the server (hardened setup), you will need to append the key manually from a device that already has access — see [Step 5.2.5 in Phase 5](docs/phase-5-network-services/02-add-ssh-key-proxmox.md#525-add-keys-for-additional-devices).
 
 #### Option B — Reuse your existing key from another device
 
@@ -310,6 +313,7 @@ ping 192.168.6.101
 | Uptime Kuma | https://status.yourdomain.com |
 | Syncthing | http://192.168.6.101:8384 (LAN only) |
 | Memos | https://memos.yourdomain.com |
+| Obsidian (web UI) | https://obsidian.yourdomain.com (login required) |
 
 > Replace `yourdomain.com` with your actual domain. All URLs require either being on your home LAN or Tailscale connected.
 
@@ -353,7 +357,7 @@ ssh root@192.168.6.101
 docker ps
 ```
 
-All containers (`portainer`, `vaultwarden`, `immich_server`, `immich_machine_learning`, `immich_postgres`, `immich_redis`, `stirling-pdf`, `uptime-kuma`, `syncthing`, `memos`) should show `Up`. If Docker itself failed to start:
+All containers (`portainer`, `vaultwarden`, `immich_server`, `immich_machine_learning`, `immich_postgres`, `immich_redis`, `stirling-pdf`, `uptime-kuma`, `syncthing`, `memos`, `obsidian`) should show `Up`. `obsidian` may be stopped on purpose to save RAM (Phase 6 Step 6.10). If Docker itself failed to start:
 
 ```bash
 systemctl start docker
@@ -362,13 +366,13 @@ docker ps
 
 ### 3. Verify Tailscale is active on OPNsense
 
-Tailscale runs on OPNsense (the `os-tailscale` plugin), not on the Proxmox host — see [Phase 2 Step 2.7](docs/phase-2-opnsense-installation.md#step-27-remote-access-via-tailscale-opnsense-subnet-router--optional-do-this-now-to-manage-the-rest-of-this-guide-from-anywhere).
+Tailscale runs on OPNsense (the `os-tailscale` plugin), not on the Proxmox host — see [Phase 2 Step 2.7](docs/phase-2-opnsense-installation/07-remote-access-tailscale.md#step-27-remote-access-via-tailscale-opnsense-subnet-router).
 
 OPNsense web GUI → **VPN → Tailscale → Status → General** → `BackendState` should read `Running`.
 
 If it shows `NeedsLogin` or `Stopped`:
 1. **VPN → Tailscale → Settings** → confirm **Enabled** is still checked → **Apply**
-2. If `BackendState` still isn't `Running`, re-authenticate — see [Phase 2 Step 2.7.2](docs/phase-2-opnsense-installation.md#272-authenticate)
+2. If `BackendState` still isn't `Running`, re-authenticate — see [Phase 2 Step 2.7.2](docs/phase-2-opnsense-installation/07-remote-access-tailscale.md#272-authenticate)
 
 Then re-check that the subnet route is still advertised: **VPN → Tailscale → Settings → Advertised Routes** should list `192.168.5.0/24` and `192.168.6.0/24`. If one is missing, re-add it and re-approve it in **https://login.tailscale.com/admin/machines** (find the OPNsense node → route settings).
 
@@ -418,6 +422,7 @@ Open **http://status.yourdomain.com** (Uptime Kuma) — all monitored services s
 | Uptime Kuma | 192.168.6.101:3001 | status.yourdomain.com |
 | Syncthing | 192.168.6.101:8384 | — (LAN only) |
 | Memos | 192.168.6.101:5230 | memos.yourdomain.com |
+| Obsidian (web UI) | 192.168.6.101:3000 (HTTP, for Traefik only) | obsidian.yourdomain.com |
 
 ---
 
@@ -430,7 +435,8 @@ All secrets are stored in `.env` files on the server, never in committed files. 
 | `/opt/traefik/.env` | `/opt/traefik/.env.example` | Phase 5 | `CLOUDFLARE_API_TOKEN` |
 | `/opt/vaultwarden/.env` | `/opt/vaultwarden/.env.example` | Phase 6 | `ADMIN_TOKEN` (argon2id hash) |
 | `/opt/immich/.env` | `/opt/immich/.env.example` | Phase 6 | `IMMICH_VERSION`, `DB_PASSWORD`, `UPLOAD_LOCATION`, `DB_DATA_LOCATION` (plus `TZ`, `DB_USERNAME`, `DB_DATABASE_NAME`) |
-| `/etc/restic-b2.env` | `/opt/vaultwarden/restic-b2.env.example` | Phase 6 | `B2_ACCOUNT_ID`, `B2_ACCOUNT_KEY`, `RESTIC_PASSWORD` — keep an off-box copy (paper + a password manager that is not self-hosted), see Phase 6 Step 6.4.5 |
+| `/opt/obsidian/.env` | `/opt/obsidian/.env.example` | Phase 6 | `CUSTOM_USER`, `PASSWORD` (login for the Obsidian web UI) |
+| `/etc/restic-b2.env` | `/opt/vaultwarden/restic-b2.env.example` | Phase 6 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (both hold the Backblaze key), `AWS_DEFAULT_REGION`, `RESTIC_REPO_BASE`, `RESTIC_PASSWORD` — keep an off-box copy (paper + a password manager that is not self-hosted), see Phase 6 Step 6.4.5 |
 
 **Rules that apply to all `.env` files:**
 - `chmod 600` — readable only by root
@@ -461,7 +467,7 @@ For the full roadmap checklist, see [docs/homelab-setup-guide.md § Full Roadmap
 
 ### HDD Migration Plan
 
-The two used SAS drives and the HBA are installed (see [Phase 1 Step 1.5](docs/phase-1-hardware-selection.md#step-15-your-actual-build)). The pool is **one ZFS 2-way mirror created on the Proxmox host** — no TrueNAS VM, no HBA passthrough, no encryption (a drive-retirement wipe procedure replaces it). Full runbook: [docs/homelab-setup-guide.md § HDD Migration Plan](docs/homelab-setup-guide.md#14-hdd-migration-plan).
+The two used SAS drives and the HBA are installed (see [Phase 1 Step 1.5](docs/phase-1-hardware-selection/05-actual-build.md#step-15-your-actual-build)). The pool is **one ZFS 2-way mirror created on the Proxmox host** — no TrueNAS VM, no HBA passthrough, no encryption (a drive-retirement wipe procedure replaces it). Full runbook: [docs/homelab-setup-guide.md § HDD Migration Plan](docs/homelab-setup-guide.md#14-hdd-migration-plan).
 
 **What is blocked until the pool exists:**
 - Full Immich photo library import (new photos only for now)
@@ -489,18 +495,18 @@ Full plan: [docs/plans/2026-04-26-13-22-plan-centralized-docker-management.md](d
 
 **Current state:** Portainer CE in CT101 manages CT101's own containers only.
 
-**To implement (deferred until Phase 8 creates CT102):**
+**To implement (deferred until Phase 9 creates CT102):**
 1. Deploy `portainer/agent` container in CT100 on port `9001`
 2. When CT102 (Dev & CI/CD), CT103 (Staging), CT104 (AI Stack) and CT105 (Monitoring) exist: deploy an agent in each
 3. In Portainer UI → **Environments → Add environment → Agent** — register each container's IP + port `9001`
 
-**Why deferred:** CT102 doesn't exist yet. Setting up multi-container management before the full topology is stable adds unnecessary churn. Best done once after Phase 8.
+**Why deferred:** CT102 doesn't exist yet. Setting up multi-container management before the full topology is stable adds unnecessary churn. Best done once after Phase 9.
 
 ---
 
 ### Staging LXC (CT103)
 
-**Goal:** a place to run staging builds of your own apps on the homelab, before they are deployed to the cloud for production (Phase 11). The apps are not chosen yet.
+**Goal:** a place to run staging builds of your own apps on the homelab, before they are deployed to the cloud for production (Phase 12). The apps are not chosen yet.
 
 **Flow:** code → GitHub → Jenkins / GitHub Actions in CT102 → deploy to CT103 (staging, public test URL) → deploy to the cloud (production).
 
@@ -527,9 +533,7 @@ Plan: [§17 of the FUTO audit](docs/plans/2026-10-11-12-42-plan-futo-audit-and-f
 
 ### Client-Device Backup (Samba + restic on the host)
 
-Plan: [docs/plans/2026-11-02-19-08-plan-client-device-backup.md](docs/plans/2026-11-02-19-08-plan-client-device-backup.md) (draft, awaiting review)
-
-Per-person Samba shares on the ZFS pool for Time Machine (macOS) and File History (Windows); phones use the Immich app plus Syncthing. A restic job on the host copies these to Backblaze B2. Blocked until the ZFS pool exists.
+**Now written as [Phase 7 — Storage & Device Backup](docs/phase-7-storage-device-backup/README.md)** (draft, not yet run end-to-end). Decisions and the options that were rejected: [docs/plans/2026-11-02-19-08-plan-client-device-backup.md](docs/plans/2026-11-02-19-08-plan-client-device-backup.md) §9. Still blocked on the ZFS pool existing.
 
 ---
 
@@ -538,6 +542,7 @@ Per-person Samba shares on the ZFS pool for Time Machine (macOS) and File Histor
 This guide uses the **FUTO Self-Managed Guide** as its primary reference for principles and practices:
 
 - [Introduction to a Self Managed Life: a 13 hour & 28 minute presentation by FUTO software](https://wiki.futo.org/index.php/Introduction_to_a_Self_Managed_Life:_a_13_hour_%26_28_minute_presentation_by_FUTO_software) — content licensed under Creative Commons Attribution (per the wiki's page footer).
+- Local copy (revision 1555, saved 2026-12-22): [index of headings](docs/references/futo-guide/INDEX.md) · [full guide with images](docs/references/futo-guide/futo-guide.md)
 
 **How it is used:** FUTO is the baseline for *what* a self-managed setup should do (own your router, single-port VPN access, DNS-level ad blocking, encrypted redundant storage with separate backups, drive-failure alerting, and so on). This guide adapts those practices to a different stack — OPNsense instead of pfSense, Proxmox + LXC instead of Ubuntu Server + libvirt VMs, Tailscale instead of OpenVPN — because of the hardware and the IndiHome CGNAT constraint.
 
@@ -560,7 +565,11 @@ Each row: the topic, what FUTO does, what this guide does instead, and why. The 
 | IoT firewall | Default deny with an allow-list (*audit* A21/A22) | Allow DNS/NTP and the Home Assistant ports, block every private range, allow the internet (D-05) | Simpler to run. **Accepted cost:** a compromised IoT device can still send data out to the internet. |
 | Server network firewall | Trusted/untrusted networks, default deny with an allow-list (*audit* D-29) | Rule "allow OPT1 net → any" on the server network (Q-G), so the servers can reach the mesh LAN | Fewer rules to maintain. **Accepted cost:** a compromised server can reach LAN clients; restricting OPT1 → LAN is the next step. |
 | Immich photo model | Syncthing (send-only) into a read-only Immich external library — not the Immich app (*audit* C8) | The Immich mobile app uploads photos; Syncthing carries other files (D-09) | One moving part instead of Syncthing on every phone plus a library mount; albums and edits on external-library photos live only in Immich anyway; the database and files must be backed up together either way. |
+| Automatic snapshots | Names snapshots as a reason to use ZFS but sets none up ("Snapshots That Actually Work (although I'm not getting into that here)") | sanoid takes and prunes snapshots on the pool by policy (Phase 7 Step 7.2; owner decision 2026-12-21) | An addition, not a conflict: mirrored drives do not protect against deletion, and synced deletions reach the server. Snapshots give an undo the devices cannot change. |
+| Laptop and desktop backup | None (the Samba share is a file archive; phones use Syncthing) | Time Machine and File History to per-person Samba shares; the Linux laptop through Syncthing (Send Only) with server-side versioning (Phase 7; owner decision 2026-12-21) | An addition: FUTO's backup practice covers servers and phones only. Same host-side Samba and Syncthing tools as FUTO. |
+| Web file access (optional) | None: files are opened in a file manager app over the VPN ("Accessing Your Samba Share from Any Device") | Same as FUTO by default; FileBrowser Quantum as an optional add-on, Tailscale-only, 2FA on (Phase 7 Step 7.8) | Only applies if installed: previews and a phone-friendly page. The original FileBrowser was archived on 2026-09-01. |
 | Public exposure | Opens no ports for anything (*audit* A27) | Staging apps in CT103 get public URLs through a Cloudflare Tunnel; every other service stays Tailscale-only | Testers outside the tailnet need to reach staging builds. No inbound port is opened (the tunnel only connects outward), `cloudflared` runs only in CT103, and that container holds no family data. **Accepted cost:** a new public path through a third party (Cloudflare). |
+| Notes | Nextcloud Notes in Docker, synced by Nextcloud's Android app ("Nextcloud Notes to replace Google Keep"; FUTO page read 2026-12-21, section headings only) | Memos for quick notes; Obsidian vault synced by Syncthing, with a browser copy on CT101 (Phase 6 Step 6.10; owner decision 2026-12-21) | Plain Markdown files with no server database, on the Syncthing already running; this guide estimates Nextcloud at ~1.2–1.5 GB RAM for notes alone (design doc §8, not measured). Same practice as FUTO: notes stay on your own hardware. **Accepted cost:** Obsidian is not open source, and the browser copy gives root inside its container to anyone who gets past its login, so it stays off the internet. |
 
 
 ---
@@ -592,3 +601,9 @@ Each row: the topic, what FUTO does, what this guide does instead, and why. The 
 | 2026-12-20 | Container table: CT101's disk is 50 GB with hard drives or 130 GB without, linking to the new Phase 6 Step 6.5.0 storage-path choice. |
 | 2026-12-20 | Planned a 32 GB RAM upgrade (replaces "stay at 16 GB"): CT101 goes to 8 GB after it (4 GB until then); added the planned Media LXC (CT106, Jellyfin with iGPU transcoding, videos on `tank/media`) to the diagram, container table and Planned Additions. |
 | 2026-12-20 | Added a "New to IT?" note under the introduction and a Plain-Language Glossary after the phase table; Phases 1–7 now open with "The Story in Plain Words" and every step with an "In plain words" line. |
+| 2026-12-21 | New **Phase 7 — Storage & Device Backup** (draft) inserted; Remote Access becomes **Phase 8** and the planned phases 8–12 become **9–13** (phase table, architecture diagram, container table, planned technologies and Planned Additions renumbered; past changelog rows keep their old numbers). Phase 2's Tailscale step is now required, so the Phase 2 row no longer calls it optional. sanoid and Samba moved from "Planned" into the Backup & Storage table; the Client-Device Backup section now links to Phase 7. Deviations from FUTO: rows for automatic snapshots, laptop/desktop backup and the optional web file access. |
+| 2026-12-21 | Obsidian in the browser (new Phase 6 Step 6.10; Phase 6 steps after it renumbered to 6.11–6.14): added to the architecture diagram, tech stack, Phase 6 row, dashboard URLs, restart container list, service address table and `.env` files; the `vzdump` row now points to Phase 6 Step 6.13. Deviations from FUTO: new "Notes" row (FUTO uses Nextcloud Notes). |
+| 2026-12-21 | Request-flow diagram: Traefik reads a per-service route file (`/opt/traefik/config/vault.yml`) instead of one `services.yml`. |
+| 2026-12-21 | Phase docs are now folders: each `docs/phase-N-<slug>/` has a README (overview, checklist, troubleshooting, changelog) and one file per step; the phase table and all links point there. |
+| 2026-12-22 | Sources: linked the new local copy of the FUTO guide (`docs/references/futo-guide/`). |
+| 2026-12-24 | `/etc/restic-b2.env` row: new variable names, because restic now uses B2's S3-compatible API. |
