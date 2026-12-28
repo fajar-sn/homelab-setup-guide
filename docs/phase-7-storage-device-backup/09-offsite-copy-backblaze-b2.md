@@ -1,7 +1,7 @@
 # Step 7.9: Offsite Copy to Backblaze B2
 
 **Phase:** [Phase 7 — Storage & Device Backup](README.md) · **Previous:** [Step 7.8: Optional: Web Browser Access with FileBrowser Quantum](08-optional-web-browser-access-filebrowser.md) · **Next:** [Step 7.10: Restore Tests](10-restore-tests.md)  
-**Created:** 2026-12-21 · **Last updated:** 2026-12-24 (see [Changelog](#changelog))
+**Created:** 2026-12-21 · **Last updated:** 2026-12-28 (see [Changelog](#changelog))
 
 > 💬 **In plain words:** Every night, a sealed and locked copy of the lockers goes to a storage unit in another city.
 
@@ -29,28 +29,50 @@ cat > /usr/local/sbin/clients-to-b2.sh << 'SCRIPT'
 #!/bin/bash
 set -euo pipefail
 source /etc/restic-b2.env
+
+# Only one run at a time: a second run would delete the snapshot the first is reading
+exec 9>/run/lock/clients-to-b2.lock
+flock -n 9 || { echo "clients-to-b2 is already running, skipping"; exit 1; }
+
 REPO="$RESTIC_REPO_BASE/clients"
-SNAP="restic-$(date +%F)"
+SNAP="restic-offsite"     # fixed name on purpose, see the notes below
 DATASETS=$(zfs list -H -o name -r tank/clients | grep -v '^tank/clients$'; echo tank/syncthing)
 
-# 1. Freeze every dataset at the same moment
-for ds in $DATASETS; do zfs snapshot "$ds@$SNAP"; done
+SNAPS=(); PATHS=()
+for ds in $DATASETS; do
+  SNAPS+=("$ds@$SNAP")
+  PATHS+=("/$ds/.zfs/snapshot/$SNAP")
+done
+
+# Removes only this script's own snapshots
+cleanup() {
+  for s in "${SNAPS[@]}"; do
+    if zfs list -t snapshot "$s" >/dev/null 2>&1; then zfs destroy "$s"; fi
+  done
+}
+cleanup              # left over from a run that was cut off (power loss, reboot)
+trap cleanup EXIT    # also clean up when the backup fails
+
+# 1. Freeze every dataset at the same moment (one command = one atomic snapshot)
+zfs snapshot "${SNAPS[@]}"
 
 # 2. Back up the frozen copies
-PATHS=""
-for ds in $DATASETS; do PATHS="$PATHS /$ds/.zfs/snapshot/$SNAP"; done
-restic -r "$REPO" backup $PATHS --tag clients
+restic -r "$REPO" backup "${PATHS[@]}" --tag clients --group-by host,tags
 
-# 3. Remove the temporary snapshots, then apply the retention policy
-for ds in $DATASETS; do zfs destroy "$ds@$SNAP"; done
-restic -r "$REPO" forget --keep-daily 30 --keep-monthly 12 --prune
+# 3. Apply the retention policy
+restic -r "$REPO" forget --tag clients --group-by host,tags \
+  --keep-daily 30 --keep-monthly 12 --prune
 SCRIPT
 chmod 700 /usr/local/sbin/clients-to-b2.sh
+/usr/local/sbin/clients-to-b2.sh    # first run by hand; wait until it finishes
 crontab -e    # then add:  30 3 * * * /usr/local/sbin/clients-to-b2.sh >> /var/log/clients-backup.log 2>&1
 ```
 
 - The retention (30 daily, 12 monthly) matches Phase 6 Step 6.13.1.
-- The paths stored in restic include the snapshot name (`/tank/clients/alice-tm/.zfs/snapshot/restic-2026-12-21/…`), which changes every day. restic still deduplicates the content; whether it finds the previous backup as its "parent" for a fast scan with changing paths is **not confirmed** — if backups are slow, look at restic's `--group-by` / `--parent` options.
+- **Why the snapshot name is fixed:** the name is part of the path restic sees (`/tank/clients/alice-tm/.zfs/snapshot/restic-offsite/…`). With a date in it, the path changes every night, and restic treats a file whose folder was renamed as a different file: "its entire contents will be scanned again" ([restic — Backing up](https://restic.readthedocs.io/en/stable/040_backup.html)).
+- **Why `--group-by host,tags`:** by default `forget` groups backups by host **and paths**, and applies the retention to each group separately ([restic — Removing snapshots](https://restic.readthedocs.io/en/stable/060_forget.html)). Adding a family member's dataset changes the list of paths, so the older backups would become a separate group that is never fully cleaned up. Grouping by tag keeps them together. `backup` gets the same option, as restic's docs advise.
+- **First upload:** it can take longer than a day. The lock makes the nightly run skip while another one is still going, but running the first one by hand lets you see errors straight away.
+- **Check after a few nights:** `restic -r "$RESTIC_REPO_BASE/clients" forget --tag clients --group-by host,tags --keep-daily 30 --keep-monthly 12 --dry-run` shows what would be kept and removed, without changing anything. All `clients` backups must be in **one** group.
 - **Cost:** a Time Machine backup is the size of the Mac's data, and it all goes to B2. Check the space first (`zfs list -o name,used tank/clients`) and Backblaze's current price per TB before turning this on for every person. Leaving the Time Machine dataset out of B2 is a valid choice — the Mac itself is the first copy — but then a fire at home leaves you with only the Mac.
 
 ---
@@ -61,3 +83,4 @@ crontab -e    # then add:  30 3 * * * /usr/local/sbin/clients-to-b2.sh >> /var/l
 |---|---|
 | 2026-12-21 | Split out of `docs/phase-7-storage-device-backup.md` into its own file; earlier history is in the [phase changelog](README.md#changelog). |
 | 2026-12-24 | restic commands use B2's S3-compatible API through `$RESTIC_REPO_BASE`, as in Phase 6 Step 6.4.5. |
+| 2026-12-28 | Step 7.9.2 script fixed: a dated snapshot name changed the paths every night, so old backups were never removed and every file was re-read. The snapshot name is now fixed, `backup` and `forget` group by host and tag, and the temporary snapshots are removed even when a backup fails; a lock stops two runs from overlapping. |
