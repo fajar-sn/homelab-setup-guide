@@ -1,7 +1,7 @@
 # Step 6.3: Set Up Vaultwarden (Password Manager)
 
 **Phase:** [Phase 6 — Core Services](README.md) · **Previous:** [Step 6.2: Install Portainer (Docker Management UI)](02-install-portainer.md) · **Next:** [Step 6.4: Set Up Backblaze B2 Backup for Vaultwarden](04-backblaze-b2-backup-vaultwarden.md)  
-**Created:** 2026-05-01 · **Last updated:** 2026-12-21 (see [Changelog](#changelog))
+**Created:** 2026-05-01 · **Last updated:** 2026-12-28 (see [Changelog](#changelog))
 
 > 💬 **In plain words:** Set up Vaultwarden, your own password safe, which works with the Bitwarden apps on your phone and laptop.
 
@@ -221,7 +221,15 @@ Enter the **admin password** you chose in Step 6.3.1 (not the argon2 hash — th
 
 > 💬 **In plain words:** Now that the safe exists, put every key you made in the earlier phases into it, so they stop living on sticky notes and text files.
 
-For each row, click **New** → **Login** (or **Secure note** for tokens) → fill in the name, username, password and the **URI** (the address you log in at) → **Save**. Put them in a folder such as `Homelab` so they are easy to find.
+1. Log in and open **Vaults** in the left menu. Use the normal vault page, not `/admin`: the admin panel has no place to add passwords.
+2. Create the folder once: click the blue **+ Add** button at the **top right** of the page (scroll up if you don't see it) → **Folder** → name it `Homelab` → **Save**.
+3. For each row in the table below, click **+ Add** → **Login** (or **Secure note** for tokens).
+4. Fill in the **Item name**, pick `Homelab` in the **Folder** dropdown, then:
+   - **Login:** fill in the **Username**, **Password** and **Website (URI)** (the address you log in at).
+   - **Secure note:** paste the token into the notes field.
+5. Click **Save**.
+
+> **Note:** The **Login** and **Secure note** entries under **Filters** only filter the list; they don't create anything. In the browser extension, open the **Vault** tab and click the **Add** icon instead. Labels are from Bitwarden's [web vault](https://bitwarden.com/help/getting-started-webvault/) and [browser extension](https://bitwarden.com/help/getting-started-browserext/) guides; older versions call the button **New**.
 
 | Secret | Created in | Item type | URI / note |
 |---|---|---|---|
@@ -268,3 +276,4 @@ When everything is saved, delete any plain-text notes you kept them in (only aft
 | Date | Change |
 |---|---|
 | 2026-12-21 | Split out of `docs/phase-6-core-services.md` into its own file; earlier history is in the [phase changelog](README.md#changelog). |
+| 2026-12-28 | Step 6.3.4b: replaced the outdated **New** button wording with **+ Add** (top right of the Vaults page) and split the instructions into numbered steps, including how to create the `Homelab` folder. |
