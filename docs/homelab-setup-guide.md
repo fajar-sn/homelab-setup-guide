@@ -3,7 +3,7 @@
 **Stack: DevOps-grade homelab with CI/CD, monitoring, and cloud staging**
 **Current phase: drives and HBA installed; the ZFS pool on the Proxmox host is not created yet (see §14)**
 
-**Created:** 2026-04-26 · **Last updated:** 2026-12-21 (see [Changelog](#changelog))
+**Created:** 2026-04-26 · **Last updated:** 2026-12-22 (see [Changelog](#changelog))
 
 ---
 
@@ -339,7 +339,7 @@ The Exploit — 3 steps:
  ┌────────────────────┐  ┌─────────────────┐  ┌─────────────────────┐
  │   Hetzner VPS      │  │    Tailscale    │  │    AWS / GCP        │
  │   (Singapore)      │  │    Network      │  │    Cloud Staging    │
- │   ~€3.50/month     │  │    P2P mesh     │  │  Provisioned by     │
+ │   from €7.99/month │  │    P2P mesh     │  │  Provisioned by     │
  │  ┌──────────────┐  │  └────────┬────────┘  │  Terraform +        │
  │  │ Caddy (SSL)  │  │           │            │  Ansible            │
  │  └──────┬───────┘  │           │            └─────────────────────┘
@@ -680,7 +680,7 @@ WHY B2 Object Lock (ransomware + accidental delete protection) — PLANNED, UNTE
 │               → Allows fast LXC restore without internet        │
 └──────────────────────────────────────────────────────────────────┘
 
-Backblaze B2 paid: ~$1.20/month at 200GB (cheaper than Google Drive 200GB)
+Backblaze B2 paid: ~$1.32/month (~Rp 24,300) at 200GB — see "Why Backblaze B2" below
 B2 Object Lock:    enable per-bucket in B2 console — Governance or Compliance mode
 
 restic quickstart:
@@ -695,6 +695,27 @@ Cron (crontab -e):
   0 3 * * 0  restic -r b2:your-bucket backup /opt/immich/library    ← weekly Sunday
   0 4 * * 0  restic -r b2:your-bucket forget --keep-daily 30 --keep-monthly 12 --prune
 ```
+
+### Why Backblaze B2 (Offsite Provider Comparison)
+
+An offsite backup is written every day and read almost never, so the price per stored GB matters most. Free downloads, the main selling point of Cloudflare R2, save almost nothing here.
+
+Cost per month, before VAT. Prices checked 2026-12-21/22; converted at $1 = Rp 18,406 and €1 = Rp 19,700 ([open.er-api.com](https://open.er-api.com/v6/latest/USD), 2026-12-22).
+
+| Provider | 200 GB | 1 TB | Limits |
+|---|---|---|---|
+| **[Backblaze B2](https://www.backblaze.com/cloud-storage/pricing)** (chosen) | $1.32 (~Rp 24,300) | $6.88 (~Rp 126,600) | $6.95/TB, first 10 GB free. Downloads are free up to 3× the stored amount, then $0.01/GB |
+| [Cloudflare R2](https://developers.cloudflare.com/r2/pricing) Standard | $2.85 (~Rp 52,500) | $14.85 (~Rp 273,300) | $0.015/GB, first 10 GB free. Downloads are always free |
+| Cloudflare R2 Infrequent Access | $2.00 (~Rp 36,800) | $10.00 (~Rp 184,100) | Plus $0.01/GB to read, which `restic check --read-data` and `prune` do; 30-day minimum storage |
+| [Hetzner Storage Box BX11](https://www.hetzner.com/storage/storage-box/bx11/) | €3.20 (~Rp 63,000) | €3.20 (~Rp 63,000) | Flat price for 1 TB; may have a setup fee. Germany or Finland only |
+| [IDrive e2](https://www.idrive.com/e2/pricing) | $4–6 (~Rp 73,600–110,400) | $4–6 (~Rp 73,600–110,400) | Bills at least 1 TB; IDrive's own pages disagree on the price of that minimum |
+| [Wasabi](https://wasabi.com/pricing) | $7.99 (~Rp 147,100) | $7.99 (~Rp 147,100) | Bills [at least 1 TB](https://docs.wasabi.com/docs/how-does-wasabis-monthly-minimum-storage-charge-work), and deleted data for [at least 90 days](https://docs.wasabi.com/docs/how-does-wasabis-minimum-storage-duration-policy-work) |
+
+- **B2 instead of R2:** B2 costs about half as much per GB, and its free download allowance already covers a full restore.
+- **Delete protection does not decide it:** B2 has S3 Object Lock and R2 has its own [bucket locks](https://developers.cloudflare.com/r2/buckets/bucket-locks/). restic has to delete its own lock files and pruned data, so either one can get in its way. This is untested here (decision D-24).
+- **Compare again at about 500 GB** (~Rp 63,000/month). Above that, the Hetzner Storage Box is cheaper than B2. Phase 7's device backups may push the total past it.
+- **Hetzner's weak points:** the data sits [on a single host server](https://docs.hetzner.com/storage/storage-box/general/), and BX11 keeps at most 10 snapshots, with the oldest automatic one deleted first. Hetzner's docs do not say whether a stolen backup login can delete snapshots. It fits better as a second copy than as a replacement for B2.
+- **FUTO** names no offsite provider, so there is no conflict.
 
 ---
 
@@ -1635,7 +1656,7 @@ See docs/phase-7-storage-device-backup/.
 
 ### Phase 13 — VPS Migration (Month 3–6)
 ```
-[ ] Rent Hetzner VPS CAX11 Singapore (~€3.29/month)
+[ ] Rent a Hetzner VPS: pick the plan and location first (options in §15 Priority 5)
 [ ] Terraform: provision VPS
 [ ] Ansible: install WireGuard + Caddy on VPS
 [ ] Replace Tailscale with WireGuard on OPNsense
@@ -2040,7 +2061,13 @@ A mirror uses the second drive entirely for redundancy, not extra space.
 | Item | Cost | Where |
 |---|---|---|
 | Domain already bought | — | RumahWeb → nameservers → Cloudflare |
-| Hetzner VPS CAX11 | ~€3.29/month (~Rp 57,000) | hetzner.com → Singapore |
+| Hetzner VPS CPX02, Singapore (1 vCPU, 1 GB RAM, 0.5 TB traffic) | €7.99/month (~Rp 157,400) | [hetzner.com](https://www.hetzner.com/cloud/regular-performance/) → Singapore |
+| Hetzner VPS CPX12, Singapore (1 vCPU, 2 GB RAM, 0.5 TB traffic) | €15.99/month (~Rp 315,000) | same page |
+| Hetzner VPS CAX11, Europe only (2 vCPU, 4 GB RAM) | from €6.49/month (~Rp 127,900) | [hetzner.com](https://www.hetzner.com/cloud/cost-optimized/) → Germany or Finland; listed as "not available" on 2026-12-22 |
+
+> **Earlier versions of this guide listed CAX11 in Singapore for ~€3.29/month. That plan cannot be ordered:** Hetzner sells its Ampere (CAX) servers [only in its European locations](https://docs.hetzner.com/cloud/general/locations/). Which plan to rent is still open, to be decided in Phase 13. A server in Europe would add a long round trip for traffic from Indonesia.
+>
+> Prices are before VAT, checked 2026-12-22, converted at €1 = Rp 19,700.
 
 ---
 
@@ -2067,7 +2094,7 @@ A mirror uses the second drive entirely for redundancy, not extra space.
 │  DONE: 2 SAS drives (already bought)   │  —                       │
 │  DONE: HBA + cable (already bought)    │  —                       │
 │  LATER: IoT VLAN hardware (switch+AP)  │  750,000–1,050,000       │
-│  ONGOING: Hetzner VPS (Phase 13)       │  ~57,000/month           │
+│  ONGOING: Hetzner VPS (Phase 13)       │  from ~157,400/month     │
 ├────────────────────────────────────────┼──────────────────────────┤
 │  Start today (NVMe only)               │  Rp 380,000–650,000 ✅   │
 │  Remaining optional: RAM kit + IoT     │  see the lines above     │
@@ -2111,7 +2138,7 @@ Cloud Staging:  AWS t3.micro / GCP e2-micro
                 Terraform provisions → Ansible configures → Jenkins deploys
 
 Domain:         RumahWeb (bought) → Cloudflare (DNS manager)
-VPS:            Hetzner Singapore (~€3.29/month) — Phase 13
+VPS:            Hetzner Singapore (from €7.99/month, ~Rp 157,400) — Phase 13, plan not chosen yet
 
 ⚠️  NVMe-only rules:
     → Prometheus max 30-day retention
@@ -2158,3 +2185,4 @@ VPS:            Hetzner Singapore (~€3.29/month) — Phase 13
 | 2026-12-21 | Obsidian gets a browser copy (owner decision): the LinuxServer `obsidian` image on CT101, on the Syncthing vault, LAN/Tailscale only (Phase 6 Step 6.10). Updated the services and decision tables, the notes-stack RAM comparison and diagram, the RAM-budget notes (RAM not published or measured), the Phase 6 roadmap checklist and DNS list, and the budget summary; the Traefik-routes pointer is now Phase 6 Step 6.11. |
 | 2026-12-21 | Example pins bumped to the latest releases: Traefik v3.8.3, Vaultwarden 1.38.0, Syncthing v2.2.0-ls241. |
 | 2026-12-21 | Phase docs moved into folders (`docs/phase-N-<slug>/README.md` plus one file per step); links and path mentions updated. |
+| 2026-12-22 | Backup section: new "Why Backblaze B2" comparison (B2, Cloudflare R2, Hetzner Storage Box, IDrive e2, Wasabi) with USD/EUR and IDR prices; the B2 estimate is now ~$1.32 (~Rp 24,300) at 200 GB. Hetzner VPS corrected: CAX11 is not sold in Singapore, so the ~€3.29 (~Rp 57,000) figure is replaced by current plans from €7.99 (~Rp 157,400); the plan choice stays open for Phase 13. |
