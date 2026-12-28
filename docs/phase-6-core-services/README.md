@@ -6,7 +6,7 @@
 **Prerequisite:** [Phase 5 — Network Services](../phase-5-network-services/README.md) complete (CT101 running, Traefik ready at 192.168.6.100:443)
 **Outcome:** All personal services accessible via `*.yourdomain.com` internal HTTPS URLs through Traefik
 **Next:** [Phase 7 — Storage & Device Backup](../phase-7-storage-device-backup/README.md)
-**Created:** 2026-05-01 · **Last updated:** 2026-12-24 (see [Changelog](#changelog))
+**Created:** 2026-05-01 · **Last updated:** 2026-12-28 (see [Changelog](#changelog))
 
 ---
 
@@ -131,6 +131,7 @@ Phase 6 — Core Services
 [ ] Vaultwarden accessible via HTTPS: https://vault.yourdomain.com (requires Step 6.3.3b first)
 [ ] Earlier passwords and tokens (Phases 2–6) saved in Vaultwarden; master password, restic password and B2 key also kept off the server
 [ ] Vaultwarden admin account created
+[ ] Bitwarden app or extension on each device logs in to https://vault.yourdomain.com and fills in a saved login (Step 6.3.4c)
 [ ] Vaultwarden USB backup done (encrypted JSON exported to USB drive)
 
 --- Backblaze B2 Backup ---
@@ -283,3 +284,4 @@ Each service's own problems are in its file. Index:
 | 2026-12-21 | New Step 6.3.4b: move the passwords and API tokens from Phases 2–6 into Vaultwarden (table of each secret, where it was made, item type and URI), save later logins as they are created, keep the master password, restic password and B2 key off the server too; checklist item added. |
 | 2026-12-21 | Split into a folder: this README keeps the overview, checklist, troubleshooting and changelog; each step is now its own file (01-install-docker-core-services-container.md, 02-install-portainer.md, 03-vaultwarden.md, 04-backblaze-b2-backup-vaultwarden.md, 05-immich.md, 06-stirling-pdf.md, 07-uptime-kuma.md, 08-syncthing.md, 09-memos.md, 10-obsidian-browser.md, 11-check-all-traefik-routes.md, 12-test-dns-access-services.md, 13-backup-strategy.md, 14-updating-services.md). Was `docs/phase-6-core-services.md`. |
 | 2026-12-24 | Step 6.4.3 matches the current Backblaze form, and restic uses B2's S3-compatible API instead of the `b2:` backend (Steps 6.4 and 6.13.1, checklist). |
+| 2026-12-28 | New Step 6.3.4c: install the Bitwarden apps and browser extensions (Chrome, Firefox, Safari, iPhone, Android, Windows, macOS, Linux), point them at Vaultwarden, turn on autofill and sync; checklist item added. |
