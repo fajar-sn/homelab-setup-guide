@@ -4,7 +4,7 @@ A step-by-step personal homelab build guide for an **HP EliteDesk 800 G4 SFF** r
 
 > 💬 **New to IT?** Every written phase opens with "The Story in Plain Words", an everyday analogy for what that phase builds, and every step opens with an "In plain words" line. For single terms, see the [Plain-Language Glossary](#plain-language-glossary).
 
-**Created:** 2026-05-01 · **Last updated:** 2026-12-21 (see [Changelog](#changelog))
+**Created:** 2026-05-01 · **Last updated:** 2026-12-22 (see [Changelog](#changelog))
 
 ---
 
@@ -542,6 +542,7 @@ Plan: [§17 of the FUTO audit](docs/plans/2026-10-11-12-42-plan-futo-audit-and-f
 This guide uses the **FUTO Self-Managed Guide** as its primary reference for principles and practices:
 
 - [Introduction to a Self Managed Life: a 13 hour & 28 minute presentation by FUTO software](https://wiki.futo.org/index.php/Introduction_to_a_Self_Managed_Life:_a_13_hour_%26_28_minute_presentation_by_FUTO_software) — content licensed under Creative Commons Attribution (per the wiki's page footer).
+- Local copy (revision 1555, saved 2026-12-22): [index of headings](docs/references/futo-guide/INDEX.md) · [full guide with images](docs/references/futo-guide/futo-guide.md)
 
 **How it is used:** FUTO is the baseline for *what* a self-managed setup should do (own your router, single-port VPN access, DNS-level ad blocking, encrypted redundant storage with separate backups, drive-failure alerting, and so on). This guide adapts those practices to a different stack — OPNsense instead of pfSense, Proxmox + LXC instead of Ubuntu Server + libvirt VMs, Tailscale instead of OpenVPN — because of the hardware and the IndiHome CGNAT constraint.
 
@@ -604,3 +605,4 @@ Each row: the topic, what FUTO does, what this guide does instead, and why. The 
 | 2026-12-21 | Obsidian in the browser (new Phase 6 Step 6.10; Phase 6 steps after it renumbered to 6.11–6.14): added to the architecture diagram, tech stack, Phase 6 row, dashboard URLs, restart container list, service address table and `.env` files; the `vzdump` row now points to Phase 6 Step 6.13. Deviations from FUTO: new "Notes" row (FUTO uses Nextcloud Notes). |
 | 2026-12-21 | Request-flow diagram: Traefik reads a per-service route file (`/opt/traefik/config/vault.yml`) instead of one `services.yml`. |
 | 2026-12-21 | Phase docs are now folders: each `docs/phase-N-<slug>/` has a README (overview, checklist, troubleshooting, changelog) and one file per step; the phase table and all links point there. |
+| 2026-12-22 | Sources: linked the new local copy of the FUTO guide (`docs/references/futo-guide/`). |
