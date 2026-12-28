@@ -217,26 +217,28 @@ Enter the **admin password** you chose in Step 6.3.1 (not the argon2 hash — th
 
 ## 6.3.4b: Move Your Homelab Passwords into Vaultwarden
 
-> 🖥️ **Run on:** **your laptop's browser** (`https://vault.yourdomain.com`) or the Bitwarden app/browser extension pointed at it.
+> 🖥️ **Run on:** **your laptop's browser** (`https://vault.yourdomain.com`) or the Bitwarden app/browser extension pointed at it ([Step 6.3.4c](#634c-use-vaultwarden-in-your-browsers-phones-and-computers)).
 
 > 💬 **In plain words:** Now that the safe exists, put every key you made in the earlier phases into it, so they stop living on sticky notes and text files.
 
 1. Log in and open **Vaults** in the left menu. Use the normal vault page, not `/admin`: the admin panel has no place to add passwords.
 2. Create the folder once: click the blue **+ Add** button at the **top right** of the page (scroll up if you don't see it) → **Folder** → name it `Homelab` → **Save**.
-3. For each row in the table below, click **+ Add** → **Login** (or **Secure note** for tokens).
+3. For each row in the table below, open the form that matches its **Item type**:
+   - **Login:** click **+ Add** (top right) → **Login**. In an empty folder you can also click the **Add item** button in the middle of the page: it shows no menu and opens the **Add login** form directly.
+   - **Secure note:** click **+ Add** (top right) → **Note**. Don't use the middle **Add item** button for these, because it opens a login form.
 4. Fill in the **Item name**, pick `Homelab` in the **Folder** dropdown, then:
    - **Login:** fill in the **Username**, **Password** and **Website (URI)** (the address you log in at).
-   - **Secure note:** paste the token into the notes field.
+   - **Secure note:** paste the token into the **Notes** field.
 5. Click **Save**.
 
-> **Note:** The **Login** and **Secure note** entries under **Filters** only filter the list; they don't create anything. In the browser extension, open the **Vault** tab and click the **Add** icon instead. Labels are from Bitwarden's [web vault](https://bitwarden.com/help/getting-started-webvault/) and [browser extension](https://bitwarden.com/help/getting-started-browserext/) guides; older versions call the button **New**.
+> **Note:** The item types under **Filters** only filter the list; they don't create anything. But if one is selected, the middle **Add item** button opens that type's form instead of a login. In the browser extension, open the **Vault** tab and click the **Add** icon instead. Labels are from Bitwarden's [web vault](https://bitwarden.com/help/getting-started-webvault/) and [browser extension](https://bitwarden.com/help/getting-started-browserext/) guides; the **Add item** behaviour is from the [web vault source, v2026.11.5](https://github.com/bitwarden/clients/blob/web-v2026.11.5/apps/web/src/app/vault/individual-vault/vault.component.html#L95-L103). Older versions call the button **New**, and other versions may show **Secure note** instead of **Note** in the menu.
 
 | Secret | Created in | Item type | URI / note |
 |---|---|---|---|
 | OPNsense `root` password | Phase 2 Step 2.2.3 | Login | `https://router.yourdomain.com` |
 | Cloudflare account login | Phase 2 | Login | `https://dash.cloudflare.com` |
 | Cloudflare API token `opnsense-acme-router` | Phase 2 Step 2.9.2 | Secure note | which zone and permissions it has |
-| Tailscale account (the login provider you signed in with) | Phase 2 Step 2.7 | Login | `https://login.tailscale.com` |
+| The account you sign in to Tailscale with (e.g. Google) | Phase 2 Step 2.7 | Login | `https://accounts.google.com` (or your provider's address) |
 | Proxmox `root` password | Phase 4 Step 4.2.5 | Login | `https://homelab.yourdomain.com` |
 | Cloudflare API token for Proxmox ACME | Phase 4 Step 4.9.1 | Secure note | — |
 | SSH key passphrase (only if you set one) | Phase 5 Step 5.1 | Secure note | the key's file name, e.g. `~/.ssh/id_ed25519` |
@@ -245,11 +247,69 @@ Enter the **admin password** you chose in Step 6.3.1 (not the argon2 hash — th
 | Portainer `admin` password | Phase 6 Step 6.2 | Login | `https://portainer.yourdomain.com` |
 | Vaultwarden admin-panel password (not the hash) | Phase 6 Step 6.3.1 | Login | `https://vault.yourdomain.com/admin` |
 
+> **Why not a Tailscale password?** There isn't one: you sign in through another account, such as Google, and Tailscale's docs say ["there are no Tailscale passwords"](https://tailscale.com/kb/1013/sso-providers). Save that account instead (skip it if it's already in your vault), and write `Also used for Tailscale` in its **Notes**. Turn on 2-Step Verification for it, because whoever can sign in to it can sign in to your Tailscale.
+
 **From here on, save each new login the moment you create it** — you will meet these later in this phase: Backblaze account and B2 application key (6.4.1, 6.4.3), restic password (6.4.5), Immich database password and your Immich account (6.5.1, 6.5.4), Uptime Kuma admin (6.7.3), Syncthing GUI password (6.8.4), Memos account (6.9.4) and the Obsidian web login (6.10.2).
 
-> ⚠️ **Some secrets must also live outside Vaultwarden.** If the server dies, Vaultwarden dies with it, and you need these to bring it back: the **Vaultwarden master password**, the **restic password** and the **B2 application key**. Step 6.4.5 explains why and where (paper, plus a password manager you don't self-host — FUTO's advice). In my opinion the **Proxmox and OPNsense root passwords** belong on that off-server list too, because you need them to repair the box when the vault is down; the guide's sources don't say this.
+> ⚠️ **Some secrets must also live outside Vaultwarden.** If the server dies, Vaultwarden dies with it, and you need these to bring it back: the **Vaultwarden master password**, the **restic password** and the **B2 application key**. Step 6.4.5 explains why and where (paper, plus a password manager you don't self-host — FUTO's advice). In my opinion the **Proxmox and OPNsense root passwords** belong on that off-server list too, because you need them to repair the box when the vault is down; the guide's sources don't say this. I would add the **password and backup codes of the account you use for Tailscale** (e.g. Google) for a similar reason: if you are away and get signed out of Tailscale, you need that account to get back in, but Vaultwarden is at home behind Tailscale.
 
 When everything is saved, delete any plain-text notes you kept them in (only after you have checked each item opens and the password works).
+
+## 6.3.4c: Use Vaultwarden in Your Browsers, Phones and Computers
+
+> 🖥️ **Run on:** **each device you use** (laptop, desktop, phone). Nothing changes on the server.
+
+> 💬 **In plain words:** Install the key-ring app on each device and tell it that your safe is at home, not at the Bitwarden company. After that it fills in passwords for you.
+
+Vaultwarden has no apps of its own. You install the official **Bitwarden** apps and point them at your server.
+
+**Step 1 — Install Bitwarden:**
+
+| Where | What to install |
+|---|---|
+| **Chrome** (also Edge, Brave and other Chromium browsers; macOS, Windows, Linux) | [Bitwarden extension from the Chrome Web Store](https://chromewebstore.google.com/detail/bitwarden-password-manage/nngceckbapebfimnlniiiahkandclblb) |
+| **Firefox** (macOS, Windows, Linux) | [Bitwarden add-on](https://addons.mozilla.org/en-US/firefox/addon/bitwarden-password-manager/) |
+| **Safari** (macOS) | The [desktop app](https://apps.apple.com/app/bitwarden/id1352778147), which contains the extension. Open the app once, then **Safari** menu → **Settings** → **Extensions** → tick **Bitwarden** → **Turn on** |
+| **iPhone / iPad** | [App Store](https://apps.apple.com/app/bitwarden/id1137397744) |
+| **Android** | [Google Play](https://play.google.com/store/apps/details?id=com.x8bit.bitwarden) |
+| **Windows / macOS desktop app** (optional) | [Bitwarden downloads page](https://bitwarden.com/download/) |
+| **Linux desktop app** (optional) | [Flathub](https://flathub.org/apps/com.bitwarden.desktop), [Snap Store](https://snapcraft.io/bitwarden) or the [Bitwarden downloads page](https://bitwarden.com/download/) |
+
+On Windows and Linux, the browser extension alone is enough to fill in website logins. The desktop app is for browsing the vault outside the browser.
+
+**Step 2 — Connect it to your server** (the same in every app and extension):
+
+1. Open Bitwarden, but **don't log in yet**.
+2. On the login screen, open the **Logging in on** dropdown (the desktop app calls it **Accessing**) and choose **Self-hosted**.
+3. In **Server URL**, enter `https://vault.yourdomain.com`, then save.
+4. Log in with your **Vaultwarden** email and master password.
+
+> ⚠️ If you skip the **Self-hosted** choice, the app looks for your account on Bitwarden's own servers and the login fails.
+
+**Step 3 — Turn on autofill:**
+
+- **Chrome:** click the **Extensions** (puzzle) icon → **Pin** next to Bitwarden. To stop Chrome offering to save passwords as well, open Bitwarden → **Settings** → **Autofill** → **Make Bitwarden your default password manager**.
+- **Safari (Mac):** in Safari's menu bar, open **Safari** → **Settings** → **AutoFill** and untick **User names and passwords**. Otherwise Apple's own password list pops up on top of Bitwarden's. First make sure the logins you need from Apple's **Passwords** app are also in Vaultwarden.
+- **iPhone / iPad:** iOS **Settings** → **General** → **AutoFill & Passwords** → turn on **AutoFill Passwords and Passkeys** → tap **Bitwarden**. This also covers Safari and Chrome on the phone, so no extension is needed.
+- **Android:** Bitwarden → **Settings** → **Autofill** → **Autofill services** → choose **Bitwarden**. If you use Chrome, also turn on **Use Chrome autofill integration** on the same screen.
+
+**Step 4 — Test it:** open `https://portainer.yourdomain.com` while signed out and click the username field or the Bitwarden icon. It should suggest the Portainer login you saved in Step 6.3.4b ✅
+
+> **Does it also list Proxmox, OPNsense and your other homelab logins?** That's Bitwarden's default: it matches on the **base domain**, so every `*.yourdomain.com` login is offered on every `*.yourdomain.com` page. To see only the right one, edit each homelab login → click the gear icon in the **Website (URI)** field → set **Match detection** to **Host** → **Save**. iPhone keyboard suggestions always use the base domain, so they still list them all.
+
+**Linux terminal (optional):** Bitwarden's command-line tool, [`bw`](https://bitwarden.com/help/cli/), works with your server too:
+
+```bash
+bw config server https://vault.yourdomain.com
+bw login
+bw sync
+```
+
+> **Away from home:** turn **Tailscale** on first (Step 2.7), otherwise the app can't reach your server to log in or sync.
+>
+> **New item missing on another device?** Sync by hand. Extension: **Settings** → **Vault options** → **Sync now**. Phone: **Settings** → **Other** → **Sync now**. Desktop: **File** → **Sync now**. This setup doesn't enable Vaultwarden's optional [mobile push notifications](https://github.com/dani-garcia/vaultwarden/wiki/Enabling-Mobile-Client-push-notification), so phones may not update instantly.
+
+*Sources: Bitwarden — [connect clients to a self-hosted server](https://bitwarden.com/help/change-client-environment/), [browser extensions](https://bitwarden.com/help/getting-started-browserext/), [Safari extension](https://bitwarden.com/help/install-safari-app-extension/), [browser password manager](https://bitwarden.com/help/disable-browser-autofill/), [iOS autofill](https://bitwarden.com/help/auto-fill-ios/), [Android autofill](https://bitwarden.com/help/auto-fill-android/), [sync](https://bitwarden.com/help/vault-sync/), [URI match detection](https://bitwarden.com/help/uri-match-detection/). Menu names can change between versions.*
 
 ## 6.3.5: Offline USB Backup (Emergency Recovery)
 
@@ -277,3 +337,7 @@ When everything is saved, delete any plain-text notes you kept them in (only aft
 |---|---|
 | 2026-12-21 | Split out of `docs/phase-6-core-services.md` into its own file; earlier history is in the [phase changelog](README.md#changelog). |
 | 2026-12-28 | Step 6.3.4b: replaced the outdated **New** button wording with **+ Add** (top right of the Vaults page) and split the instructions into numbered steps, including how to create the `Homelab` folder. |
+| 2026-12-28 | Step 6.3.4b: explained that the **Add item** button in an empty folder opens the **Add login** form directly with no type menu, and corrected the menu entry for tokens to **Note**. |
+| 2026-12-28 | Step 6.3.4b: replaced the Tailscale row with the account you sign in to Tailscale with (e.g. Google), because Tailscale has no password of its own, and added that account's password and backup codes to the off-server list. |
+| 2026-12-28 | New Step 6.3.4c: install the Bitwarden apps and browser extensions (Chrome, Firefox, Safari, iPhone, Android, Windows, macOS, Linux), point them at Vaultwarden, turn on autofill and sync. |
+| 2026-12-28 | Step 6.3.4c: added how to stop Apple's password popup covering Bitwarden's in Safari, and how to show only the matching homelab login (**Host** match detection). |
