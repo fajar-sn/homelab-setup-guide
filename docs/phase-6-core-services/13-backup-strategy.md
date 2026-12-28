@@ -1,7 +1,7 @@
 # Step 6.13: Backup Strategy
 
 **Phase:** [Phase 6 — Core Services](README.md) · **Previous:** [Step 6.12: Test DNS & Access Services](12-test-dns-access-services.md) · **Next:** [Step 6.14: Updating the Services](14-updating-services.md)  
-**Created:** 2026-05-01 · **Last updated:** 2026-12-21 (see [Changelog](#changelog))
+**Created:** 2026-05-01 · **Last updated:** 2026-12-24 (see [Changelog](#changelog))
 
 > 💬 **In plain words:** Write down what gets backed up, where, and how often. Backups that are never tested are only hopes.
 
@@ -31,7 +31,7 @@ cat > /opt/immich/backup-to-b2.sh << 'SCRIPT'
 #!/bin/bash
 set -euo pipefail
 source /etc/restic-b2.env
-REPO="b2:homelab-backups:/immich"
+REPO="$RESTIC_REPO_BASE/immich"
 DUMP_DIR=/opt/immich/db-dump
 mkdir -p "$DUMP_DIR" && chmod 700 "$DUMP_DIR"
 
@@ -45,7 +45,7 @@ restic -r "$REPO" backup "$DUMP_DIR" /opt/immich/library/library /opt/immich/lib
 restic -r "$REPO" forget --keep-daily 30 --keep-monthly 12 --prune
 SCRIPT
 chmod +x /opt/immich/backup-to-b2.sh
-source /etc/restic-b2.env && restic -r b2:homelab-backups:/immich init     # one time
+source /etc/restic-b2.env && restic -r "$RESTIC_REPO_BASE/immich" init     # one time
 crontab -e    # then add:  0 3 * * 0 /opt/immich/backup-to-b2.sh >> /var/log/immich-backup.log 2>&1
 ```
 
@@ -55,7 +55,8 @@ crontab -e    # then add:  0 3 * * 0 /opt/immich/backup-to-b2.sh >> /var/log/imm
 
 ```bash
 sqlite3 /opt/memos/data/memos_prod.db ".backup '/opt/memos/backup-stage/memos_prod.db'"
-restic -r b2:homelab-backups:/memos backup /opt/memos/backup-stage /opt/memos/data/assets --tag memos
+source /etc/restic-b2.env
+restic -r "$RESTIC_REPO_BASE/memos" backup /opt/memos/backup-stage /opt/memos/data/assets --tag memos
 ```
 
 (Create the `/opt/memos/backup-stage` folder and the `memos` repository the same way as for Immich.)
@@ -115,3 +116,4 @@ crontab -e     # on the Proxmox host; % must be escaped in cron
 | Date | Change |
 |---|---|
 | 2026-12-21 | Split out of `docs/phase-6-core-services.md` into its own file; earlier history is in the [phase changelog](README.md#changelog). |
+| 2026-12-24 | restic commands use B2's S3-compatible API through `$RESTIC_REPO_BASE` (set in Step 6.4.5); the Memos snippet now loads the credentials file. |

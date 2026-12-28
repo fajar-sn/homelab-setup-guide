@@ -3,7 +3,7 @@
 **Stack: DevOps-grade homelab with CI/CD, monitoring, and cloud staging**
 **Current phase: drives and HBA installed; the ZFS pool on the Proxmox host is not created yet (see §14)**
 
-**Created:** 2026-04-26 · **Last updated:** 2026-12-22 (see [Changelog](#changelog))
+**Created:** 2026-04-26 · **Last updated:** 2026-12-24 (see [Changelog](#changelog))
 
 ---
 
@@ -625,7 +625,7 @@ Power on → F10 → Advanced → Device Options
 Until the ZFS pool exists there are no ZFS snapshots, and even with the mirror the offsite backup stays mandatory (a mirror does not protect against deletion, ransomware or fire).
 
 Tool:    restic  (NOT rclone — critical difference explained below)
-Backend: Backblaze B2 with Object Lock enabled
+Backend: Backblaze B2 through its S3-compatible API (restic recommends it over its b2: backend), Object Lock enabled
 
 WHY restic, NOT rclone:
   rclone is a sync tool — it mirrors, it does NOT version:
@@ -645,15 +645,15 @@ WHY B2 Object Lock (ransomware + accidental delete protection) — PLANNED, UNTE
     Attacker steals B2 API key → deletes all snapshots → gone forever ❌
   With Object Lock (WORM — Write Once Read Many), per Backblaze's docs:
     Governance mode: locked objects can be changed or overridden only by an
-      application key that has the bypassGovernance capability — the key this
-      guide gives restic does not have it.
+      application key that has the bypassGovernance capability. Whether a
+      "Read and Write" key has it is not confirmed (Phase 6 Step 6.4.3).
     Compliance mode: cannot be removed by any user (retention can only be extended).
   ⚠️ restic does not document Object Lock support (a maintainer wrote in 2023:
      "There's unfortunately no support for Object Locks in restic so far" — recheck
-     the current restic). `restic forget --prune` deletes data files, so with a lock
-     it will probably fail on locked data. This combination is UNTESTED here;
+     the current restic). Enabling it locks nothing until a default retention is
+     set. How `restic forget --prune` behaves on locked files is UNTESTED here;
      the test is the owner's (decision D-24). Do not rely on it until it has run.
-     Same wording as Phase 6 Step 6.4.2.
+     Details: Phase 6 Step 6.4.2.
 
 ┌──────────────────────────────────────────────────────────────────┐
 │  What MUST be backed up offsite (B2 + Object Lock)               │
@@ -681,19 +681,19 @@ WHY B2 Object Lock (ransomware + accidental delete protection) — PLANNED, UNTE
 └──────────────────────────────────────────────────────────────────┘
 
 Backblaze B2 paid: ~$1.32/month (~Rp 24,300) at 200GB — see "Why Backblaze B2" below
-B2 Object Lock:    enable per-bucket in B2 console — Governance or Compliance mode
+B2 Object Lock:    enable per-bucket in B2 console; locks files only once a retention (Governance or Compliance) is set
 
-restic quickstart:
-  restic -r b2:your-bucket init                       ← create repo (one-time)
-  restic -r b2:your-bucket backup /opt/vaultwarden/vw-data  ← backup (in practice back up a sqlite3 .backup copy, not the live file — Phase 6 Step 6.4.7)
-  restic -r b2:your-bucket snapshots                  ← verify snapshots exist
-  restic -r b2:your-bucket check                      ← integrity check
-  restic -r b2:your-bucket restore latest --target /tmp/restore  ← test restore
+restic quickstart (load the key and region first — Phase 6 Step 6.4.5):
+  restic -r s3:https://s3.<region>.backblazeb2.com/your-bucket init                       ← create repo (one-time)
+  restic -r s3:https://s3.<region>.backblazeb2.com/your-bucket backup /opt/vaultwarden/vw-data  ← backup (in practice back up a sqlite3 .backup copy, not the live file — Phase 6 Step 6.4.7)
+  restic -r s3:https://s3.<region>.backblazeb2.com/your-bucket snapshots                  ← verify snapshots exist
+  restic -r s3:https://s3.<region>.backblazeb2.com/your-bucket check                      ← integrity check
+  restic -r s3:https://s3.<region>.backblazeb2.com/your-bucket restore latest --target /tmp/restore  ← test restore
 
 Cron (crontab -e):
-  0 2 * * *  restic -r b2:your-bucket backup /opt/vaultwarden/vw-data  ← daily 2AM
-  0 3 * * 0  restic -r b2:your-bucket backup /opt/immich/library    ← weekly Sunday
-  0 4 * * 0  restic -r b2:your-bucket forget --keep-daily 30 --keep-monthly 12 --prune
+  0 2 * * *  restic -r s3:https://s3.<region>.backblazeb2.com/your-bucket backup /opt/vaultwarden/vw-data  ← daily 2AM
+  0 3 * * 0  restic -r s3:https://s3.<region>.backblazeb2.com/your-bucket backup /opt/immich/library    ← weekly Sunday
+  0 4 * * 0  restic -r s3:https://s3.<region>.backblazeb2.com/your-bucket forget --keep-daily 30 --keep-monthly 12 --prune
 ```
 
 ### Why Backblaze B2 (Offsite Provider Comparison)
@@ -1512,9 +1512,9 @@ Post-install:
 [ ] Install Docker + Portainer
 [ ] Deploy Vaultwarden
 [ ] ⚠️ IMMEDIATELY set up restic → Backblaze B2 (Object Lock) backup for Vaultwarden
-    restic -r b2:vault-bucket init
-    restic -r b2:vault-bucket backup /opt/vaultwarden/vw-data
-    restic -r b2:vault-bucket snapshots   ← verify it worked
+    restic -r s3:https://s3.<region>.backblazeb2.com/vault-bucket init
+    restic -r s3:https://s3.<region>.backblazeb2.com/vault-bucket backup /opt/vaultwarden/vw-data
+    restic -r s3:https://s3.<region>.backblazeb2.com/vault-bucket snapshots   ← verify it worked
 [ ] ⚠️ Set up monthly offline backup for Vaultwarden:
     Vaultwarden Admin Panel → Export Vault → Encrypted JSON
     → Copy exported file to USB drive → store securely offline
@@ -1636,10 +1636,10 @@ See docs/phase-7-storage-device-backup/.
     → Unbound + Unbound Blocklist support DNSSEC natively — no conflict
 [ ] OPNsense firewall: restrict unnecessary rules
 [ ] Verify restic backup is running:
-    restic -r b2:vault-bucket snapshots   ← must show at least one snapshot
-    restic -r b2:vault-bucket check       ← verify integrity, must show no errors
+    restic -r s3:https://s3.<region>.backblazeb2.com/vault-bucket snapshots   ← must show at least one snapshot
+    restic -r s3:https://s3.<region>.backblazeb2.com/vault-bucket check       ← verify integrity, must show no errors
 [ ] Test restore (dry run — non-destructive):
-    restic -r b2:vault-bucket restore latest --target /tmp/vault-restore
+    restic -r s3:https://s3.<region>.backblazeb2.com/vault-bucket restore latest --target /tmp/vault-restore
     ls /tmp/vault-restore   ← must show db.sqlite3 file
 ```
 
@@ -2186,3 +2186,4 @@ VPS:            Hetzner Singapore (from €7.99/month, ~Rp 157,400) — Phase 13
 | 2026-12-21 | Example pins bumped to the latest releases: Traefik v3.8.3, Vaultwarden 1.38.0, Syncthing v2.2.0-ls241. |
 | 2026-12-21 | Phase docs moved into folders (`docs/phase-N-<slug>/README.md` plus one file per step); links and path mentions updated. |
 | 2026-12-22 | Backup section: new "Why Backblaze B2" comparison (B2, Cloudflare R2, Hetzner Storage Box, IDrive e2, Wasabi) with USD/EUR and IDR prices; the B2 estimate is now ~$1.32 (~Rp 24,300) at 200 GB. Hetzner VPS corrected: CAX11 is not sold in Singapore, so the ~€3.29 (~Rp 57,000) figure is replaced by current plans from €7.99 (~Rp 157,400); the plan choice stays open for Phase 13. |
+| 2026-12-24 | restic commands use B2's S3-compatible API, which restic recommends, instead of the `b2:` backend; Object Lock text corrected (nothing is locked until a retention is set). |

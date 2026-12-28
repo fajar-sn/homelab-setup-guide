@@ -6,7 +6,7 @@
 **Prerequisite:** [Phase 6 — Core Services](../phase-6-core-services/README.md) complete (Syncthing, Immich and the restic → B2 setup exist); [Phase 2 Step 2.7](../phase-2-opnsense-installation/07-remote-access-tailscale.md#step-27-remote-access-via-tailscale-opnsense-subnet-router) done (Tailscale on OPNsense and on your devices); the ZFS pool `tank` created — [design doc §14.1–§14.4](../homelab-setup-guide.md#14-hdd-migration-plan) (pre-flight, burn-in, pool, datasets)
 **Outcome:** Every device backs up to the pool on its own; deleted or damaged files can be restored from snapshots or file versions; the shares open in each device's own file manager at home and away; the device backups also exist in B2
 **Next:** [Phase 8 — Remote Access via Tailscale](../phase-8-remote-access/README.md)
-**Created:** 2026-12-21 · **Last updated:** 2026-12-21 (see [Changelog](#changelog))
+**Created:** 2026-12-21 · **Last updated:** 2026-12-24 (see [Changelog](#changelog))
 
 > **Status: draft.** Written from official documentation (sources are linked in each step) but **not yet run end-to-end** on this hardware. Lines marked **not confirmed** are the ones to check when you do it. The reasoning and the options that were rejected are in [`docs/plans/2026-11-02-19-08-plan-client-device-backup.md`](../plans/2026-11-02-19-08-plan-client-device-backup.md) §9.
 
@@ -157,3 +157,4 @@ That is how sync works — see "Why Sync Is Not Backup" in the overview. Look in
 | 2026-12-21 | Links into Phase 6 renumbered after it gained Step 6.10 (Obsidian in the browser): "how to add a future service" is now Step 6.11.4, the restic backups Step 6.13.1. |
 | 2026-12-21 | Step 7.8: the FileBrowser Quantum Traefik note names the per-service route file `files.yml`. |
 | 2026-12-21 | Split into a folder: this README keeps the overview, checklist, troubleshooting and changelog; each step is now its own file (01-prepare-datasets.md, 02-automatic-snapshots-sanoid.md, 03-samba-shares-host.md, 04-back-mac-time-machine.md, 05-back-windows-pc-file-history.md, 06-sync-back-syncthing.md, 07-open-files-from-any-device.md, 08-optional-web-browser-access-filebrowser.md, 09-offsite-copy-backblaze-b2.md, 10-restore-tests.md). Was `docs/phase-7-storage-device-backup.md`. |
+| 2026-12-24 | Steps 7.9 and 7.10: restic uses B2's S3-compatible API instead of the `b2:` backend. |

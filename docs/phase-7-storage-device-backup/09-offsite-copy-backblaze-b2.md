@@ -1,7 +1,7 @@
 # Step 7.9: Offsite Copy to Backblaze B2
 
 **Phase:** [Phase 7 — Storage & Device Backup](README.md) · **Previous:** [Step 7.8: Optional: Web Browser Access with FileBrowser Quantum](08-optional-web-browser-access-filebrowser.md) · **Next:** [Step 7.10: Restore Tests](10-restore-tests.md)  
-**Created:** 2026-12-21 · **Last updated:** 2026-12-21 (see [Changelog](#changelog))
+**Created:** 2026-12-21 · **Last updated:** 2026-12-24 (see [Changelog](#changelog))
 
 > 💬 **In plain words:** Every night, a sealed and locked copy of the lockers goes to a storage unit in another city.
 
@@ -13,11 +13,11 @@ The device data lives on the host's pool, so the host runs its own restic job, r
 apt install restic     # Debian 13 ships restic 0.18.0
 ```
 
-Create `/etc/restic-b2.env` on the **host** the same way as in Phase 6 Step 6.4.5 (the CT101 file is inside the container and the host cannot read it). A separate B2 application key for the host, limited to the same bucket, means one leaked key does not expose both (opinion). Keep the off-box copy of the restic password, as Step 6.4.5 says.
+Create `/etc/restic-b2.env` on the **host** the same way as in Phase 6 Step 6.4.5 (the CT101 file is inside the container and the host cannot read it). A separate B2 application key for the host, created as in [Step 6.4.3](../phase-6-core-services/04-backblaze-b2-backup-vaultwarden.md#643-generate-b2-application-key) and limited to the same bucket, means one leaked key does not expose both (opinion). Keep the off-box copy of the restic password, as Step 6.4.5 says.
 
 ```bash
 chmod 600 /etc/restic-b2.env
-source /etc/restic-b2.env && restic -r b2:homelab-backups:/clients init   # one time
+source /etc/restic-b2.env && restic -r "$RESTIC_REPO_BASE/clients" init   # one time
 ```
 
 ### 7.9.2: Back Up from a Snapshot
@@ -29,7 +29,7 @@ cat > /usr/local/sbin/clients-to-b2.sh << 'SCRIPT'
 #!/bin/bash
 set -euo pipefail
 source /etc/restic-b2.env
-REPO="b2:homelab-backups:/clients"
+REPO="$RESTIC_REPO_BASE/clients"
 SNAP="restic-$(date +%F)"
 DATASETS=$(zfs list -H -o name -r tank/clients | grep -v '^tank/clients$'; echo tank/syncthing)
 
@@ -60,3 +60,4 @@ crontab -e    # then add:  30 3 * * * /usr/local/sbin/clients-to-b2.sh >> /var/l
 | Date | Change |
 |---|---|
 | 2026-12-21 | Split out of `docs/phase-7-storage-device-backup.md` into its own file; earlier history is in the [phase changelog](README.md#changelog). |
+| 2026-12-24 | restic commands use B2's S3-compatible API through `$RESTIC_REPO_BASE`, as in Phase 6 Step 6.4.5. |

@@ -6,7 +6,7 @@
 **Prerequisite:** [Phase 5 — Network Services](../phase-5-network-services/README.md) complete (CT101 running, Traefik ready at 192.168.6.100:443)
 **Outcome:** All personal services accessible via `*.yourdomain.com` internal HTTPS URLs through Traefik
 **Next:** [Phase 7 — Storage & Device Backup](../phase-7-storage-device-backup/README.md)
-**Created:** 2026-05-01 · **Last updated:** 2026-12-21 (see [Changelog](#changelog))
+**Created:** 2026-05-01 · **Last updated:** 2026-12-24 (see [Changelog](#changelog))
 
 ---
 
@@ -135,14 +135,15 @@ Phase 6 — Core Services
 
 --- Backblaze B2 Backup ---
 [ ] restic installed in CT101: restic version
-[ ] B2 bucket created with Object Lock (Governance mode)
+[ ] B2 bucket created with Object Lock enabled (no default retention until the D-24 test) and lifecycle "Keep only the last version of the file"
+[ ] B2 application key limited to homelab-backups, Read and Write
 [ ] /etc/restic-b2.env created with chmod 600
-[ ] restic repo initialised: restic -r b2:homelab-backups:/vaultwarden snapshots
+[ ] restic repo initialised: source /etc/restic-b2.env && restic -r "$RESTIC_REPO_BASE/vaultwarden" snapshots
 [ ] Backup tested manually: /opt/vaultwarden/backup-to-b2.sh runs without error
 [ ] Restore tested: /tmp/vw-restore/opt/vaultwarden/backup-stage/db.sqlite3 exists
 [ ] Off-box copy of RESTIC_PASSWORD, the B2 key and the master password exists (paper + non-self-hosted manager) and a restore worked using only that copy
 [ ] Cron job set for daily backup at 2 AM: crontab -l shows the entry
-[ ] Immich: /opt/immich/backup-to-b2.sh runs and `restic -r b2:homelab-backups:/immich snapshots` shows a snapshot (after the pool exists, if you wait for it)
+[ ] Immich: /opt/immich/backup-to-b2.sh runs and `restic -r "$RESTIC_REPO_BASE/immich" snapshots` shows a snapshot (after the pool exists, if you wait for it)
 [ ] Scheduled Proxmox backup job exists (Datacenter → Backup), target tank-backups, keep-weekly=8 (after the pool exists)
 
 --- Immich ---
@@ -241,11 +242,11 @@ Each service's own problems are in its file. Index:
 
 ---
 
-*Last updated: 2026-12-21*
+*Last updated: 2026-12-24*
 *Based on: HP EliteDesk 800 G4 SFF (i5-8500, 16GB DDR4, 500GB NVMe)*
 *CT101: 192.168.6.101 (8GB RAM — 4GB until the RAM upgrade; 50GB with HDDs, 130GB without), Docker services*
 *Immich: v1.91+ (pgvecto-rs, no Typesense)*
-*B2 backup path: `b2:homelab-backups/vaultwarden/`*
+*B2 backup path: `s3:https://s3.<region>.backblazeb2.com/homelab-backups/vaultwarden`*
 *New in this revision: Obsidian in the browser (step 6.10); Traefik routes, DNS tests, backups and updates are now Steps 6.11–6.14*
 
 ---
@@ -281,3 +282,4 @@ Each service's own problems are in its file. Index:
 | 2026-12-21 | All pins bumped to the latest releases (GitHub releases + Docker Hub tags checked 2026-12-21): Vaultwarden 1.38.0, Immich v4.0.0 (download URLs, `IMMICH_VERSION`, reference compose: new `./cache:/cache` mount, PostgreSQL 19 image, new Valkey digest), Stirling-PDF 3.6.2, Uptime Kuma 2.5.13, Syncthing v2.2.0-ls241, Memos 26.11.3 (calendar versioning), Traefik table row v3.8.3. |
 | 2026-12-21 | New Step 6.3.4b: move the passwords and API tokens from Phases 2–6 into Vaultwarden (table of each secret, where it was made, item type and URI), save later logins as they are created, keep the master password, restic password and B2 key off the server too; checklist item added. |
 | 2026-12-21 | Split into a folder: this README keeps the overview, checklist, troubleshooting and changelog; each step is now its own file (01-install-docker-core-services-container.md, 02-install-portainer.md, 03-vaultwarden.md, 04-backblaze-b2-backup-vaultwarden.md, 05-immich.md, 06-stirling-pdf.md, 07-uptime-kuma.md, 08-syncthing.md, 09-memos.md, 10-obsidian-browser.md, 11-check-all-traefik-routes.md, 12-test-dns-access-services.md, 13-backup-strategy.md, 14-updating-services.md). Was `docs/phase-6-core-services.md`. |
+| 2026-12-24 | Step 6.4.3 matches the current Backblaze form, and restic uses B2's S3-compatible API instead of the `b2:` backend (Steps 6.4 and 6.13.1, checklist). |

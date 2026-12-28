@@ -4,7 +4,7 @@ A step-by-step personal homelab build guide for an **HP EliteDesk 800 G4 SFF** r
 
 > 💬 **New to IT?** Every written phase opens with "The Story in Plain Words", an everyday analogy for what that phase builds, and every step opens with an "In plain words" line. For single terms, see the [Plain-Language Glossary](#plain-language-glossary).
 
-**Created:** 2026-05-01 · **Last updated:** 2026-12-22 (see [Changelog](#changelog))
+**Created:** 2026-05-01 · **Last updated:** 2026-12-24 (see [Changelog](#changelog))
 
 ---
 
@@ -436,7 +436,7 @@ All secrets are stored in `.env` files on the server, never in committed files. 
 | `/opt/vaultwarden/.env` | `/opt/vaultwarden/.env.example` | Phase 6 | `ADMIN_TOKEN` (argon2id hash) |
 | `/opt/immich/.env` | `/opt/immich/.env.example` | Phase 6 | `IMMICH_VERSION`, `DB_PASSWORD`, `UPLOAD_LOCATION`, `DB_DATA_LOCATION` (plus `TZ`, `DB_USERNAME`, `DB_DATABASE_NAME`) |
 | `/opt/obsidian/.env` | `/opt/obsidian/.env.example` | Phase 6 | `CUSTOM_USER`, `PASSWORD` (login for the Obsidian web UI) |
-| `/etc/restic-b2.env` | `/opt/vaultwarden/restic-b2.env.example` | Phase 6 | `B2_ACCOUNT_ID`, `B2_ACCOUNT_KEY`, `RESTIC_PASSWORD` — keep an off-box copy (paper + a password manager that is not self-hosted), see Phase 6 Step 6.4.5 |
+| `/etc/restic-b2.env` | `/opt/vaultwarden/restic-b2.env.example` | Phase 6 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (both hold the Backblaze key), `AWS_DEFAULT_REGION`, `RESTIC_REPO_BASE`, `RESTIC_PASSWORD` — keep an off-box copy (paper + a password manager that is not self-hosted), see Phase 6 Step 6.4.5 |
 
 **Rules that apply to all `.env` files:**
 - `chmod 600` — readable only by root
@@ -606,3 +606,4 @@ Each row: the topic, what FUTO does, what this guide does instead, and why. The 
 | 2026-12-21 | Request-flow diagram: Traefik reads a per-service route file (`/opt/traefik/config/vault.yml`) instead of one `services.yml`. |
 | 2026-12-21 | Phase docs are now folders: each `docs/phase-N-<slug>/` has a README (overview, checklist, troubleshooting, changelog) and one file per step; the phase table and all links point there. |
 | 2026-12-22 | Sources: linked the new local copy of the FUTO guide (`docs/references/futo-guide/`). |
+| 2026-12-24 | `/etc/restic-b2.env` row: new variable names, because restic now uses B2's S3-compatible API. |
